@@ -1,5 +1,7 @@
 # IR v1 and interpreter semantics
 
+This page describes the running engine. See [Proposal 01](types-and-dataflow.md) for the proposed v2 type system, edge bindings, and acceptance tests.
+
 ## What the experiment asks
 
 Can a generic interpreter express a factory's feedback loops with explicit type, control and recovery semantics? The first two graphs exercise different questions. [Issue research](../examples/research.json) crosses process and storage boundaries. [CI and review](../examples/fix-loop.json) exercises two routes back to a shared fix node, a tagged input union, a visit budget and an explicit escalation outcome.

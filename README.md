@@ -2,6 +2,8 @@
 
 A standalone spike for afakt. A Go interpreter executes versioned, typed graphs with cycles on Temporal. The first domain is a software factory. The engine has no dependency on afakt.
 
+**For design review** — [Proposed v2 type system and data flow](docs/types-and-dataflow.md) with a [worked fix loop](docs/fix-loop.v2.json). The running studio accepts v1.
+
 **[Open the studio](http://127.0.0.1:5173/) · [Temporal UI](http://127.0.0.1:8233/) · [IR and execution model](docs/interpreter.md) · [Experiment log and handoff](docs/experiments.md) · [Agents and security boundaries](docs/agents.md)**
 
 ## Try it in two minutes
