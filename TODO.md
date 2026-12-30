@@ -18,13 +18,17 @@ Track evidence and reproduction steps in [Verification](docs/verification.md). K
 ## Design questions and follow-ups
 
 - [x] Try [Question](docs/v2.md#question) first. Register a typed activity, wait for a wake or a timer, reread records, and bound one pass. Test duplicate delivery against a replacement answer.
-- [ ] Try Review next. Exercise retirement of an outstanding verdict, independent reviewers and a late agent result.
+- [x] Try [Review](docs/v2.md#versioned-review). Exercise retirement of an outstanding verdict, independent reviewers and a late agent result.
 - [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Find an enforceable freshness boundary.
-- [ ] Promote [asynchronous events](docs/asynchronous-events.md) from experiments into the interpreter. Include generation changes and durable correlation across restarts.
+- [x] Handle record changes during Review and graph-wide terminal interrupts in Batch release.
+- [x] Add typed child stages, bounded foreach, race, select, explicit loops and failure routes.
+- [x] Step, pause, inspect CEL, inject events, fork and save a replay in Studio.
+- [ ] Exercise [asynchronous events](docs/asynchronous-events.md) across a full host restart with an outstanding agent and an undelivered wake.
+- [ ] Check real provider identity against trusted authorship history and reconcile an interrupted turn without paying for a duplicate.
 - [x] Validate [typed references and interpolation](docs/types-and-dataflow.md) in the v2 factory fix loop.
 - [x] Generate finite TLA+ models from the typed IR and declared effect contracts. Flag unsupported semantics as incomplete and fail the CI coverage check when a new node kind lacks a model. Keep the [independent interpreter spec and Go comparison](docs/verification.md#keeping-the-interpreter-and-the-spec-in-sync).
 - [x] Run [parallel checks](docs/v2.md#parallel-checks) as isolated named scripts with an exclusive typed join.
-- [ ] Compare v2 with an independent transition model. Include activity completion order, duplicate wake hints and commands arriving mid-pass.
-- [ ] Deliver Question wake records to a real waiter and exercise supersession during an in-flight effect.
+- [x] Compare v2 with an [independent transition model](spec/V2.tla). Include activity completion order, duplicate wake hints and commands arriving mid-pass.
+- [x] Deliver Question wake records to a real waiter and exercise supersession during an in-flight effect.
 - [x] Review [the 15 candidate workflows](docs/afakt-gaps.md) and identify the first shared gaps.
 - [ ] Compare a candidate Cedar policy with a trusted baseline using symbolic implication. Keep the trusted check outside editable graphs.

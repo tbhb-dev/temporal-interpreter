@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
-	"github.com/tbhb-dev/temporal-interpreter/internal/question"
+	"github.com/tbhb-dev/temporal-interpreter/internal/review"
 	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
 	"github.com/tbhb-dev/temporal-interpreter/internal/verify"
 	enum "go.temporal.io/api/enums/v1"
@@ -103,7 +103,7 @@ func (s *server) start(ctx context.Context, id, revision string, input engine.Va
 		return err
 	}
 	if v2(raw) {
-		return s.startV2(ctx, id, revision, raw, input)
+		return s.startV2(ctx, id, revision, raw, input, provider)
 	}
 	// Normalize exact API numbers to v1's existing representation.
 	b, err := json.Marshal(input)
@@ -171,7 +171,7 @@ func (s *server) api() http.Handler {
 		}
 		var input engine.Value
 		if v2(req.Definition) {
-			p, err := ir.Compile(req.Definition, question.Registry())
+			p, err := ir.Compile(req.Definition, review.Registry())
 			if err == nil && withInput {
 				err = ir.Decode(req.Input, &input)
 				if err == nil {
@@ -265,9 +265,12 @@ func (s *server) api() http.Handler {
 	mux.HandleFunc("GET /api/revisions", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT * FROM revisions ORDER BY created DESC LIMIT 50) r"))
 	mux.HandleFunc("GET /api/runs", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT runs.*,revisions.name FROM runs JOIN revisions ON revision=revisions.id ORDER BY runs.created DESC LIMIT 100) r"))
 	mux.HandleFunc("GET /api/runs/{id}", s.query(`SELECT to_json(r) FROM (
- SELECT runs.*,revisions.definition,(SELECT state FROM questions WHERE run_id=runs.id) AS question,coalesce((SELECT json_agg(payload ORDER BY step,created) FROM events WHERE run_id=runs.id),'[]') AS events
+ SELECT runs.*,revisions.definition,(SELECT state FROM questions WHERE run_id=runs.id) AS question,(SELECT state FROM reviews WHERE run_id=runs.id) AS review,coalesce((SELECT json_agg(payload ORDER BY step,created) FROM events WHERE run_id=runs.id),'[]') AS events
  FROM runs JOIN revisions ON revision=revisions.id WHERE runs.id=$1) r`))
 	mux.HandleFunc("POST /api/runs/{id}/question", s.questionEvent)
+	mux.HandleFunc("POST /api/runs/{id}/review", s.reviewEvent)
+	mux.HandleFunc("POST /api/runs/{id}/selection", s.selection)
+	mux.HandleFunc("POST /api/runs/{id}/interrupt", s.interrupt)
 	mux.HandleFunc("POST /api/runs/{id}/decision", func(w http.ResponseWriter, r *http.Request) {
 		var d runtime.Decision
 		if err := read(w, r, &d); err != nil {

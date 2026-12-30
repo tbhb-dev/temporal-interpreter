@@ -21,6 +21,7 @@ func main() {
 	w := worker.New(c, runtime.Queue, worker.Options{})
 	w.RegisterWorkflow(runtime.Interpret)
 	w.RegisterWorkflow(runtime.InterpretV2)
+	w.RegisterWorkflow(runtime.Scoped)
 	w.RegisterActivity(s.BeginV2)
 	w.RegisterActivity(s.InvokeV2)
 	w.RegisterActivity(s.Record)

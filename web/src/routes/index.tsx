@@ -16,6 +16,12 @@ import { json } from "@codemirror/lang-json";
 import change from "../../../examples/change.json";
 import issue from "../../../examples/issue.json";
 import { Verify } from "../verify";
+import { ReviewPanel, type Review } from "../review";
+import review from "../../../examples/review.json";
+import subject from "../../../examples/subject.json";
+import batch from "../../../examples/batch.json";
+import batchInput from "../../../examples/batch-input.json";
+import contest from "../../../examples/contest.json";
 import question from "../../../examples/question.json";
 import ask from "../../../examples/ask.json";
 import parallel from "../../../examples/parallel.json";
@@ -35,6 +41,7 @@ import {
 export const Route = createFileRoute("/")({ component: Studio, ssr: false });
 type Run = {
   question?: QuestionRecord;
+  review?: Review;
   id: string;
   name: string;
   created: string;
@@ -92,6 +99,7 @@ function Studio() {
     setSelection(id);
   }
   function load(d: unknown) {
+    setProvider("fixture");
     choose("");
     write(pretty(d));
     select(project(d).entry);
@@ -171,14 +179,18 @@ function Studio() {
     (v2 ? raw.types?.[tag]?.record : d?.types?.[tag]) ?? {},
   ).sort(([a], [b]) => a.localeCompare(b));
   const contract = JSON.stringify([tag, fields]);
-  const sample = [issue, change, ask].find((v) => v.tag === tag);
+  const sample = [issue, change, ask, subject, batchInput].find(
+    (v) => v.tag === tag,
+  );
   const defaults: Record<string, unknown> = sample?.data ?? {};
   const data = Object.fromEntries(
     fields.map(([key, type]) => {
       const empty = type === "int" ? 0 : type === "bool" ? false : "";
       return [
         key,
-        typeof defaults[key] === typeof empty ? defaults[key] : empty,
+        Array.isArray(defaults[key]) || typeof defaults[key] === typeof empty
+          ? defaults[key]
+          : empty,
       ];
     }),
   );
@@ -248,7 +260,12 @@ function Studio() {
           const result = await api("runs", {
             revision,
             input: value,
-            provider,
+            provider:
+              v2 &&
+              (tag !== "Subject" ||
+                !["fixture", "local-acp", "codex-acp"].includes(provider))
+                ? "fixture"
+                : provider,
           });
           open(result.id);
         } else tell("Saved revision " + revision.slice(0, 8));
@@ -303,6 +320,19 @@ function Studio() {
     );
   }
   const waiting = active?.status === "waiting";
+  async function command(kind: string, value: unknown) {
+    try {
+      await api("runs/" + id + "/" + kind, value);
+      inspect(await api("runs/" + id));
+    } catch (e) {
+      error(e as Error);
+    }
+  }
+  const selecting =
+    active?.status === "selecting"
+      ? d?.nodes.find((n) => n.id === last?.call.id)
+      : undefined;
+
   return (
     <main>
       <header>
@@ -339,17 +369,25 @@ function Studio() {
                   .catch(error);
               else
                 load(
-                  e.target.value === "question"
-                    ? question
-                    : e.target.value === "parallel"
-                      ? parallel
-                      : loop2,
+                  (
+                    {
+                      review,
+                      batch,
+                      contest,
+                      question,
+                      parallel,
+                      loop: loop2,
+                    } as Record<string, unknown>
+                  )[e.target.value],
                 );
             }}
           >
             <option value="" disabled>
               Examples
             </option>
+            <option value="review">Versioned review · v2</option>
+            <option value="contest">Build and race · v2</option>
+            <option value="batch">Batch release · v2</option>
             <option value="parallel">Parallel checks · v2</option>
             <option value="question">Question · v2</option>
             <option value="loop">CI and review · v2</option>
@@ -515,6 +553,67 @@ function Studio() {
                     <h4>Run inspector</h4>
                     <code>{id}</code>
                     {active?.detail && <p>{active.detail}</p>}
+                    {active?.review && (
+                      <ReviewPanel
+                        r={active.review}
+                        open={open}
+                        advance={() =>
+                          command("review", {
+                            id: crypto.randomUUID(),
+                            version: active.review!.current + 1,
+                          })
+                        }
+                      />
+                    )}
+                    {active &&
+                      d?.on &&
+                      !["failed", "completed", "canceled", "rejected"].includes(
+                        active.status,
+                      ) && (
+                        <div className="questionPanel">
+                          <h4>Workflow interrupts</h4>
+                          {Object.keys(d.on).map((event) => (
+                            <Button
+                              size="1"
+                              variant="soft"
+                              color="amber"
+                              key={event}
+                              onClick={() => command("interrupt", { event })}
+                            >
+                              {event}
+                            </Button>
+                          ))}
+                        </div>
+                      )}
+                    {selecting && (
+                      <div className="questionPanel">
+                        <h4>Waiting for an event</h4>
+                        <p>Timeout after {selecting.timeoutSeconds}s</p>
+                        {selecting.signals?.map((event) => (
+                          <Button
+                            size="1"
+                            key={event}
+                            onClick={() =>
+                              command("selection", {
+                                step: last?.call.step,
+                                event,
+                              })
+                            }
+                          >
+                            {event}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                    {id.startsWith("operator-") && (
+                      <Button
+                        size="1"
+                        variant="soft"
+                        onClick={() => open(id.slice(9))}
+                      >
+                        Return to review
+                      </Button>
+                    )}
                     {active?.question && (
                       <QuestionPanel
                         key={id + ":" + active.question.version}
@@ -585,11 +684,18 @@ function Studio() {
                 ) : (
                   <>
                     <h4>Run configuration</h4>
-                    {!v2 && (
+                    {(!v2 || tag === "Subject") && (
                       <label>
                         Agent provider
                         <select
-                          value={provider}
+                          value={
+                            v2 &&
+                            !["fixture", "local-acp", "codex-acp"].includes(
+                              provider,
+                            )
+                              ? "fixture"
+                              : provider
+                          }
                           onChange={(e) => setProvider(e.target.value)}
                         >
                           {[
@@ -601,11 +707,26 @@ function Studio() {
                             "codex",
                             "claude",
                             "agy",
-                          ].map((x) => (
-                            <option key={x}>{x}</option>
-                          ))}
+                          ]
+                            .filter(
+                              (x) =>
+                                !v2 ||
+                                ["fixture", "local-acp", "codex-acp"].includes(
+                                  x,
+                                ),
+                            )
+                            .map((x) => (
+                              <option key={x}>{x}</option>
+                            ))}
                         </select>
                       </label>
+                    )}
+                    {tag === "Subject" && (
+                      <p>
+                        {provider === "codex-acp"
+                          ? "Live Codex review · uses provider credits. Sends the pinned file manifest and subject."
+                          : "Fixture review waits 12 seconds. Advance the version while it runs or set maker to fixture to ask the operator."}
+                      </p>
                     )}
                     <div className="inputHeading">
                       <label htmlFor="workflow-input">Input · {tag}</label>
@@ -634,11 +755,15 @@ function Studio() {
                         </h4>
                         <div className="palette">
                           {Object.entries(icons)
-                            .filter(
-                              ([k]) =>
-                                !["activity", "wait", "fork", "join"].includes(
-                                  k,
-                                ),
+                            .filter(([k]) =>
+                              [
+                                "script",
+                                "agent",
+                                "branch",
+                                "approval",
+                                "policy",
+                                "end",
+                              ].includes(k),
                             )
                             .map(([kind, Icon]) => (
                               <button

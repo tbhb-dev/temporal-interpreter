@@ -21,6 +21,7 @@ type frame struct {
 	history map[string]slot
 	sources map[string]int
 	step    int
+	debug   *Inspection
 }
 type build func(frame) (any, error)
 type expression func(frame) (any, uint64, error)
@@ -39,7 +40,7 @@ func (s scope) reference(ref string) (Type, build, error) {
 		producer = fields[0]
 		fields = fields[1:]
 		n := s.program.nodes[producer]
-		if n == nil || (n.owner != "" && n.Kind == "script") {
+		if n == nil || (n.owner != "" && n.Kind != "join") {
 			return "", nil, fmt.Errorf("unknown producer %s", producer)
 		}
 		if fields[0] == "previous" {
@@ -81,6 +82,9 @@ func (s scope) reference(ref string) (Type, build, error) {
 		if producer != "" {
 			prior, exists := f.history[producer]
 			if !exists && previous {
+				if f.debug != nil {
+					f.debug.Bindings[ref] = nil
+				}
 				f.sources[ref] = 0
 				return nil, nil
 			}
@@ -96,6 +100,9 @@ func (s scope) reference(ref string) (Type, build, error) {
 				value = value.(map[string]any)["data"]
 			}
 			value = value.(map[string]any)[field]
+		}
+		if f.debug != nil {
+			f.debug.Bindings[ref] = value
 		}
 		f.sources[ref] = step
 		return value, nil
@@ -279,6 +286,9 @@ func (s scope) expression(src string, guard bool) (expression, error) {
 		out, info, err := p.Eval(values)
 		if err != nil {
 			return nil, 0, err
+		}
+		if f.debug != nil {
+			f.debug.Evaluations = append(f.debug.Evaluations, Evaluation{src, out.Value(), *info.ActualCost()})
 		}
 		return out.Value(), *info.ActualCost(), nil
 	}, nil

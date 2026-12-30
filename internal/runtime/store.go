@@ -61,6 +61,7 @@ func Open(ctx context.Context, migrate bool) (*Store, error) {
 }
 
 type Event struct {
+	Winner  string            `json:"winner,omitempty"`
 	Route   string            `json:"route,omitempty"`
 	Sources map[string]int    `json:"sources,omitempty"`
 	Run     string            `json:"run"`

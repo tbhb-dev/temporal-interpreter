@@ -1,0 +1,27 @@
+{
+ "version":2,"name":"Versioned review","input":"Subject","entry":{"to":"readReview"},"budget":20,
+ "types":{
+   "Subject":{"record":{"subject":"string","version":"int","maker":"string"}},
+   "Review":{"record":{"stage":"ReviewStage","seq":"int","current":"int","verdict":"string","counted":"bool","failures":"int","due":"int"}},
+   "ReviewStage":{"enum":["Choosing","Judging","Checking","Asking","Finished","Outdated","Withdrawn"]}
+ },
+ "nodes":[
+  {"id":"readReview","kind":"activity","activity":"ReadReview","input":"Subject","routes":[
+    {"when":"out.stage == 'Choosing'","to":"choose"},
+    {"when":"out.stage == 'Judging'","to":"judge"},
+    {"when":"out.stage == 'Checking'","to":"check"},
+    {"when":"out.stage == 'Asking'","to":"ask"},
+    {"when":"out.counted","to":"finished"},
+    {"to":"retired"}]},
+  {"id":"choose","kind":"activity","activity":"ChooseReviewer","input":"Review","routes":[
+    {"when":"out.stage == 'Judging'","to":"judge"},{"to":"ask"}]},
+  {"id":"judge","kind":"activity","activity":"Judge","input":"Review","routes":[
+    {"when":"out.stage == 'Outdated'","to":"retired"},{"to":"check"}]},
+  {"id":"check","kind":"activity","activity":"CheckVerdict","input":"Review","maxVisits":3,"routes":[
+    {"when":"out.counted","to":"finished"},{"to":"choose"}]},
+  {"id":"ask","kind":"activity","activity":"AskOperator","input":"Review","routes":[{"to":"sleep"}]},
+  {"id":"sleep","kind":"wait","input":"Review","until":"due"},
+  {"id":"finished","kind":"end","input":"Review"},
+  {"id":"retired","kind":"end","input":"Review"}
+ ]
+}

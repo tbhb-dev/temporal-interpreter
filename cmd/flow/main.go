@@ -17,7 +17,7 @@ import (
 )
 
 func usage() {
-	log.Fatal("flow verify SCENARIO [DEFINITION INPUT] | model SCENARIO DEFINITION INPUT | question ID EVENT.json | validate FILE | save FILE | revisions | run REVISION INPUT.json [fixture|local-acp|agy-acp|codex-acp|claude-acp|codex|agy|claude] | list | show ID | approve ID STEP | reject ID STEP | cancel ID | steer ID PROMPT")
+	log.Fatal("flow verify SCENARIO [DEFINITION INPUT] | model SCENARIO DEFINITION INPUT | question ID EVENT.json | review ID CHANGE.json | selection ID EVENT.json | interrupt ID EVENT.json | validate FILE | save FILE | revisions | run REVISION INPUT.json [fixture|local-acp|agy-acp|codex-acp|claude-acp|codex|agy|claude] | list | show ID | approve ID STEP | reject ID STEP | cancel ID | steer ID PROMPT")
 }
 func file(path string) json.RawMessage {
 	b, err := os.ReadFile(path)
@@ -41,8 +41,8 @@ func main() {
 	path := "/runs"
 	var body any
 	switch a[0] {
-	case "question":
-		path += "/" + arg(1) + "/question"
+	case "question", "review", "selection", "interrupt":
+		path += "/" + arg(1) + "/" + a[0]
 		body = file(arg(2))
 	case "verify", "model":
 		raw := file(arg(1))

@@ -1,0 +1,192 @@
+package review
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/tbhb-dev/temporal-interpreter/examples"
+	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
+	"github.com/tbhb-dev/temporal-interpreter/internal/question"
+)
+
+func load(ctx context.Context, tx *sql.Tx, id string) (Record, error) {
+	var raw []byte
+	var r Record
+	if err := tx.QueryRowContext(ctx, "SELECT state FROM reviews WHERE run_id=$1 FOR UPDATE", id).Scan(&raw); err != nil {
+		return r, err
+	}
+	err := json.Unmarshal(raw, &r)
+	return r, err
+}
+
+func save(ctx context.Context, tx *sql.Tx, id string, r Record, dirty bool) error {
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE reviews SET state=$2,dirty=$3,question_id=nullif($4,''),updated=now() WHERE run_id=$1", id, raw, dirty, r.Question)
+	return err
+}
+
+func Submit(ctx context.Context, db *sql.DB, id string, e Change) (bool, error) {
+	if e.ID == "" {
+		return false, fmt.Errorf("missing delivery ID")
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	r, err := load(ctx, tx, id)
+	if err != nil {
+		return false, err
+	}
+	var version int
+	err = tx.QueryRowContext(ctx, "SELECT version FROM review_deliveries WHERE run_id=$1 AND id=$2", id, e.ID).Scan(&version)
+	if err == nil {
+		if version != e.Version {
+			return false, fmt.Errorf("delivery ID collision")
+		}
+		return false, nil
+	}
+	if err != sql.ErrNoRows {
+		return false, err
+	}
+	if err = r.Advance(e.Version); err != nil {
+		return false, err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO review_deliveries VALUES($1,$2,$3)", id, e.ID, e.Version); err != nil {
+		return false, err
+	}
+	if err = save(ctx, tx, id, r, true); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
+// Create the waiter and its question in one commit. The existing dirty-record
+// dispatcher starts the question even if the process dies after commit.
+func ask(ctx context.Context, tx *sql.Tx, id string, r *Record) error {
+	if r.Question != "" {
+		return nil
+	}
+	r.Question = "operator-" + id
+	v := ir.Value{Tag: "Ask", Data: map[string]any{"assignee": "operator", "launch": false, "reserved": true, "subject": r.Input.Subject,
+		"text": fmt.Sprintf("Review v%d. Reply approve or changes.", r.Input.Version)}}
+	q, err := question.New(v)
+	if err != nil {
+		return err
+	}
+	input, _ := json.Marshal(v)
+	state, _ := json.Marshal(q)
+	revision := fmt.Sprintf("%x", sha256.Sum256(examples.Question))
+	if _, err = tx.ExecContext(ctx, "INSERT INTO revisions(id,name,definition) VALUES($1,'Question',$2) ON CONFLICT DO NOTHING", revision, examples.Question); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", r.Question, revision, input); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO questions(run_id,state) VALUES($1,$2)", r.Question, state)
+	return err
+}
+
+func consume(ctx context.Context, tx *sql.Tx, id string, r *Record) error {
+	var seq int
+	var raw []byte
+	err := tx.QueryRowContext(ctx, `SELECT w.seq,w.result FROM reviews r JOIN question_wakes w ON r.question_id=w.run_id
+ WHERE r.run_id=$1 AND w.seq>r.consumed ORDER BY w.seq DESC LIMIT 1`, id).Scan(&seq, &raw)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var q question.Record
+	if err = json.Unmarshal(raw, &q); err != nil {
+		return err
+	}
+	if err = r.Answer(q.Answer, q.Stage == "Withdrawn"); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE reviews SET consumed=$2 WHERE run_id=$1", id, seq)
+	return err
+}
+
+type Runner func(context.Context, Record) (Reply, error)
+
+func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (question.Result, error) {
+	var result question.Result
+	var reply Reply
+	// Never hold a row lock across a model turn. The final transaction below
+	// rechecks eligibility against any invalidation committed during the turn.
+	launched := false
+	for {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return result, err
+		}
+		defer tx.Rollback()
+		r, err := load(ctx, tx, id)
+		if err != nil {
+			return result, err
+		}
+		var raw []byte
+		err = tx.QueryRowContext(ctx, "SELECT result FROM review_effects WHERE run_id=$1 AND token=$2", id, c.Token).Scan(&raw)
+		if err == nil {
+			err = json.Unmarshal(raw, &result)
+			return result, err
+		}
+		if err != sql.ErrNoRows {
+			return result, err
+		}
+		if c.Activity != "ReadReview" && fmt.Sprint(c.Input.Data["seq"]) != fmt.Sprint(r.Seq) && !(launched && r.Stage == "Outdated") {
+			return question.Result{Superseded: true}, nil
+		}
+		if c.Activity == "Judge" && !launched {
+			if r.Stage != "Judging" || !r.independent(r.Reviewer) || r.Reviewer == "operator" || r.Current != r.Input.Version {
+				return result, fmt.Errorf("reviewer ineligible")
+			}
+			if err = tx.Rollback(); err != nil {
+				return result, err
+			}
+			reply, err = run(ctx, r)
+			if ctx.Err() != nil {
+				return result, ctx.Err()
+			}
+			if err != nil {
+				reply = Reply{Note: err.Error()}
+			}
+			launched = true
+			continue
+		}
+		if c.Activity == "ReadReview" && r.Stage == "Asking" {
+			if err = consume(ctx, tx, id, &r); err != nil {
+				return result, err
+			}
+		}
+		if err = r.Apply(c.Activity, reply, time.Now().Unix()); err != nil {
+			return result, err
+		}
+		if c.Activity == "AskOperator" {
+			if err = ask(ctx, tx, id, &r); err != nil {
+				return result, err
+			}
+		}
+		if err = save(ctx, tx, id, r, false); err != nil {
+			return result, err
+		}
+		result.Value = r.Snapshot()
+		raw, err = json.Marshal(result)
+		if err != nil {
+			return result, err
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO review_effects VALUES($1,$2,$3)", id, c.Token, raw); err != nil {
+			return result, err
+		}
+		return result, tx.Commit()
+	}
+}

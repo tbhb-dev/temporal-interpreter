@@ -105,3 +105,17 @@ The original fix-loop proposal now runs unchanged as a v2 example. On local Temp
 With PostgreSQL and Temporal running, the CLI delivered a candidate twice, accepted it once and replaced it after completion. A new matching Question took the earlier-answer path and withdrew. The SDK clock also advanced through a daily reminder and a later withdrawal. A browser run exercised edge selection and editing, all three v2 scenarios, and answer replacement. ELK now lays out both graph versions. The web build reports a large lazy-loaded layout chunk.
 
 A deliberately wrong but well-typed route bypassed acceptance. The offline domain check caught it. TLC reached the same unsafe state using the exported relation. This illustrates why independently authored properties matter. Checking the generated relation alone cannot reveal a transition that Go never emitted.
+
+## 2026-12-30 · Review, typed children and forked simulations
+
+[Walkthrough](v2.md#versioned-review) · [Independent checks](verification.md#independent-v2-comparison)
+
+A v8 command arrived while the v7 judge was in flight. PostgreSQL showed Outdated before the activity returned. Its approval remained on v7 with counted false. Repeating the command returned accepted false. A maker conflict created a reserved Question. An operator answer of changes resumed Review without manual signal delivery. A sandboxed local ACP fixture also completed a review of the pinned test checkout.
+
+The first multi-step stage uncovered an SDK decoding error. Deserializing the activity result into a value still holding the input map kept fields from the prior type. An exact record check caught it. Clearing the destination before decoding fixed the live run. The two mirror winners both occurred across repeated runs. A batch processed scores in order, and separate inputs reached the averaging failure and loop cap. Live release, hold and workflow-wide withdrawal were exercised. The SDK clock reached the timeout.
+
+Browser checks expanded the Linux stage, paused at a breakpoint, forked Review with version 8, restored the original path, downloaded a regression and reproduced retirement from the CLI. The earlier editor, edge, Question and verification checks still passed. The race detector covered the IR, Review, runtime and verification packages.
+
+The initial native Codex ACP prompt returned error −32603. It supplied no verdict and escalated to Question. A session handshake and an HTTPS request from Node had both passed. A check through the actual Codex app-server then failed on workspace routing and fetching rate limits. Supplying the system CA bundle and permitting system configuration and trust services in the dedicated sandbox made both app-server checks pass. A provider connection alone does not establish that a model turn succeeded.
+
+One authorized retry through the same pinned definition and commit completed using Codex ACP 2.18.0. Codex returned an approve verdict while stating the manifest contained only an empty README and there was no executable code or test suite to assess. Review committed the structured verdict for v7. The input's maker and version were synthetic. This verified the live transport and eligibility check. It provided no evidence about source quality. No worktree or scratch home remained afterward. The earlier failed attempt is a separate run with an unanswered operator Question.

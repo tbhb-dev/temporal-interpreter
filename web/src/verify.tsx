@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button } from "@radix-ui/themes";
 import { PlayIcon, DownloadIcon } from "@radix-ui/react-icons";
-import { Graph, project, type Definition, type Trace } from "./graph";
+import { Graph, project, type Definition } from "./graph";
 import research from "../../examples/scenarios/research.json";
 import stale from "../../examples/scenarios/stale.json";
 import loop from "../../examples/scenarios/fix-loop.json";
@@ -12,7 +12,14 @@ import question from "../../examples/scenarios/question.json";
 import offer from "../../examples/scenarios/question-offer.json";
 import parallel from "../../examples/scenarios/parallel.json";
 import loop2 from "../../examples/scenarios/fix-loop.v2.json";
+import review from "../../examples/scenarios/review.json";
+import batch from "../../examples/scenarios/batch.json";
+import contest from "../../examples/scenarios/contest.json";
+import { Debugger, type Frame, type Injection } from "./debugger";
 const presets = {
+  "Review · changing versions": review,
+  "Build and race · v2": contest,
+  "Batch release · v2": batch,
   "Question · replacements": question,
   "Question · earlier answer": offer,
   "Parallel checks · v2": parallel,
@@ -24,7 +31,7 @@ const presets = {
   "Merge model · atomic": atomic,
   Custom: { effects: {} },
 };
-type Frame = Trace & { choice: number; at: number; events?: string[] };
+
 type Report = {
   status: string;
   incomplete?: string;
@@ -40,7 +47,13 @@ type Report = {
   policyCases: number;
   trace: Frame[] | null;
 };
-type Scenario = { model?: string; path?: number[]; simulate?: boolean };
+type Scenario = {
+  prefix?: number[];
+  inject?: Record<string, Injection>;
+  model?: string;
+  path?: number[];
+  simulate?: boolean;
+};
 type Bundle = { definition?: Definition; input?: unknown; scenario: Scenario };
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 
@@ -57,13 +70,19 @@ export function Verify({
   const entry = graph.entry;
   const initial =
     graph.version === 2
-      ? entry === "checks"
-        ? "Parallel checks · v2"
-        : entry === "read"
-          ? "Question · replacements"
-          : entry === "test"
-            ? "Fix loop · v2"
-            : "Custom"
+      ? entry === "readReview"
+        ? "Review · changing versions"
+        : entry === "builds"
+          ? "Build and race · v2"
+          : entry === "normalize"
+            ? "Batch release · v2"
+            : entry === "checks"
+              ? "Parallel checks · v2"
+              : entry === "read"
+                ? "Question · replacements"
+                : entry === "test"
+                  ? "Fix loop · v2"
+                  : "Custom"
       : entry === "extract"
         ? "Research · faults"
         : entry === "test"
@@ -77,6 +96,15 @@ export function Verify({
   const [error, tell] = useState("");
   const [index, seek] = useState(0);
   const [playing, play] = useState(false);
+  const [follow, track] = useState(true);
+  const [breaks, stopAt] = useState<string[]>([]);
+  const [prior, remember] = useState<{
+    report: Report;
+    bundle: Bundle;
+    index: number;
+  }>();
+  const view = result?.bundle.definition && project(result.bundle.definition);
+
   const report = result?.report;
   const trace = report?.trace ?? [];
   const frame = trace[index];
@@ -94,13 +122,17 @@ export function Verify({
       play(false);
       return;
     }
-    const t = setTimeout(() => seek(index + 1), 1000);
+    const t = setTimeout(() => {
+      seek(index + 1);
+      if (breaks.includes(trace[index + 1].call.id)) play(false);
+    }, 750);
     return () => clearTimeout(t);
-  }, [playing, index, trace.length]);
+  }, [playing, index, trace, breaks]);
   function reset() {
     play(false);
     seek(0);
     show(undefined);
+    remember(undefined);
     tell("");
   }
   function edit(text: string) {
@@ -133,6 +165,36 @@ export function Verify({
       busy(false);
     }
   }
+  async function fork(choice: number, inj?: Injection) {
+    if (!result || !frame) return;
+    play(false);
+    busy(true);
+    tell("");
+    try {
+      const s = result.bundle.scenario;
+      const inject: Record<string, Injection> = {};
+      for (const [k, v] of Object.entries(s.inject ?? {}))
+        if (+k < frame.call.step) inject[k] = v;
+      if (inj && Object.keys(inj).length) inject[frame.call.step] = inj;
+      const scenario = {
+        ...s,
+        inject,
+        simulate: true,
+        prefix: [...trace.slice(0, index).map((f) => f.choice), choice],
+      };
+      delete scenario.path;
+      const bundle = { ...result.bundle, scenario };
+      const report = await post("verify", bundle);
+      remember({ ...result, index });
+      write(pretty(bundle.scenario));
+      show({ report, bundle });
+      seek(Math.max(0, Math.min(index, (report.trace?.length ?? 1) - 1)));
+    } catch (e) {
+      tell((e as Error).message);
+    } finally {
+      busy(false);
+    }
+  }
   function save() {
     if (!result) return;
     const scenario = {
@@ -140,6 +202,7 @@ export function Verify({
       path: trace.map((f) => f.choice),
     };
     delete scenario.simulate;
+    delete scenario.prefix;
     const url = URL.createObjectURL(
       new Blob([pretty({ ...result.bundle, scenario }) + "\n"], {
         type: "application/json",
@@ -274,13 +337,57 @@ export function Verify({
                   size="1"
                   variant="soft"
                   onClick={() => {
-                    if (!playing) seek(0);
+                    if (!playing && index === trace.length - 1) seek(0);
                     play(!playing);
                   }}
                 >
                   <PlayIcon />
                   {playing ? "Pause" : model ? "Replay" : "Replay on canvas"}
                 </Button>
+                <Button
+                  size="1"
+                  variant="soft"
+                  title="Step back"
+                  aria-label="Step back"
+                  disabled={index === 0 || pending}
+                  onClick={() => go(index - 1)}
+                >
+                  ←
+                </Button>
+                <Button
+                  size="1"
+                  variant="soft"
+                  title="Step forward"
+                  aria-label="Step forward"
+                  disabled={index === trace.length - 1 || pending}
+                  onClick={() => go(index + 1)}
+                >
+                  →
+                </Button>
+                {!model && (
+                  <Button
+                    size="1"
+                    variant={follow ? "solid" : "soft"}
+                    aria-pressed={follow}
+                    onClick={() => track(!follow)}
+                  >
+                    Follow step
+                  </Button>
+                )}
+                {prior && (
+                  <Button
+                    size="1"
+                    variant="outline"
+                    onClick={() => {
+                      go(prior.index);
+                      show(prior);
+                      write(pretty(prior.bundle.scenario));
+                      remember(undefined);
+                    }}
+                  >
+                    Return to path
+                  </Button>
+                )}
                 <input
                   type="range"
                   aria-label="Trace step"
@@ -323,6 +430,7 @@ export function Verify({
                 <div className="canvas">
                   <Graph
                     def={project(result.bundle.definition)}
+                    follow={follow}
                     events={trace.slice(0, index + 1)}
                     selected={frame?.call.id ?? ""}
                     select={(id) => {
@@ -346,9 +454,34 @@ export function Verify({
             <b>
               {frame.call.id} · {frame.phase}
             </b>
+            <Button
+              size="1"
+              variant="ghost"
+              className="breakpoint"
+              onClick={() =>
+                stopAt((old) =>
+                  old.includes(frame.call.id)
+                    ? old.filter((x) => x !== frame.call.id)
+                    : [...old, frame.call.id],
+                )
+              }
+            >
+              {breaks.includes(frame.call.id)
+                ? "● Clear breakpoint"
+                : "○ Set breakpoint"}
+            </Button>
             {frame.events?.map((e, i) => (
               <p key={i}>{e}</p>
             ))}
+            {view?.version === 2 && (
+              <Debugger
+                key={frame.call.step + "-" + index + "-" + source}
+                definition={view}
+                frame={frame}
+                pending={pending}
+                fork={fork}
+              />
+            )}
             <details>
               <summary>Step data</summary>
               <pre>{pretty(frame)}</pre>
@@ -360,6 +493,9 @@ export function Verify({
                   onClick={() => go(i)}
                   className={"row " + (index === i ? "current" : "")}
                 >
+                  {breaks.includes(f.call.id) && (
+                    <span className="dot">● </span>
+                  )}
                   {i + 1} · {f.call.id} <small>{f.phase}</small>
                 </button>
               ))}

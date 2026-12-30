@@ -1,0 +1,11 @@
+{
+  "expect":["finished","retired"],
+  "effects":{
+    "judge":[
+      {"reply":{"verdict":"approve","note":"Current version"}},
+      {"version":8,"reply":{"verdict":"approve","note":"Late verdict"}},
+      {"reply":{"verdict":"invalid","note":"Missing decision"}}
+    ]
+  },
+  "wakes":[[{"kind":"answer","text":"changes"},{"kind":"withdraw"}]]
+}

@@ -6,7 +6,7 @@ import (
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
 )
 
-// A fork owns 2..16 named single-script branches. They share only a frozen
+// A fork or race owns 2..16 named scripts or stages. They share only a frozen
 // input, and their only exit is the same join. No skip or partial result.
 func (p *Program) parallel() error {
 	incoming := map[string]int{p.graph.Entry.To: 1}
@@ -22,18 +22,22 @@ func (p *Program) parallel() error {
 	}
 	simple := func(r Route) bool { return r.Send == nil && r.Case == "" && r.When == "" }
 	for _, spec := range p.graph.Nodes {
-		if spec.Kind != "fork" {
+		if spec.Kind != "fork" && spec.Kind != "race" {
 			continue
 		}
 		n := p.nodes[spec.ID]
 		fields := p.graph.Types[string(n.Returns)].Record
-		if len(fields) != len(n.Routes) || len(fields) < 2 || len(fields) > 16 || n.MaxVisits != 0 {
+		if fields == nil || (n.Kind == "fork" && len(fields) != len(n.Routes)) || len(n.Routes) < 2 || len(n.Routes) > 16 || n.MaxVisits != 0 {
 			return fmt.Errorf("%s: fork needs 2..16 named results", n.path)
 		}
 		var join *node
 		for _, route := range n.Routes {
 			b := p.nodes[route.To]
-			if !simple(route) || b.Kind != "script" || incoming[b.ID] != 1 || b.MaxVisits != 0 || b.Input != n.Input || fields[b.ID] != b.Returns || len(b.Routes) != 1 || !simple(b.Routes[0]) {
+			want := fields[b.ID]
+			if n.Kind == "race" {
+				want = n.Returns
+			}
+			if !simple(route) || (b.Kind != "script" && b.Kind != "stage") || incoming[b.ID] != 1 || b.MaxVisits != 0 || b.Input != n.Input || want != b.Returns || len(b.Routes) != 1 || !simple(b.Routes[0]) {
 				return fmt.Errorf("%s: invalid parallel branch %s", n.path, b.ID)
 			}
 			dest := p.nodes[b.Routes[0].To]
@@ -56,7 +60,7 @@ func (p *Program) parallel() error {
 
 func (p *Program) Branches(c Call) ([]Call, error) {
 	n := p.nodes[c.ID]
-	if n == nil || n.Kind != "fork" {
+	if n == nil || (n.Kind != "fork" && n.Kind != "race") {
 		return nil, fmt.Errorf("expected fork")
 	}
 	var calls []Call
@@ -66,7 +70,7 @@ func (p *Program) Branches(c Call) ([]Call, error) {
 		if err != nil {
 			return nil, err
 		}
-		calls = append(calls, Call{Invocation: engine.Invocation{ID: b.ID, Visit: c.Visit, Step: c.Step, Input: input}, Kind: "script", Code: b.Code, Returns: string(b.Returns), Token: c.Token + "/" + b.ID})
+		calls = append(calls, Call{Invocation: engine.Invocation{ID: b.ID, Visit: c.Visit, Step: c.Step, Input: input}, Kind: b.Kind, Code: b.Code, Returns: string(b.Returns), Token: c.Token + "/" + b.ID})
 	}
 	return calls, nil
 }
@@ -86,4 +90,58 @@ func (p *Program) Join(c Call, outputs map[string]Value) (Value, error) {
 		data[r.To] = v.Data
 	}
 	return Value{Tag: c.Returns, Data: data}, nil
+}
+
+// Group settles a fixed set of branches once. Late or duplicate completions
+// cannot replace a winner or publish a second aggregate.
+type Group struct {
+	p       *Program
+	call    Call
+	pending map[string]Type
+	outputs map[string]Value
+	closed  bool
+}
+
+func (p *Program) Group(c Call) (*Group, error) {
+	calls, err := p.Branches(c)
+	if err != nil {
+		return nil, err
+	}
+	g := &Group{p: p, call: c, pending: map[string]Type{}, outputs: map[string]Value{}}
+	for _, b := range calls {
+		g.pending[b.ID] = Type(b.Returns)
+	}
+	return g, nil
+}
+func (g *Group) Cancel() { g.closed = true }
+func (g *Group) Complete(id string, v Value, failed bool) (Value, bool, error) {
+	t, ok := g.pending[id]
+	if !ok || g.closed {
+		return Value{}, false, nil
+	}
+	delete(g.pending, id)
+	var err error
+	if !failed {
+		v, err = g.p.graph.Types.snapshot(t, v)
+	} else {
+		err = fmt.Errorf("branch %s failed", id)
+	}
+	if g.call.Kind == "race" {
+		if err != nil && len(g.pending) > 0 {
+			return Value{}, false, nil
+		}
+		g.closed = true
+		return v, true, err
+	}
+	if err != nil {
+		g.closed = true
+		return Value{}, true, err
+	}
+	g.outputs[id] = v
+	if len(g.pending) > 0 {
+		return Value{}, false, nil
+	}
+	g.closed = true
+	out, err := g.p.Join(g.call, g.outputs)
+	return out, true, err
 }

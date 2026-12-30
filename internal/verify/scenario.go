@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
+	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
 )
 
 type Request struct {
@@ -48,6 +49,9 @@ type Event struct {
 }
 
 type Frame struct {
+	ir.Inspection
+	Choices           []int          `json:"choices,omitempty"`
+	Winner            string         `json:"winner,omitempty"`
 	Branches          []string       `json:"branches,omitempty"`
 	Route             string         `json:"route,omitempty"`
 	Sources           map[string]int `json:"sources,omitempty"`

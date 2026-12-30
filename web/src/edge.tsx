@@ -35,7 +35,13 @@ export function EdgeInspector({
         routes: node.routes?.map((r, i) => (key === "routes/" + i ? next : r)),
       });
   };
+  const race =
+    node.kind === "race" ||
+    def.nodes.some(
+      (n) => n.kind === "race" && n.routes?.some((r) => r.to === node.id),
+    );
   const parallel =
+    race ||
     node.kind === "fork" ||
     def.nodes.some(
       (n) => n.kind === "fork" && n.routes?.some((r) => r.to === node.id),
@@ -49,7 +55,15 @@ export function EdgeInspector({
       <Badge>
         {node.id} / {key}
       </Badge>
-      {parallel ? (
+      {race ? (
+        <>
+          <h4>Race</h4>
+          <p>
+            The first valid success wins. Remaining work receives a cancellation
+            request.
+          </p>
+        </>
+      ) : parallel ? (
         <>
           <h4>Parallel branches</h4>
           <p>

@@ -1,0 +1,10 @@
+{
+ "expect":["done"],
+ "effects":{
+  "builds":[{"branches":{"linux":{"tag":"Artifact","data":{"name":"linux.tar","revision":0}},"mac":{"tag":"Artifact","data":{"name":"mac.zip","revision":0}}}}],
+  "mirrors":[
+   {"winner":"east","output":{"tag":"Mirror","data":{"name":"east"}}},
+   {"winner":"west","output":{"tag":"Mirror","data":{"name":"west"}}}
+  ]
+ }
+}

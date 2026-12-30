@@ -1,0 +1,25 @@
+{
+ "version":2,"name":"Build and race","input":"Change","entry":{"to":"builds"},"budget":10,
+ "types":{
+  "Change":{"record":{"revision":"int","ciPassAt":"int","reviewPassAt":"int"}},
+  "Artifact":{"record":{"name":"string","revision":"int"}},
+  "Builds":{"record":{"linux":"Artifact","mac":"Artifact"}},
+  "Mirror":{"record":{"name":"string"}}
+ },
+ "nodes":[
+  {"id":"builds","kind":"fork","input":"Change","returns":"Builds","routes":[{"to":"linux"},{"to":"mac"}]},
+  {"id":"linux","kind":"stage","input":"Change","returns":"Artifact",
+   "body":{"budget":4,"entry":{"to":"compile"},"nodes":[
+    {"id":"compile","kind":"script","input":"Change","returns":"Artifact","code":"def run(tag, data):\n    return {'name':'linux','revision':data['revision']}","routes":[{"to":"package"}]},
+    {"id":"package","kind":"script","input":"Artifact","returns":"Artifact","code":"def run(tag, data):\n    return {'name':data['name']+'.tar','revision':data['revision']}","routes":[{"to":"ready"}]},
+    {"id":"ready","kind":"end","input":"Artifact"}
+   ]},"routes":[{"to":"artifacts"}]},
+  {"id":"mac","kind":"script","input":"Change","returns":"Artifact","code":"def run(tag, data):\n    return {'name':'mac.zip','revision':data['revision']}","routes":[{"to":"artifacts"}]},
+  {"id":"artifacts","kind":"join","input":"Builds","routes":[{"to":"mirrors"}]},
+  {"id":"mirrors","kind":"race","input":"Builds","returns":"Mirror","routes":[{"to":"east"},{"to":"west"}]},
+  {"id":"east","kind":"script","input":"Builds","returns":"Mirror","code":"def run(tag, data):\n    return {'name':'east'}","routes":[{"to":"winner"}]},
+  {"id":"west","kind":"script","input":"Builds","returns":"Mirror","code":"def run(tag, data):\n    return {'name':'west'}","routes":[{"to":"winner"}]},
+  {"id":"winner","kind":"join","input":"Mirror","routes":[{"to":"done"}]},
+  {"id":"done","kind":"end","input":"Mirror"}
+ ]
+}

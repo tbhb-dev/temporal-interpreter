@@ -1,0 +1,33 @@
+{
+ "version":2,"name":"Batch release","input":"Batch","entry":{"to":"normalize"},"budget":14,
+ "on":{"withdraw":"withdrawn"},
+ "types":{
+  "Job":{"record":{"score":"int"}},
+  "Batch":{"record":{"items":{"list":"Job"}}},
+  "Decision":{"record":{"event":"string"}}
+ },
+ "nodes":[
+  {"id":"normalize","kind":"foreach","input":"Batch","returns":"Batch","concurrency":2,
+   "body":{"budget":3,"entry":{"to":"double"},"nodes":[
+    {"id":"double","kind":"script","input":"Job","returns":"Job","code":"def run(tag, data):\n    return {'score': data['score'] * 2}","routes":[{"to":"ready"}]},
+    {"id":"ready","kind":"end","input":"Job"}
+   ]},"routes":[{"to":"summary"}]},
+  {"id":"summary","kind":"try","input":"Batch","returns":"Job","failure":{"to":"empty"},
+   "body":{"budget":3,"entry":{"to":"average"},"nodes":[
+    {"id":"average","kind":"script","input":"Batch","returns":"Job","code":"def run(tag, data):\n    items = data['items']\n    total = 0\n    for item in items:\n        total += item['score']\n    return {'score': total // len(items)}","routes":[{"to":"result"}]},
+    {"id":"result","kind":"end","input":"Job"}
+   ]},"routes":[{"to":"improve"}]},
+  {"id":"empty","kind":"end","input":"Batch"},
+  {"id":"improve","kind":"loop","input":"Job","returns":"Job","maxVisits":3,"exhausted":{"to":"limit"},
+   "body":{"budget":2,"entry":{"to":"increment"},"nodes":[
+    {"id":"increment","kind":"script","input":"Job","returns":"Job","code":"def run(tag, data):\n    return {'score': data['score'] + 1}","routes":[{"to":"updated"}]},
+    {"id":"updated","kind":"end","input":"Job"}
+   ]},"routes":[{"when":"out.score < 6","to":"improve"},{"to":"gate"}]},
+  {"id":"limit","kind":"end","input":{"exhausted":"Job"}},
+  {"id":"gate","kind":"select","input":"Job","returns":"Decision","signals":["release","hold"],"timeoutSeconds":60,
+   "routes":[{"when":"out.event == 'release'","to":"released"},{"to":"held"}]},
+  {"id":"released","kind":"end","input":"Decision"},
+  {"id":"withdrawn","kind":"end","input":"Decision"},
+  {"id":"held","kind":"end","input":"Decision"}
+ ]
+}

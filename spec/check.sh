@@ -16,6 +16,8 @@ tlc() (
 )
 tlc -dump graph Interpreter
 TLC_STATES="$work/graph.dump" go test -count=1 ./internal/engine -run TestInterpreterConformance -v
+tlc -dump v2 V2
+TLC_V2="$work/v2.dump" go test -count=1 ./internal/review -run TestV2Conformance -v
 tlc Lifecycle
 tlc Merge
 if tlc -config Withdrawal.cfg Merge > "$work/negative.log" 2>&1; then
@@ -25,9 +27,13 @@ fi
 grep 'Invariant Fresh is violated' "$work/negative.log" || { cat "$work/negative.log"; exit 1; }
 echo "Expected counterexample and state dumps in $work"
 go build -o "$work/flow" ./cmd/flow
-for name in question parallel fix-loop.v2; do
+for name in question parallel fix-loop.v2 review contest batch; do
   input=change
-  if [ "$name" = question ]; then input=ask; fi
+  case "$name" in
+    question) input=ask ;;
+    review) input=subject ;;
+    batch) input=batch-input ;;
+  esac
   "$work/flow" model "examples/scenarios/$name.json" "examples/$name.json" "examples/$input.json" > "$work/Generated.tla"
   tlc Generated
   cp "$work/Generated.tla" "$work/$name.generated.txt"

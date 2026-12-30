@@ -455,7 +455,7 @@ summary {
   margin-top: 12px;
 }
 .intro,
-.race {
+.lab > .race {
   margin: 24px auto;
   width: min(90%, 510px);
   background: white;
@@ -464,7 +464,7 @@ summary {
   border-radius: 12px;
 }
 .intro p,
-.race p,
+.lab > .race p,
 .findings p {
   font-size: 14px;
   line-height: 1.55;
@@ -605,4 +605,92 @@ i.sleeping {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-height: 1.4;
+}
+.card.expanded {
+  flex-wrap: wrap;
+}
+.expand {
+  margin-left: auto;
+  color: #5245b7;
+  background: #f0edff;
+  border: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.inside {
+  flex: none;
+  width: 100%;
+  background: #f5f6fb;
+  border-radius: 6px;
+}
+.inside > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  height: 32px;
+  font-size: 12px;
+}
+.inside code {
+  margin-left: auto;
+}
+.card .inside small {
+  font-size: 10px;
+}
+.card.expanded.grouped .inside {
+  margin-bottom: 4px;
+}
+.glyph.select,
+.glyph.race,
+.glyph.loop {
+  color: #177688;
+  background: #e1f6f6;
+}
+.card.selecting {
+  border-color: #e4ae52;
+}
+.questionPanel button {
+  margin: 4px;
+}
+.decisions > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: 4px 10px;
+  font-size: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.decisions small {
+  color: #707893;
+}
+.decisions code {
+  overflow-wrap: anywhere;
+}
+.miss,
+.hit {
+  font-family: "IBM Plex Mono", monospace;
+  max-width: 112px;
+  overflow-wrap: anywhere;
+}
+.hit {
+  color: #128169;
+}
+.miss {
+  color: #9f5064;
+}
+.dot {
+  color: #ca4b5d;
+  margin-right: 6px;
+}
+.breakpoint {
+  margin-left: 14px !important;
+}
+.inject input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 6px;
+  margin: 4px auto 12px;
 }

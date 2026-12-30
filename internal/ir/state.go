@@ -26,6 +26,7 @@ type Call struct {
 	Kind, Activity, Code, Returns string
 	Contract                      Contract `json:"-"`
 	Until                         int64
+	Timeout                       int `json:"timeoutSeconds,omitempty"`
 }
 type Transition struct {
 	Route   string         `json:"route,omitempty"`
@@ -48,7 +49,7 @@ func (p *Program) Start(input Value, scope string, offset int) (*State, error) {
 }
 func (s *State) Done() bool { return s.next == "" }
 func (p *Program) frame(s *State) frame {
-	return frame{map[string]any{"root": p.graph.Types.unpack(p.graph.Input, s.root)}, s.history, map[string]int{}, s.offset + s.steps + 1}
+	return frame{map[string]any{"root": p.graph.Types.unpack(p.graph.Input, s.root)}, s.history, map[string]int{}, s.offset + s.steps + 1, nil}
 }
 func (p *Program) send(e edge, f frame) (Value, error) {
 	ts := p.graph.Types
@@ -81,7 +82,7 @@ func (p *Program) Current(s *State) (Call, error) {
 	if err != nil {
 		return Call{}, err
 	}
-	c := Call{Invocation: engine.Invocation{Step: step, ID: n.ID, Visit: visit, Exhausted: exhausted, Input: input}, Token: fmt.Sprintf("%s/%d", s.scope, step), Kind: n.Kind, Activity: n.Activity, Code: n.Code, Returns: string(n.result), Contract: n.contract}
+	c := Call{Invocation: engine.Invocation{Step: step, ID: n.ID, Visit: visit, Exhausted: exhausted, Input: input}, Token: fmt.Sprintf("%s/%d", s.scope, step), Kind: n.Kind, Activity: n.Activity, Code: n.Code, Returns: string(n.result), Contract: n.contract, Timeout: n.Timeout}
 	if n.Kind == "wait" {
 		c.Until, _ = input.Data[n.Until].(json.Number).Int64()
 	}
@@ -91,6 +92,10 @@ func (p *Program) Current(s *State) (Call, error) {
 // Complete validates the selected edge and successor before publishing any
 // history. An activity's final failure may use a separate typed input route.
 func (p *Program) Complete(s *State, token string, out Value, failed bool) (Transition, error) {
+	return p.Step(s, token, out, failed, nil)
+}
+
+func (p *Program) Step(s *State, token string, out Value, failed bool, debug *Inspection) (Transition, error) {
 	c, err := p.Current(s)
 	if err != nil {
 		return Transition{}, err
@@ -101,6 +106,10 @@ func (p *Program) Complete(s *State, token string, out Value, failed bool) (Tran
 	n := p.nodes[c.ID]
 	ts := p.graph.Types
 	f := p.frame(s)
+	if debug != nil {
+		debug.Bindings = map[string]any{}
+		f.debug = debug
+	}
 	f.vars["input"] = ts.unpack(n.Input, s.input)
 	f.vars["visits"] = int64(c.Visit)
 	var selected edge
@@ -118,7 +127,7 @@ func (p *Program) Complete(s *State, token string, out Value, failed bool) (Tran
 		}
 		selected = n.failure
 	default:
-		if n.Kind != "script" && n.Kind != "activity" && n.Kind != "fork" {
+		if n.Returns == "" && n.Kind != "activity" {
 			out = s.input
 		}
 		result, err = ts.snapshot(n.result, out)
@@ -158,6 +167,9 @@ func (p *Program) Complete(s *State, token string, out Value, failed bool) (Tran
 		if !failed && p.keep[n.ID] {
 			s.history[n.ID] = slot{c.Step, ts.unpack(n.result, result)}
 		}
+	}
+	if debug != nil && selected.to != "" {
+		debug.Sent = &next
 	}
 	s.next, s.input = selected.to, next
 	s.steps++

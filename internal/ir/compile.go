@@ -12,26 +12,31 @@ import (
 )
 
 type Graph struct {
-	Version int    `json:"version"`
-	Name    string `json:"name"`
-	Input   Type   `json:"input"`
-	Budget  int    `json:"budget"`
-	Entry   Route  `json:"entry"`
-	Types   Types  `json:"types"`
-	Nodes   []Node `json:"nodes"`
+	On      map[string]string `json:"on,omitempty"`
+	Version int               `json:"version"`
+	Name    string            `json:"name"`
+	Input   Type              `json:"input"`
+	Budget  int               `json:"budget"`
+	Entry   Route             `json:"entry"`
+	Types   Types             `json:"types"`
+	Nodes   []Node            `json:"nodes"`
 }
 type Node struct {
-	ID        string  `json:"id"`
-	Kind      string  `json:"kind"`
-	Input     Type    `json:"input"`
-	Returns   Type    `json:"returns,omitempty"`
-	Code      string  `json:"code,omitempty"`
-	Activity  string  `json:"activity,omitempty"`
-	Until     string  `json:"until,omitempty"`
-	MaxVisits int     `json:"maxVisits,omitempty"`
-	Exhausted *Route  `json:"exhausted,omitempty"`
-	Failure   *Route  `json:"failure,omitempty"`
-	Routes    []Route `json:"routes,omitempty"`
+	Body        *Body    `json:"body,omitempty"`
+	Concurrency int      `json:"concurrency,omitempty"`
+	Signals     []string `json:"signals,omitempty"`
+	Timeout     int      `json:"timeoutSeconds,omitempty"`
+	ID          string   `json:"id"`
+	Kind        string   `json:"kind"`
+	Input       Type     `json:"input"`
+	Returns     Type     `json:"returns,omitempty"`
+	Code        string   `json:"code,omitempty"`
+	Activity    string   `json:"activity,omitempty"`
+	Until       string   `json:"until,omitempty"`
+	MaxVisits   int      `json:"maxVisits,omitempty"`
+	Exhausted   *Route   `json:"exhausted,omitempty"`
+	Failure     *Route   `json:"failure,omitempty"`
+	Routes      []Route  `json:"routes,omitempty"`
 }
 type Route struct {
 	To   string   `json:"to"`
@@ -50,6 +55,7 @@ type Binding struct {
 // The host supplies contracts. A graph cannot select a Temporal function,
 // loosen retry limits or redefine the record behind a registered port.
 type Contract struct {
+	Types                    Types
 	Input, Output            Type
 	Attempts, TimeoutSeconds int
 }
@@ -64,6 +70,7 @@ type Program struct {
 	keep  map[string]bool
 }
 type node struct {
+	sub   *Program
 	owner string
 	Node
 	path           string
@@ -83,6 +90,9 @@ func Compile(raw []byte, reg Registry) (*Program, error) {
 	if err := Decode(raw, &g); err != nil {
 		return nil, err
 	}
+	return compile(g, reg)
+}
+func compile(g Graph, reg Registry) (*Program, error) {
 	if g.Version != 2 || strings.TrimSpace(g.Name) == "" || g.Budget < 1 || g.Budget > 1000 {
 		return nil, fmt.Errorf("expected version 2, name and budget 1..1000")
 	}
@@ -103,6 +113,9 @@ func Compile(raw []byte, reg Registry) (*Program, error) {
 		}
 		p.nodes[n.ID] = n
 	}
+	if err := p.interrupts(); err != nil {
+		return nil, err
+	}
 	if err := p.control(); err != nil {
 		return nil, err
 	}
@@ -116,7 +129,7 @@ func Compile(raw []byte, reg Registry) (*Program, error) {
 	p.entry = entry
 	for _, spec := range g.Nodes {
 		n := p.nodes[spec.ID]
-		if n.Kind == "fork" || n.owner != "" && n.Kind == "script" {
+		if n.Kind == "fork" || n.Kind == "race" || n.owner != "" && n.Kind != "join" {
 			continue
 		}
 		normal := scope{p, n.ID, map[string]Type{"root": g.Input, "input": n.Input, "out": n.result, "visits": "int"}}
@@ -148,7 +161,7 @@ func Compile(raw []byte, reg Registry) (*Program, error) {
 
 // Kinds is also the coverage target for offline verification.
 func Kinds() []string {
-	return []string{"activity", "approval", "branch", "end", "fork", "join", "script", "wait"}
+	return []string{"activity", "approval", "branch", "end", "fork", "join", "script", "wait", "stage", "foreach", "loop", "try", "race", "select"}
 }
 
 func (p *Program) kind(n *node, reg Registry) error {
@@ -159,7 +172,12 @@ func (p *Program) kind(n *node, reg Registry) error {
 	if !ts.port(n.Input) || n.MaxVisits < 0 || (n.Exhausted != nil && n.MaxVisits == 0) {
 		return fmt.Errorf("invalid input or visit limit")
 	}
-	if n.Kind != "activity" && (n.Activity != "" || n.Failure != nil) || n.Kind != "wait" && n.Until != "" || n.Kind != "script" && (n.Code != "" || (n.Returns != "" && n.Kind != "fork")) {
+	scoped := slices.Contains([]string{"loop", "try", "stage", "foreach"}, n.Kind)
+	if scoped != (n.Body != nil) || n.Kind != "foreach" && n.Concurrency != 0 ||
+		n.Kind != "select" && (n.Signals != nil || n.Timeout != 0) ||
+		n.Kind != "activity" && n.Activity != "" || n.Kind != "activity" && n.Kind != "try" && n.Failure != nil ||
+		n.Kind != "wait" && n.Until != "" || n.Kind != "script" && n.Code != "" ||
+		!scoped && !slices.Contains([]string{"script", "fork", "race", "select"}, n.Kind) && n.Returns != "" {
 		return fmt.Errorf("incompatible node fields")
 	}
 	switch n.Kind {
@@ -172,7 +190,21 @@ func (p *Program) kind(n *node, reg Registry) error {
 		}
 		return nil
 	case "branch", "approval", "join":
-	case "fork":
+	case "fork", "race":
+		n.result = n.Returns
+	case "stage", "foreach", "try", "loop":
+		if err := p.scoped(n); err != nil {
+			return err
+		}
+	case "select":
+		if len(n.Signals) == 0 || n.Timeout < 1 || n.Timeout > 86400 || !reflect.DeepEqual(ts[string(n.Returns)].Record, Fields{"event": "string"}) {
+			return fmt.Errorf("select needs signals, timeoutSeconds 1..86400 and an event result")
+		}
+		for i, key := range n.Signals {
+			if !ident.MatchString(key) || key == "timeout" || slices.Contains(n.Signals[:i], key) {
+				return fmt.Errorf("invalid signal %q", key)
+			}
+		}
 		n.result = n.Returns
 	case "script":
 		n.result = n.Returns
@@ -199,8 +231,12 @@ func (p *Program) kind(n *node, reg Registry) error {
 		if !ok || c.Input != n.Input || !ts.port(c.Output) || c.Attempts < 1 || c.TimeoutSeconds < 1 {
 			return fmt.Errorf("unknown activity or incompatible contract for %q", n.Activity)
 		}
-		for _, k := range keys(reg.Types) {
-			if !reflect.DeepEqual(reg.Types[k], ts[k]) {
+		schemas := c.Types
+		if schemas == nil {
+			schemas = reg.Types
+		}
+		for _, k := range keys(schemas) {
+			if !reflect.DeepEqual(schemas[k], ts[k]) {
 				return fmt.Errorf("%s differs from registered type %s", n.Activity, k)
 			}
 		}

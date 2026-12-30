@@ -144,7 +144,7 @@ Choice 0 advances time to the deadline. The read dispatches a reminder. Choice 1
 
 TLC checks that no reachable state is in the exported unsafe set and that every fair path eventually reaches an exported terminal state. A scenario can allow a wait at the end of its schedule. Progress then means reaching that boundary. It says nothing about a human eventually responding. A bounded graph with step counters also makes this progress check relatively weak.
 
-**What can the export miss?** Go supplies the edges and the unsafe labels. Any mistake shared by the generator and evaluator can survive this check. An omitted race stays invisible. The independent [v1 comparison](#keeping-the-interpreter-and-the-spec-in-sync) can detect missing or extra prefixes in its graph family. Extending that comparison to v2 remains open.
+**What can the export miss?** Go supplies the edges and the unsafe labels. Any mistake shared by the generator and evaluator can survive this check. An omitted race stays invisible. The independent [v1 comparison](#keeping-the-interpreter-and-the-spec-in-sync) can detect missing or extra prefixes in its graph family. The [v2 comparison](#independent-v2-comparison) separately covers group settlement and review retirement.
 
 ### Break the example
 
@@ -153,8 +153,35 @@ In a Question draft, select the `out.pending` edge from `read` and change its de
 ### Scope of the v2 search
 
 - Script results come from `effects`. A fork alternative supplies a complete map of branch verdicts. It models the aggregate atomically. The [Temporal SDK tests](../internal/runtime/v2_test.go) separately check activity overlap and waking after a reminder.
-- Question activities use the same record rules in memory. `wakes` supplies ordered sets of alternatives at pass boundaries. A duplicate leaves the record unchanged and allows an extra read. The live API suppresses the duplicate command's wake. The model omits database and network failures, commands racing in the middle of an activity, and real scheduling.
+- Question activities use the same record rules in memory. `wakes` supplies ordered sets of alternatives at pass boundaries. A duplicate leaves the record unchanged and allows an extra read. The live API suppresses the duplicate command's wake. Explicit injections can supersede an in-flight effect. The model omits database and network failures and real scheduling.
 - Use `expect` for permitted ends, `forbid` for forbidden invocations, `fail` for final activity failure and `reject` for approval refusal. V1's broader fault scenarios remain separate.
 - Model generation requires full exploration. Missing effects, unsupported semantics or search limits prevent the CLI from exporting a partial graph. The default limit is 4,096 distinct states, with separate transition and stored-key size limits.
 
 The local checks found 28 states and 27 transitions for Question, 39 and 42 for parallel checks, and 9 and 8 for the typed fix loop. TLC adds terminal self-loops. The counts above come from the Go search.
+
+## Interactive debugger
+
+Start with **Examples → Versioned review · v2 → Verify → Simulate**. Select `judge` on the timeline. Set a breakpoint, step back and play. Playback pauses on the next matching invocation. **Follow step** zooms to the selected card. Switch it off to see the entire graph. Each frame includes the evaluated CEL expressions, their results and costs, the bindings read, source step numbers and the value sent forward. Untaken expressions have no evaluation.
+
+1. Open **Fork from this step**. Choose **New subject version**, leave version 8 and click **Simulate fork**. The already running reviewer returns an approval for v7. The route to `retired` lights up. Inspect `out.stage` and `out.counted`.
+2. **Save regression** records the graph, input, injected events and exact choices. Reproduce it with `go run ./cmd/flow verify regression.json`. **Return to path** restores the previous simulation.
+3. Try **Batch release**. Fail `summary` to exercise its recovery edge. Advance the clock 61 seconds at `gate` to time out, or inject `withdraw` during an earlier step to take the global terminal handler.
+4. In **Question**, supply a JSON command during an activity. A command that wins the sequence race discards the stale pass. A second use of the same delivery ID and content is a duplicate. A conflicting payload is rejected.
+
+Breakpoints pause replay of an offline trace. They have no effect on a running worker. Forking reruns the pinned prefix from the initial input. The selected step can use a different alternative, and the suffix chooses the first matching alternative. Only one previous path is retained in the UI. Save a regression before navigating away. A scenario can use a one-based step in `inject`, for example `{"3":{"version":8,"after":20}}`. `prefix` pins the initial choices for simulation. A downloaded regression uses a full `path` instead.
+
+Stage and foreach effects use typed result fixtures. The offline explorer validates the child definition and aggregate contract but does not execute child Starlark. It can choose different race winners. The SDK tests exercise real scripts, child scheduling and timer behavior. An interrupt emits one offline transition to the terminal outcome. The live worker also records a separate terminal trace row.
+
+## Independent v2 comparison
+
+[Spec](../spec/V2.tla) · [Go comparison](../internal/review/conformance_test.go) · [CI command](../spec/check.sh)
+
+The independent model represents three experiments. A two-branch join waits for both successful replies. A two-branch race accepts one success. Review has an agent turn outstanding for one version. The TLA+ actions are handwritten. TLC enumerates every sequence of up to four events for each experiment and checks that terminal decisions stay fixed. Separately Go replays the sequences into the group reducer or the review record. The comparison checks both directions, including intermediate observations, the action sequence, reply mask and outcome. It fails on an extra or missing prefix.
+
+| Experiment | Alphabet | Prefixes including the empty prefix |
+| --- | --- | --- |
+| Join | Either success, either failure, cancellation | 781 |
+| Race | Either success, either failure, cancellation | 781 |
+| Review | Verdict, newer version, wake, validation | 341 |
+
+The local run matched all 1,903 prefixes. This catches such errors as accepting a late winner after cancellation or validating a retired review. It does not establish database isolation, Temporal scheduling fairness, native process cancellation, eventual delivery or the semantics of arbitrary child graphs. Evolve the independent model when changing those rules. The generated models additionally exercise all six v2 example graphs using their declared effects. Review visited 34 states, Build and race 9, and Batch release 17.

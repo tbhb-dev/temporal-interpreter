@@ -7,7 +7,11 @@ type Layout = {
   positions: Map<string, ElkPoint>;
   lines: Map<string, ElkPoint[]>;
 };
-type Shape = { id: string; ports: { key: string; to: string }[] }[];
+type Shape = {
+  extra: number;
+  id: string;
+  ports: { key: string; to: string }[];
+}[];
 async function arrange(shape: Shape, horizontal: boolean): Promise<Layout> {
   const { default: ELK } = await import("elkjs/lib/elk.bundled.js");
   const graph: ElkNode = {
@@ -20,10 +24,10 @@ async function arrange(shape: Shape, horizontal: boolean): Promise<Layout> {
       "elk.layered.spacing.nodeNodeBetweenLayers": "54",
       "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
     },
-    children: shape.map(({ id, ports }) => {
+    children: shape.map(({ id, ports, extra }) => {
       const group = ports.length > 1;
       const width = group ? 430 : 245,
-        height = group ? 68 + ports.length * 48 : 70;
+        height = (group ? 68 + ports.length * 48 : 70) + extra;
       function port(key: string, side: string, x: number, y: number) {
         return {
           id: id + "/" + key,

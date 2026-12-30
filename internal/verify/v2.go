@@ -10,9 +10,12 @@ import (
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
 	"github.com/tbhb-dev/temporal-interpreter/internal/question"
+	"github.com/tbhb-dev/temporal-interpreter/internal/review"
 )
 
 type passCase struct {
+	Prefix   []int               `json:"prefix,omitempty"`
+	Inject   map[int]injection   `json:"inject,omitempty"`
 	Limit    int                 `json:"limit,omitempty"`
 	Path     []int               `json:"path,omitempty"`
 	Simulate bool                `json:"simulate,omitempty"`
@@ -22,7 +25,20 @@ type passCase struct {
 	Wakes    [][]question.Event  `json:"wakes,omitempty"`
 	Effects  map[string][]effect `json:"effects,omitempty"`
 }
+type injection struct {
+	Interrupt string          `json:"interrupt,omitempty"`
+	After     int64           `json:"after,omitempty"`
+	Version   int             `json:"version,omitempty"`
+	Signal    string          `json:"signal,omitempty"`
+	Cancel    bool            `json:"cancel,omitempty"`
+	Fail      bool            `json:"fail,omitempty"`
+	Command   *question.Event `json:"command,omitempty"`
+}
 type effect struct {
+	Reply    *review.Reply       `json:"reply,omitempty"`
+	Version  int                 `json:"version,omitempty"`
+	Signal   string              `json:"signal,omitempty"`
+	Winner   string              `json:"winner,omitempty"`
 	Visit    int                 `json:"visit,omitempty"`
 	Output   *ir.Value           `json:"output,omitempty"`
 	Branches map[string]ir.Value `json:"branches,omitempty"`
@@ -31,6 +47,7 @@ type effect struct {
 }
 type passWorld struct {
 	State    *ir.State
+	Review   review.Record
 	Question question.Record
 	Seen     map[string]question.Event
 	Wake     int
@@ -61,7 +78,7 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 	if err := ir.Decode(raw, &r); err != nil {
 		return Report{}, err
 	}
-	p, err := ir.Compile(r.Definition, question.Registry())
+	p, err := ir.Compile(r.Definition, review.Registry())
 	if err != nil {
 		return Report{}, err
 	}
@@ -76,6 +93,9 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 	if s.Limit < 1 || s.Limit > 20000 || s.Path != nil && s.Simulate {
 		return Report{}, fmt.Errorf("invalid limit or replay options")
 	}
+	if len(s.Prefix) > 0 && !s.Simulate {
+		return Report{}, fmt.Errorf("prefix requires simulation")
+	}
 	if model != nil && (s.Simulate || s.Path != nil) {
 		return Report{}, fmt.Errorf("generation needs a full exploration")
 	}
@@ -83,13 +103,13 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 	for _, n := range g.Nodes {
 		kinds[n.ID] = n.Kind
 		switch n.Kind {
-		case "script", "fork", "approval", "wait", "join", "branch", "end", "activity":
+		case "script", "fork", "approval", "wait", "join", "branch", "end", "activity", "stage", "loop", "try", "foreach", "race", "select":
 		default:
 			return Report{Status: "incomplete", Incomplete: "no verification semantics for " + n.Kind}, nil
 		}
 	}
 	for _, id := range s.Expect {
-		if kinds[id] != "end" && id != "@waiting" && id != "@rejected" {
+		if kinds[id] != "end" && id != "@waiting" && id != "@rejected" && id != "@canceled" {
 			return Report{}, fmt.Errorf("unknown outcome %q", id)
 		}
 	}
@@ -100,11 +120,11 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 	}
 	for id, alts := range s.Effects {
 		k := kinds[id]
-		if !slices.Contains([]string{"activity", "script", "fork", "approval"}, k) || len(alts) == 0 || len(alts) > 64 {
+		if !slices.Contains([]string{"activity", "script", "fork", "approval", "stage", "loop", "try", "foreach", "race", "select"}, k) || len(alts) == 0 || len(alts) > 64 {
 			return Report{}, fmt.Errorf("invalid effect contract at %s", id)
 		}
 		for _, o := range alts {
-			if o.Visit < 0 || o.Reject && k != "approval" || o.Fail && k != "activity" || o.Branches != nil && k != "fork" || o.Output != nil && k != "script" {
+			if !o.validFor(k) {
 				return Report{}, fmt.Errorf("wrong effect for %s", id)
 			}
 		}
@@ -114,6 +134,13 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 		return Report{}, err
 	}
 	initial := passWorld{State: start, Now: 1, Seen: map[string]question.Event{}}
+	isReview := p.EntryActivity() == "ReadReview"
+	if isReview {
+		initial.Review, err = review.New(r.Input, "fixture")
+		if err != nil {
+			return Report{}, err
+		}
+	}
 	isQuestion := p.EntryActivity() == "ReadQuestion"
 	if isQuestion {
 		initial.Question, err = question.New(r.Input)
@@ -139,15 +166,102 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 			}
 			opts = make([]effect, len(wakes))
 		}
+		var choices []int
+		for i, o := range opts {
+			if o.Visit == 0 || o.Visit == c.Visit {
+				choices = append(choices, i)
+			}
+		}
+		if c.Kind == "wait" && s.Inject[c.Step].After > 0 {
+			wakes = []question.Event{{Kind: "wake"}}
+			if w.Now+s.Inject[c.Step].After >= c.Until {
+				wakes[0].Kind = "timer"
+			}
+			opts = []effect{{}}
+			choices = []int{0}
+		}
 		matched := false
 		for i, o := range opts {
 			if o.Visit != 0 && o.Visit != c.Visit {
 				continue
 			}
+			if c.Step <= len(s.Prefix) && s.Prefix[c.Step-1] != i {
+				continue
+			}
 			matched = true
 			next := w
 			next.State = w.State.Fork()
-			f := Frame{Invocation: c.Invocation, Choice: i, At: int(w.Now), Phase: "advanced"}
+			inj := s.Inject[c.Step]
+			if inj.After < 0 || inj.After > 31536000 ||
+				inj.Signal != "" && c.Kind != "select" ||
+				inj.Command != nil && !isQuestion ||
+				(inj.Version != 0 || o.Version != 0 || o.Reply != nil) && !isReview ||
+				o.Reply != nil && c.Activity != "Judge" {
+				return fmt.Errorf("invalid injection or effect at %s", c.ID)
+			}
+			next.Now += inj.After
+			f := Frame{Invocation: c.Invocation, Choice: i, Choices: choices, At: int(next.Now), Phase: "advanced"}
+			if inj.Interrupt != "" {
+				terminal, err := p.Interrupt(c, inj.Interrupt)
+				if err != nil {
+					return err
+				}
+				f.Phase = "interrupted"
+				f.Events = []string{inj.Interrupt}
+				f.Next = terminal.ID
+				f.Output = &terminal.Input
+				why := ""
+				if slices.Contains(s.Forbid, terminal.ID) {
+					why = "forbidden interrupt outcome " + terminal.ID
+				}
+				if !emit(next, f, terminal.ID, why) {
+					break
+				}
+				continue
+			}
+			if inj.Cancel {
+				f.Phase = "canceled"
+				if !emit(next, f, "@canceled", "") {
+					break
+				}
+				continue
+			}
+			if inj.Fail {
+				o.Fail = true
+			}
+			if inj.Signal != "" {
+				o.Signal = inj.Signal
+			}
+			if inj.Version != 0 {
+				o.Version = inj.Version
+			}
+			superseded := false
+			if o.Version != 0 {
+				if err := next.Review.Advance(o.Version); err != nil {
+					return err
+				}
+				f.Events = append(f.Events, fmt.Sprintf("new version %d", o.Version))
+				superseded = c.Activity != "Judge" && c.Activity != "ReadReview"
+			}
+			if inj.Command != nil {
+				fresh, err := next.receive(*inj.Command, &f)
+				if err != nil {
+					return err
+				}
+				superseded = fresh && c.Activity != "ReadQuestion"
+			}
+			if superseded {
+				next.State, err = p.Start(r.Input, "offline", c.Step)
+				if err != nil {
+					return err
+				}
+				f.Phase = "superseded"
+				f.Next = g.Entry.To
+				if !emit(next, f, "", "") {
+					break
+				}
+				continue
+			}
 			end, why := "", ""
 			out := c.Input
 			if c.Exhausted {
@@ -155,47 +269,13 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 			} else if slices.Contains(s.Forbid, c.ID) {
 				why = "forbidden node " + c.ID
 			} else if !o.Fail {
-				switch c.Kind {
-				case "script":
-					if o.Output == nil {
-						return fmt.Errorf("missing output for %s visit %d", c.ID, c.Visit)
-					}
-					out = *o.Output
-				case "fork":
-					if o.Branches == nil {
-						return fmt.Errorf("missing branch outputs for %s", c.ID)
-					}
-					out, err = p.Join(c, o.Branches)
-					if err != nil {
-						return err
-					}
-					for _, name := range slices.Sorted(maps.Keys(o.Branches)) {
-						f.Branches = append(f.Branches, name)
-						f.Events = append(f.Events, "joined "+name)
-						if slices.Contains(s.Forbid, name) {
-							why = "forbidden branch " + name
-						}
-					}
-				case "activity":
-					if !isQuestion {
-						return fmt.Errorf("no activity model for %s", c.Activity)
-					}
-					if err := next.Question.Apply(c.Activity, w.Now, "prior", s.Prior); err != nil {
-						why = err.Error()
-					}
-					out = next.Question.SnapshotAt(w.Now)
-				case "approval":
-					if o.Reject {
-						end = "@rejected"
-						f.Phase = "rejected"
-					} else if s.Effects[c.ID] == nil {
-						end = "@waiting"
-						f.Phase = "waiting"
-					}
+				out, end, why, err = s.resolve(p, c, &next, &f, o, w.Now)
+				if err != nil {
+					return err
 				}
 			}
 			if end == "" && why == "" {
-				tr, err := p.Complete(next.State, c.Token, out, o.Fail)
+				tr, err := p.Step(next.State, c.Token, out, o.Fail, &f.Inspection)
 				if err != nil {
 					why = err.Error()
 				} else {
@@ -212,34 +292,19 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 							end = "@waiting"
 							f.Phase = "sleeping"
 						}
+						if isReview && c.Kind == "end" && (!next.Review.Final() || next.Review.Counted && next.Review.Current != next.Review.Input.Version) {
+							why = "invalid review completion"
+						}
 						if isQuestion && c.Kind == "end" && !next.Question.Final() {
 							why = "ended before resolution"
 						}
-						if len(wakes) > 0 {
+						if len(wakes) > 0 && why == "" {
 							e := wakes[i]
-							next.Wake++
-							f.Events = append(f.Events, e.Kind)
-							if e.Kind == "timer" {
-								if c.Kind != "wait" {
-									return fmt.Errorf("timer after end")
-								}
-								next.Now = max(w.Now, c.Until)
-							} else if e.Kind != "wake" {
-								if !isQuestion {
-									return fmt.Errorf("no event model for %s", e.Kind)
-								}
-								if old, ok := w.Seen[e.ID]; ok {
-									if old != e {
-										return fmt.Errorf("delivery ID collision")
-									}
-									f.Events = append(f.Events, "duplicate")
-								} else {
-									next.Seen = maps.Clone(w.Seen)
-									next.Seen[e.ID] = e
-									if err := next.Question.Receive(e); err != nil {
-										return err
-									}
-								}
+							if w.Wake < len(s.Wakes) {
+								next.Wake++
+							}
+							if err := next.wake(p.EntryActivity(), c, e, &f); err != nil {
+								return err
 							}
 							next.State, err = p.Start(r.Input, "offline", c.Step)
 							if err != nil {
@@ -266,4 +331,163 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 		return nil
 	}
 	return explore(ctx, Scenario{Limit: s.Limit, Simulate: s.Simulate, Path: s.Path, Expect: s.Expect, collect: model}, initial, expand)
+}
+
+func (o effect) validFor(k string) bool {
+	if o.Visit < 0 || o.Fail && (o.Output != nil || o.Reply != nil) {
+		return false
+	}
+	if o.Output != nil && !slices.Contains([]string{"stage", "try", "loop", "foreach", "script", "race"}, k) {
+		return false
+	}
+	if o.Fail && k != "activity" && k != "try" {
+		return false
+	}
+	return (!o.Reject || k == "approval") &&
+		(o.Branches == nil || k == "fork") &&
+		(o.Signal == "" || k == "select") &&
+		(o.Winner == "" || k == "race") &&
+		((o.Reply == nil && o.Version == 0) || k == "activity")
+}
+
+func (w *passWorld) receive(e question.Event, f *Frame) (bool, error) {
+	if old, ok := w.Seen[e.ID]; ok {
+		if old != e {
+			return false, fmt.Errorf("delivery ID collision")
+		}
+		f.Events = append(f.Events, "duplicate")
+		return false, nil
+	}
+	if err := w.Question.Receive(e); err != nil {
+		return false, err
+	}
+	w.Seen = maps.Clone(w.Seen)
+	w.Seen[e.ID] = e
+	f.Events = append(f.Events, e.Kind)
+	return true, nil
+}
+
+func (w *passWorld) wake(entry string, c ir.Call, e question.Event, f *Frame) error {
+	switch {
+	case e.Kind == "timer":
+		if c.Kind != "wait" {
+			return fmt.Errorf("timer after end")
+		}
+		w.Now = max(w.Now, c.Until)
+	case e.Kind == "wake":
+	case entry == "ReadReview" && (e.Kind == "answer" || e.Kind == "withdraw"):
+		if err := w.Review.Answer(e.Text, e.Kind == "withdraw"); err != nil {
+			return err
+		}
+	case entry == "ReadQuestion":
+		_, err := w.receive(e, f)
+		return err
+	default:
+		return fmt.Errorf("no event model for %s", e.Kind)
+	}
+	f.Events = append(f.Events, e.Kind)
+	return nil
+}
+
+// Resolve one declared result without invoking a worker or external service.
+// Domain violations produce a witness. Missing contracts stop exploration.
+func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o effect, start int64) (out ir.Value, end, why string, err error) {
+	out = c.Input
+	switch c.Kind {
+	case "select":
+		if o.Signal == "" || next.Now-start >= int64(c.Timeout) {
+			o.Signal = "timeout"
+		}
+		if o.Signal == "timeout" {
+			next.Now = start + int64(c.Timeout)
+		}
+		f.At = int(next.Now)
+		f.Events = append(f.Events, o.Signal)
+		out, err = p.Selection(c, o.Signal)
+		if err != nil {
+			return out, "", "", err
+		}
+	case "race":
+		if o.Output == nil || o.Winner == "" {
+			return out, "", "", fmt.Errorf("missing winner at %s", c.ID)
+		}
+		group, err := p.Group(c)
+		if err != nil {
+			return out, "", "", err
+		}
+		v, won, err := group.Complete(o.Winner, *o.Output, false)
+		if err != nil || !won {
+			return out, "", "", fmt.Errorf("invalid winning result for %s", o.Winner)
+		}
+		f.Winner = o.Winner
+		branches, _ := p.Branches(c)
+		for _, b := range branches {
+			f.Branches = append(f.Branches, b.ID)
+			if slices.Contains(s.Forbid, b.ID) {
+				why = "forbidden branch " + b.ID
+			}
+		}
+		out = v
+	case "script", "stage", "foreach", "loop", "try":
+		if o.Output == nil {
+			return out, "", "", fmt.Errorf("missing output for %s visit %d", c.ID, c.Visit)
+		}
+		out = *o.Output
+		if c.Kind == "foreach" {
+			inputs, _, err := p.Items(c)
+			if err != nil {
+				return out, "", "", err
+			}
+			items, ok := out.Data["items"].([]any)
+			if !ok || len(inputs) != len(items) {
+				return out, "", "", fmt.Errorf("wrong foreach result length")
+			}
+		}
+	case "fork":
+		if o.Branches == nil {
+			return out, "", "", fmt.Errorf("missing branch outputs for %s", c.ID)
+		}
+		out, err = p.Join(c, o.Branches)
+		if err != nil {
+			return out, "", "", err
+		}
+		for _, name := range slices.Sorted(maps.Keys(o.Branches)) {
+			f.Branches = append(f.Branches, name)
+			f.Events = append(f.Events, "joined "+name)
+			if slices.Contains(s.Forbid, name) {
+				why = "forbidden branch " + name
+			}
+		}
+	case "activity":
+		if p.EntryActivity() == "ReadReview" {
+			var reply review.Reply
+			if c.Activity == "Judge" {
+				if o.Reply == nil {
+					return out, "", "", fmt.Errorf("missing review reply")
+				}
+				reply = *o.Reply
+			}
+			if err := next.Review.Apply(c.Activity, reply, next.Now); err != nil {
+				why = err.Error()
+			}
+			out = next.Review.Snapshot()
+			break
+		}
+		if p.EntryActivity() != "ReadQuestion" {
+			return out, "", "", fmt.Errorf("no activity model for %s", c.Activity)
+		}
+		if err := next.Question.Apply(c.Activity, next.Now, "prior", s.Prior); err != nil {
+			why = err.Error()
+		}
+		out = next.Question.SnapshotAt(next.Now)
+	case "approval":
+		if o.Reject {
+			end = "@rejected"
+			f.Phase = "rejected"
+		} else if s.Effects[c.ID] == nil {
+			end = "@waiting"
+			f.Phase = "waiting"
+		}
+	}
+	return out, end, why, nil
 }

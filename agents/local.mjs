@@ -5,7 +5,7 @@ import { readdir } from "node:fs/promises";
 const send = (message) =>
   console.log(JSON.stringify({ jsonrpc: "2.0", ...message }));
 for await (const line of createInterface({ input: process.stdin })) {
-  const { id, method } = JSON.parse(line);
+  const { id, method, params } = JSON.parse(line);
   if (method === "initialize")
     send({ id, result: { protocolVersion: 1, agentCapabilities: {} } });
   else if (method === "session/new")
@@ -23,6 +23,11 @@ for await (const line of createInterface({ input: process.stdin })) {
         },
       });
     const files = (await readdir(".")).filter((f) => f !== ".git");
+    if (params.prompt[0].text.startsWith("Read-only review of this pinned commit.")) {
+      chunk(JSON.stringify({ verdict: "approve", note: `Local fixture read ${files.length} entries` }));
+      send({ id, result: { stopReason: "end_turn" } });
+      continue;
+    }
     chunk("Test worktree contains " + files.length + " top-level entries. ");
     try {
       const res = await fetch(process.env.GITHUB_BROKER + "/issues", {

@@ -21,6 +21,12 @@ func v2Example(t *testing.T, name string) map[string]json.RawMessage {
 		return b
 	}
 	definition, input := name, "change"
+	if name == "review" {
+		input = "subject"
+	}
+	if name == "batch" {
+		input = "batch-input"
+	}
 	if strings.HasPrefix(name, "question") {
 		definition, input = "question", "ask"
 	}
@@ -42,7 +48,7 @@ func checkV2(t *testing.T, r map[string]json.RawMessage, m *Model) Report {
 
 func TestV2VerificationCoverage(t *testing.T) {
 	covered := map[string]bool{}
-	for _, name := range []string{"fix-loop.v2", "parallel", "question", "question-offer"} {
+	for _, name := range []string{"fix-loop.v2", "parallel", "question", "question-offer", "review", "contest", "batch"} {
 		r := v2Example(t, name)
 		var m Model
 		report := checkV2(t, r, &m)
@@ -100,5 +106,71 @@ func TestV2MissingEffectIncomplete(t *testing.T) {
 	report := checkV2(t, r, nil)
 	if report.Status != "incomplete" || !strings.Contains(report.Incomplete, "missing branch outputs") {
 		t.Fatal(report)
+	}
+}
+
+func TestForkedReviewReplay(t *testing.T) {
+	r := v2Example(t, "review")
+	var s passCase
+	if err := ir.Decode(r["scenario"], &s); err != nil {
+		t.Fatal(err)
+	}
+	s.Simulate = true
+	s.Prefix = []int{0, 0, 0}
+	s.Inject = map[int]injection{3: {Version: 8, After: 20}}
+	r["scenario"], _ = json.Marshal(s)
+	fork := checkV2(t, r, nil)
+	if fork.Status != "simulated" || fork.Outcomes["retired"] != 1 {
+		t.Fatal(fork)
+	}
+	judge := fork.Trace[2]
+	if judge.At != 21 || judge.Bindings["out.stage"] != "Outdated" || len(judge.Evaluations) != 1 || judge.Evaluations[0].Result != true || judge.Output.Data["counted"] != false || judge.Sent == nil {
+		t.Fatal(judge)
+	}
+	s.Simulate = false
+	s.Prefix = nil
+	for _, f := range fork.Trace {
+		s.Path = append(s.Path, f.Choice)
+	}
+	r["scenario"], _ = json.Marshal(s)
+	replay := checkV2(t, r, nil)
+	if replay.Outcomes["retired"] != 1 || replay.Trace[2].At != 21 {
+		t.Fatal(replay)
+	}
+}
+
+func TestScopeInjection(t *testing.T) {
+	for _, tc := range []struct {
+		step   int
+		inject injection
+		want   string
+	}{
+		{2, injection{Fail: true}, "empty"},
+		{5, injection{After: 61}, "held"},
+		{5, injection{Signal: "hold"}, "held"},
+		{3, injection{Cancel: true}, "@canceled"},
+	} {
+		r := v2Example(t, "batch")
+		var s passCase
+		if err := ir.Decode(r["scenario"], &s); err != nil {
+			t.Fatal(err)
+		}
+		s.Simulate = true
+		s.Expect = []string{tc.want}
+		s.Inject = map[int]injection{tc.step: tc.inject}
+		r["scenario"], _ = json.Marshal(s)
+		report := checkV2(t, r, nil)
+		if report.Status != "simulated" || report.Outcomes[tc.want] != 1 {
+			t.Fatal(tc, report)
+		}
+	}
+}
+
+func TestInterruptedStage(t *testing.T) {
+	r := v2Example(t, "batch")
+	r["scenario"] = json.RawMessage(`{"simulate":true,"inject":{"1":{"interrupt":"withdraw"}},"expect":["withdrawn"]}`)
+	got := checkV2(t, r, nil)
+	if got.Outcomes["withdrawn"] != 1 || len(got.Trace) != 1 || got.Trace[0].Phase != "interrupted" || got.Trace[0].Output.Data["event"] != "withdraw" {
+		t.Fatal(got)
 	}
 }

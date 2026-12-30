@@ -1,5 +1,7 @@
 import {
   ReactFlow,
+  useNodesInitialized,
+  useReactFlow,
   Background,
   Controls,
   Position,
@@ -21,9 +23,15 @@ import {
   ArrowRightIcon,
 } from "@radix-ui/react-icons";
 import { useLayout, edgeTypes } from "./layout";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 export const icons = {
+  stage: LayersIcon,
+  loop: Share2Icon,
+  try: LockClosedIcon,
+  race: LightningBoltIcon,
+  foreach: LayersIcon,
+  select: ClockIcon,
   fork: Share2Icon,
   join: LayersIcon,
   activity: GearIcon,
@@ -53,9 +61,14 @@ export type Step = {
   failure?: RouteSpec;
   routes?: RouteSpec[];
   activity?: string;
+  body?: { nodes: Step[]; entry: RouteSpec };
+  concurrency?: number;
+  signals?: string[];
+  timeoutSeconds?: number;
   input?: unknown;
 };
 export type Definition = {
+  on?: Record<string, string>;
   version: number;
   name: string;
   types: Record<string, Record<string, string>>;
@@ -81,8 +94,8 @@ export function exits(n: Step) {
     key: "routes/" + i,
     route: r,
     label:
-      n.kind === "fork"
-        ? "fork"
+      n.kind === "fork" || n.kind === "race"
+        ? n.kind
         : r.case
           ? "case"
           : i < all.length - 1
@@ -105,6 +118,7 @@ export function exits(n: Step) {
   return normal;
 }
 export type Trace = {
+  winner?: string;
   route?: string;
   phase: string;
   call: { id: string; step: number; visit: number; input: unknown };
@@ -115,6 +129,9 @@ export type Trace = {
 type Card = Node<
   {
     step: Step;
+    handler?: string;
+    expanded: boolean;
+    toggle: () => void;
     phase?: string;
     visit?: number;
     entry: boolean;
@@ -135,6 +152,7 @@ function CardNode({ data, selected }: NodeProps<Card>) {
       className={
         "card " +
         (grouped ? "grouped " : "") +
+        (data.expanded ? "expanded " : "") +
         (selected ? "selected " : "") +
         (phase ?? "")
       }
@@ -149,7 +167,8 @@ function CardNode({ data, selected }: NodeProps<Card>) {
       <div>
         <strong>{step.id}</strong>
         <small>
-          {step.kind}{" "}
+          {data.handler ? "on " + data.handler : step.kind}{" "}
+          {step.concurrency && "× " + step.concurrency}{" "}
           {step.maxVisits
             ? " · " + (data.visit ?? 0) + "/" + step.maxVisits
             : data.visit && data.visit > 1
@@ -157,7 +176,19 @@ function CardNode({ data, selected }: NodeProps<Card>) {
               : ""}
         </small>
       </div>
-      {phase ? (
+      {step.body ? (
+        <button
+          aria-expanded={data.expanded}
+          className="nodrag expand"
+          title={"Toggle " + step.id + " steps"}
+          onClick={(e) => {
+            e.stopPropagation();
+            data.toggle();
+          }}
+        >
+          {data.expanded ? "−" : "+"} {step.body.nodes.length}
+        </button>
+      ) : phase ? (
         <span className="phase">
           {phase === "advanced" ? <CheckIcon /> : phase}
         </span>
@@ -217,12 +248,38 @@ function CardNode({ data, selected }: NodeProps<Card>) {
           />
         )
       )}
+      {data.expanded && (
+        <div className="inside">
+          {step.body?.nodes.map((n) => (
+            <div key={n.id}>
+              <b>{n.id}</b>
+              <small>{n.kind}</small>
+              <code>{n.routes?.map((r) => "→ " + r.to).join(" ")}</code>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
+}
+function Follow({ id }: { id: string }) {
+  const ready = useNodesInitialized();
+  const { fitView } = useReactFlow();
+  useEffect(() => {
+    if (!ready) return;
+    void fitView({
+      nodes: id ? [{ id }] : undefined,
+      padding: "52px",
+      maxZoom: 1,
+      duration: 240,
+    });
+  }, [ready, id, fitView]);
+  return null;
 }
 const nodeTypes = { card: CardNode };
 export function Graph({
   def,
+  follow,
   events,
   selected,
   select,
@@ -231,6 +288,7 @@ export function Graph({
   inspect,
 }: {
   def: Definition;
+  follow?: boolean;
   events: Trace[];
   selected: string;
   select: (s: string) => void;
@@ -238,10 +296,13 @@ export function Graph({
   edge?: EdgeSelection;
   inspect?: (e: EdgeSelection) => void;
 }) {
+  const [opened, expand] = useState<string[]>([]);
   const horizontal = def.nodes.some((n) => exits(n).length > 4);
   const layout = useLayout(
     def.nodes.map((n) => ({
       id: n.id,
+      extra:
+        n.body && opened.includes(n.id) ? n.body.nodes.length * 32 + 12 : 0,
       ports: exits(n).map((r) => ({ key: r.key, to: r.route.to })),
     })),
     horizontal,
@@ -253,7 +314,7 @@ export function Graph({
   );
   const branchOwner = new Map(
     def.nodes
-      .filter((n) => n.kind === "fork")
+      .filter((n) => n.kind === "fork" || n.kind === "race")
       .flatMap((n) => exits(n).map(({ route }) => [route.to, n.id] as const)),
   );
   const latest = (id: string) =>
@@ -262,6 +323,9 @@ export function Graph({
     const e = latest(n.id);
     if (!e?.next) return;
     if (n.kind === "fork") return "*";
+    if (n.kind === "race")
+      return exits(n).find((r) => r.route.to === e.winner)?.key;
+    if (e.winner && e.winner !== n.id) return;
     if (branchOwner.has(n.id)) return "routes/0";
     const options = exits(n);
     if (e.route)
@@ -275,8 +339,23 @@ export function Graph({
     selected: selected === step.id,
     data: {
       step,
+      handler: Object.entries(def.on ?? {}).find(
+        ([, target]) => target === step.id,
+      )?.[0],
+      expanded: !!step.body && opened.includes(step.id),
+      toggle: () =>
+        expand((prev) =>
+          prev.includes(step.id)
+            ? prev.filter((id) => id !== step.id)
+            : [...prev, step.id],
+        ),
       horizontal,
-      phase: latest(step.id)?.phase,
+      phase:
+        latest(step.id)?.winner &&
+        branchOwner.has(step.id) &&
+        latest(step.id)?.winner !== step.id
+          ? "lost"
+          : latest(step.id)?.phase,
       visit: latest(step.id)?.call.visit,
       inspect,
       chosen: edge?.source === step.id ? edge.key : undefined,
@@ -342,6 +421,7 @@ export function Graph({
         })
       }
     >
+      {follow !== undefined && <Follow id={follow ? selected : ""} />}
       <Background gap={18} size={1.15} color="#cbd0de" />
       <Controls showInteractive={false} />
     </ReactFlow>

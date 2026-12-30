@@ -1,0 +1,14 @@
+{
+ "expect":["empty","limit","released","held","withdrawn"],
+ "effects":{
+  "normalize":[{"output":{"tag":"Batch","data":{"items":[{"score":2},{"score":4},{"score":6}]}}}],
+  "summary":[{"output":{"tag":"Job","data":{"score":4}}},{"fail":true}],
+  "improve":[
+    {"visit":1,"output":{"tag":"Job","data":{"score":5}}},
+    {"visit":2,"output":{"tag":"Job","data":{"score":6}}},
+    {"visit":2,"output":{"tag":"Job","data":{"score":5}}},
+    {"visit":3,"output":{"tag":"Job","data":{"score":5}}}
+  ],
+  "gate":[{"signal":"release"},{"signal":"hold"},{"signal":"timeout"}]
+ }
+}

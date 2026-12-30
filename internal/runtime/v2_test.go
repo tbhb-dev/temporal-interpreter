@@ -16,6 +16,7 @@ func runV2Example(t *testing.T, name, input string, invoke func(context.Context,
 	t.Helper()
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterWorkflow(Scoped)
 	env.RegisterActivityWithOptions(func(context.Context, string) (int, error) { return 0, nil }, activity.RegisterOptions{Name: "BeginV2"})
 	env.RegisterActivityWithOptions(func(context.Context, Event) error { return nil }, activity.RegisterOptions{Name: "Record"})
 	env.RegisterActivityWithOptions(invoke, activity.RegisterOptions{Name: "InvokeV2"})
@@ -67,6 +68,7 @@ func TestParallelActivitiesOverlap(t *testing.T) {
 func TestQuestionWakesAfterReminder(t *testing.T) {
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterWorkflow(Scoped)
 	var r RunV2
 	loadExample(t, "question", &r.Definition)
 	loadExample(t, "ask", &r.Input)
@@ -95,5 +97,38 @@ func TestQuestionWakesAfterReminder(t *testing.T) {
 	}
 	if q.Stage != "Withdrawn" || q.Reminders != 1 || q.Drop {
 		t.Fatal(q)
+	}
+}
+
+func TestScopedActivities(t *testing.T) {
+	s := &Store{}
+	winner := runV2Example(t, "contest", "change", s.InvokeV2)
+	if winner.Tag != "Mirror" || (winner.Data["name"] != "east" && winner.Data["name"] != "west") {
+		t.Fatal(winner)
+	}
+	result := runV2Example(t, "batch", "batch-input", s.InvokeV2)
+	if result.Tag != "Decision" || result.Data["event"] != "timeout" {
+		t.Fatal(result)
+	}
+}
+
+func TestInterruptWhileSelecting(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterWorkflow(Scoped)
+	env.RegisterActivityWithOptions(func(context.Context, string) (int, error) { return 0, nil }, activity.RegisterOptions{Name: "BeginV2"})
+	env.RegisterActivityWithOptions(func(context.Context, Event) error { return nil }, activity.RegisterOptions{Name: "Record"})
+	env.RegisterActivityWithOptions((&Store{}).InvokeV2, activity.RegisterOptions{Name: "InvokeV2"})
+	r := RunV2{ID: "interrupt"}
+	loadExample(t, "batch", &r.Definition)
+	loadExample(t, "batch-input", &r.Input)
+	env.RegisterDelayedCallback(func() { env.SignalWorkflow("interrupt", "withdraw") }, 10*time.Second)
+	env.ExecuteWorkflow(InterpretV2, r)
+	if err := env.GetWorkflowError(); err != nil {
+		t.Fatal(err)
+	}
+	var result ir.Value
+	if err := env.GetWorkflowResult(&result); err != nil || result.Data["event"] != "withdraw" {
+		t.Fatal(err, result)
 	}
 }

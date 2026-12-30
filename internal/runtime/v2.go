@@ -9,6 +9,7 @@ import (
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
 	"github.com/tbhb-dev/temporal-interpreter/internal/question"
+	"github.com/tbhb-dev/temporal-interpreter/internal/review"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
@@ -30,13 +31,16 @@ func (s *Store) InvokeV2(ctx context.Context, id string, c ir.Call) (question.Re
 		out, err := script(engine.Node{ID: c.ID, Returns: c.Returns, Code: c.Code}, c.Input)
 		return question.Result{Value: out}, err
 	}
+	if c.Activity == "ReadReview" || c.Input.Tag == "Review" {
+		return review.Execute(ctx, s.DB, id, c, s.judge(id, c))
+	}
 	return question.Execute(ctx, s.DB, id, c)
 }
 
 // Each pass has fresh visit counters and output slots. Only the durable
 // domain record and monotone trace position survive a wake or timer.
 func InterpretV2(ctx workflow.Context, r RunV2) (result ir.Value, err error) {
-	p, err := ir.Compile(r.Definition, question.Registry())
+	p, err := ir.Compile(r.Definition, review.Registry())
 	if err != nil {
 		return result, err
 	}
@@ -50,17 +54,52 @@ func InterpretV2(ctx workflow.Context, r RunV2) (result ir.Value, err error) {
 		return result, err
 	}
 	var call ir.Call
+	host := ctx
+	var interrupted string
+	if p.Interruptible() {
+		work, stop := workflow.WithCancel(host)
+		defer stop()
+		ctx = work
+		workflow.Go(work, func(w workflow.Context) {
+			ch := workflow.GetSignalChannel(w, "interrupt")
+			for w.Err() == nil {
+				var event string
+				if !ch.Receive(w, &event) {
+					return
+				}
+				if p.Handles(event) && call.Kind != "end" {
+					interrupted = event
+					stop()
+					return
+				}
+			}
+		})
+	}
 	record := func(e Event) error {
 		e.Run = r.ID
 		e.Call = call.Invocation
 		return workflow.ExecuteActivity(ctx, store.Record, e).Get(ctx, nil)
 	}
 	defer func() {
+		if interrupted != "" && host.Err() == nil {
+			end, e := p.Interrupt(call, interrupted)
+			if e == nil {
+				e = workflow.ExecuteActivity(host, store.Record, Event{Run: r.ID, Call: call.Invocation, Phase: "interrupted", Detail: interrupted, Next: end.ID}).Get(host, nil)
+			}
+			if e == nil {
+				e = workflow.ExecuteActivity(host, store.Record, Event{Run: r.ID, Call: end.Invocation, Phase: "completed", Output: &end.Input}).Get(host, nil)
+			}
+			if e == nil {
+				result, err = end.Input, nil
+				return
+			}
+			err = e
+		}
 		if err == nil || workflow.IsContinueAsNewError(err) {
 			return
 		}
 		phase := "failed"
-		if ctx.Err() != nil {
+		if host.Err() != nil {
 			phase = "canceled"
 		}
 		if e, ok := err.(*temporal.ApplicationError); ok && e.Type() == "Rejected" {
@@ -84,6 +123,9 @@ passes:
 			return result, err
 		}
 		for !state.Done() {
+			if ctx.Err() != nil {
+				return result, ctx.Err()
+			}
 			call, err = p.Current(state)
 			if err != nil {
 				return result, err
@@ -117,6 +159,8 @@ passes:
 			phase := "running"
 			if call.Exhausted {
 				phase = "exhausted"
+			} else if call.Kind == "select" {
+				phase = "selecting"
 			} else if call.Kind == "approval" {
 				phase = "waiting"
 			}
@@ -125,10 +169,19 @@ passes:
 			}
 			out := call.Input
 			var failure error
+			var winner string
 			if !call.Exhausted {
 				switch call.Kind {
-				case "fork":
-					out, failure = parallel(ctx, p, r.ID, call)
+				case "fork", "race":
+					out, winner, failure = parallel(ctx, p, r, call)
+				case "foreach":
+					out, failure = each(ctx, p, r, call)
+				case "select":
+					out, failure = selectEvent(ctx, p, call)
+				case "stage", "loop", "try":
+					var reply question.Result
+					failure = child(ctx, r, call.ID, call.Input).Get(ctx, &reply)
+					out = reply.Value
 				case "approval":
 					for {
 						var d Decision
@@ -150,7 +203,11 @@ passes:
 				case "script", "activity":
 					task := ctx
 					if call.Kind == "activity" {
-						task = workflow.WithActivityOptions(ctx, options(call.Contract.TimeoutSeconds, call.Contract.Attempts))
+						opts := options(call.Contract.TimeoutSeconds, call.Contract.Attempts)
+						if call.Activity == "Judge" {
+							opts.HeartbeatTimeout = 15 * time.Second
+						}
+						task = workflow.WithActivityOptions(ctx, opts)
 					}
 					var reply question.Result
 					failure = workflow.ExecuteActivity(task, store.InvokeV2, r.ID, call).Get(task, &reply)
@@ -166,6 +223,9 @@ passes:
 					out = reply.Value
 				}
 			}
+			if ctx.Err() != nil {
+				return result, ctx.Err()
+			}
 			tr, e := p.Complete(state, call.Token, out, failure != nil)
 			if e != nil {
 				if failure != nil {
@@ -173,7 +233,7 @@ passes:
 				}
 				return result, e
 			}
-			event := Event{Phase: "advanced", Output: &out, Next: tr.Next, Route: tr.Route, Sources: tr.Sources}
+			event := Event{Winner: winner, Phase: "advanced", Output: &out, Next: tr.Next, Route: tr.Route, Sources: tr.Sources}
 			if failure != nil {
 				event.Output = nil
 				event.Detail = failure.Error()
@@ -189,29 +249,4 @@ passes:
 			}
 		}
 	}
-}
-
-// Schedule every activity before waiting for any result. Temporal records
-// completion order, but the join and error order follow the definition.
-func parallel(ctx workflow.Context, p *ir.Program, id string, c ir.Call) (ir.Value, error) {
-	calls, err := p.Branches(c)
-	if err != nil {
-		return ir.Value{}, err
-	}
-	group, cancel := workflow.WithCancel(ctx)
-	defer cancel()
-	var store *Store
-	futures := make([]workflow.Future, len(calls))
-	for i, call := range calls {
-		futures[i] = workflow.ExecuteActivity(group, store.InvokeV2, id, call)
-	}
-	outputs := map[string]ir.Value{}
-	for i, call := range calls {
-		var result question.Result
-		if err := futures[i].Get(group, &result); err != nil {
-			return ir.Value{}, fmt.Errorf("%s: %w", call.ID, err)
-		}
-		outputs[call.ID] = result.Value
-	}
-	return p.Join(c, outputs)
 }
