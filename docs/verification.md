@@ -1,0 +1,116 @@
+# Workflow verification
+
+[Work list](../TODO.md) · [Execution semantics](interpreter.md) · [Pull assumptions](afakt-pull.md)
+
+The question for each result is what could still go wrong outside the model. Treat a simulation as one schedule, a finite search as a check of declared choices and a separate specification as a way to test design assumptions. None establishes that a real forge provides an atomic merge guard.
+
+## Reproduce the experiments
+
+In [Studio](http://127.0.0.1:5173/) open the workflow editor and choose **Verify**. The default research scenario injects a transient failure and a restart. **Simulate** selects the first matching alternative at each invocation. At review, the duplicated check and the approval for step 4 have no effect. The step 5 approval arrives two weeks later. Drag the slider or select a row to inspect the input, output, timeline and evidence at each step.
+
+**Verify scenario** explores all declared alternatives unless the JSON already pins a path or requests simulation. Try **Research · stale evidence**. A new generation, a withdrawal and a policy revocation each break the completion rule. The report shows a shortest violation by invocation count. It shows the first terminal path when all checks pass, which can be a denial. **Save regression** embeds the scenario, choice indices and, for workflows, the definition and input. **Load regression** uses that snapshot independently of the editor. Treat downloads as sensitive. Editing the draft, switching tabs or reloading can clear unsaved scenario edits.
+
+Run from the repository root. The verifier needs no database, credentials, Temporal or running server.
+
+```sh
+go build -o .bin/flow ./cmd/flow
+.bin/flow verify examples/scenarios/research.json examples/research.json examples/issue.json
+.bin/flow verify examples/scenarios/fix-loop.json examples/fix-loop.json examples/change.json
+.bin/flow verify examples/scenarios/atomic.json
+# Both commands below deliberately return 1 with a counterexample.
+.bin/flow verify examples/scenarios/withdrawal.json
+.bin/flow verify examples/scenarios/stale.json examples/research.json examples/issue.json
+# Substitute a downloaded bundle. A saved failure should still return 1.
+.bin/flow verify regression.json
+```
+
+The API accepts a JSON object containing `definition`, `input` and `scenario` at `POST /api/verify`. Independent models only need `scenario`. Malformed requests return 400. Valid reports, including violations, return 200. The CLI fails on invalid input, incomplete search or any violation. Warnings are advisory. The local API caps bodies at 256 KiB and sets a ten-second context deadline. [API tests](../cmd/server/verify_test.go) use a server with no backing services and check the separate webhook listener.
+
+## Reading a result
+
+| Result | What was checked |
+| --- | --- |
+| Simulated | One schedule selected by `simulate: true` or a saved `path` |
+| Exhaustive within model | Queue drained for this input and these finite choices |
+| Counterexample | A reachable state violated a rule or the interpreter failed |
+| Incomplete | Missing effect contract or search limit. Any violations already found still count |
+
+[The explorer](../internal/verify/explore.go) uses breadth-first search. Each transition represents one invocation with a finite event schedule. It deduplicates the full serialized continuation, facts, clock, delivery IDs and terminal result. Counts represent distinct resulting states, not path frequencies. A run ends at the first violation on its path. Coverage includes attempted nodes. A safety check on an unreached node can pass vacuously. Check coverage and the actual outcome set.
+
+The default limit is 4,096 states, configurable through `limit` up to 20,000. Additional caps are 100,000 transitions and 16 MiB of accumulated serialized state keys. The workflow step budget remains a separate execution rule. Hitting it is a counterexample. A canceled API request can abort the search with an error. A saved path has one zero-based choice index per invocation, including deterministic steps. Short, extra and unavailable choices fail. Remove `path` to explore the whole bundle after editing it.
+
+## Write a scenario
+
+Start with [research](../examples/scenarios/research.json), [the stale evidence case](../examples/scenarios/stale.json) or [the fix loop](../examples/scenarios/fix-loop.json). Scenario rules live outside the graph. They are test assertions, with no authority over production.
+
+| Key | Meaning |
+| --- | --- |
+| `effects` | Map from node ID to up to 64 alternatives. An optional positive `visit` restricts an alternative. Exhaustion executes no effect |
+| `requires` | A successful visit to each prerequisite before the protected step can advance. Example `{"merge":["review"]}` |
+| `forbid` | List of nodes that must never successfully execute |
+| `assert` | Map from node to a boolean CEL predicate over its incoming value, using `tag`, `visits` and common `out_*` fields |
+| `fresh` | Listed nodes need green CI and approval for the current synthetic generation, with permission still enabled |
+| `expect` | Allowlist of permitted end IDs or `@waiting`, `@canceled`, `@failed`, `@denied`, `@rejected`, `@timeout`. Omission accepts all modeled stops. Include only successful ends to require bounded progress |
+| `policyCases` | Independent requests of the form `{"node":"authorize","repo":"outside/repo","want":"deny"}`. A mismatch rejects the scenario |
+| `model` | Optional standalone `withdrawal` or `atomic` experiment. Fixed rules, independent of the draft |
+
+The driver uses the same [Start, Current and Advance](../internal/engine/state.go) as the Temporal worker. Branches, typed edges, CEL, visit accounting, budget failures and the Cedar decision execute locally. A script alternative supplies a tagged `output`, or `copy: true` to copy the input fields, overlay `set` and use the declared return tag. An agent supplies `research`. Missing results on a successful path prevent an exhaustive result. Denials, cancellation, waits and failed activities stop before a successful advance. The simulator runs no script bodies or external agents. A constant output stays constant when the input changes. Update fixtures with the graph. [Contract tests](../internal/runtime/contract_test.go) compare the actual trusted example scripts with the supplied outputs on the default and escalation paths.
+
+### Fault injection
+
+An alternative can contain up to 64 `events`. `after` is a nonnegative offset in seconds from invocation start, capped at one year. Events sort by offset and then file order. A nonempty `id` deduplicates deliveries across the run. `lost: true` consumes time and leaves the ID available for redelivery. Supply alternative schedules to explore different orderings. Arbitrary interleavings are outside this search.
+
+| Event | Behavior |
+| --- | --- |
+| `fail` | Consume an attempt. The third script or policy failure, or the first agent failure, ends the run. A later successful retry spends only one visit |
+| `restart` | Serialize and restore the continuation, delivery ledger, facts and clock. The driver retains the tape cursor, decision and attempt count |
+| `push`, `green` | Supply a positive `version`. Push advances the generation monotonically from 1. Only current green evidence counts |
+| `approve`, `reject` | Only at an approval. Optional `step` must match. First matching decision wins. No decision leaves a wait. Approval can specify the evidence version |
+| `withdraw` | Clear approval for the supplied version, defaulting to current |
+| `deny`, `allow` | Toggle an additional permission gate for policy and freshness checks. Allow cannot override a Cedar denial |
+| `cancel`, `timeout` | Stop immediately with the corresponding outcome |
+
+These are synthetic observations at invocation boundaries. Real GitHub ingestion still handles issue creation. V1 has no running-pull subscription or automatic approval timeout. A simulated restart tests continuation serialization. The [separate Temporal restart experiment](eventmodel/restart_test.go) replaces a worker during a real activity.
+
+## Validation and policy
+
+The editor checks draft and input after a short pause. The local API accepts a definition at `POST /api/validate`, or a definition and input at `POST /api/validate?input`. The selected node exposes normal port tags and a JSON Schema for each closed record. Integers use the JavaScript safe range. The IR remains authoritative. Exhaustion passes through the incoming value. The interpreter checks concrete inputs and results at runtime.
+
+[Authoring checks](../internal/verify/validation.go) compile the workflow and resolve Starlark names without executing user code. New saves require a top-level `def run` with two positional parameters and no imports. CEL guards and assertions share typed bindings and evaluation limits. [Structural analysis](../internal/verify/static.go) follows all possible routes including exhaustion. It flags unreachable nodes, missing paths to an end or approval and possible prerequisite bypasses. It ignores guard feasibility. The v1 language has no parallel writes or joins.
+
+[Policy checks](../internal/verify/policy.go) use cedar-go's experimental strict [schema validator](https://docs.cedarpolicy.com/validation.html). The schema describes the current worker's research action on a Repository by a Workflow. Concrete cases and simulated policy invocations share [the worker request](../internal/policy/research.go). Schema errors, evaluation diagnostics, unexpected permissions and structural bypasses have different causes. For example, changing a policy to permit every repository can pass schema validation and fail the negative repository case. Deleting the policy step should fail an external prerequisite. A production host must still enforce rights outside the editable workflow. [Cedar SymCC](https://github.com/cedar-policy/cedar/blob/main/cedar-policy-symcc/README.md) can check implication against a trusted baseline. This spike runs schema and concrete checks only.
+
+## Keeping the interpreter and the spec in sync
+
+```sh
+go test ./...
+spec/check.sh
+go test ./internal/verify -run '^$' -fuzz=FuzzLoop -fuzztime=30s
+```
+
+[The script](../spec/check.sh) downloads [TLC 1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) when absent, checks its SHA-256 and leaves dumps in an ignored per-run folder. Use Java, curl and shasum. The [CI job](../.github/workflows/verify.yml) runs the Go tests, TLC comparison and positive scenarios. Running Go tests alone skips the external TLC comparison.
+
+1. [Interpreter.tla](../spec/Interpreter.tla) defines a family of three-node graphs independently of Go. A bounded effect produces a bit, a branch reads it, and an end terminates. Vary the visit cap (1–2), budget (1–6), both destinations (three options each) and exhaustion destination (two options). The branch fallback prevents an unbounded exhaustion cycle. TLC checks visit and step bounds, preservation of the exhausted input and eventual stop under weak fairness. A budget stop counts as a stop in this model.
+2. [The comparison test](../internal/engine/conformance_test.go) reads the fresh TLC dump. Go enumerates the same family, serializes and restores the continuation, checks retry identity and tries every permitted effect result. The key includes configuration, result history, next node, visit vector, step count and input bit. Equality of the prefix sets detects extra and missing behavior, including premature termination. The test deliberately supplies the opposite bit at exhaustion to check that the interpreter ignores it.
+3. For a semantic change, add a case to both enumerations and inspect the first differing prefix before accepting a change. Keep the algorithms independent. A new node kind has no coverage here until the model includes it. The comparison does not establish correctness for arbitrary graphs, expression semantics or the Temporal SDK.
+
+[Lifecycle.tla](../spec/Lifecycle.tla) separately explores competing makers, reviewer independence, two required jobs, bounded retries, generation changes, stale completions, worker outages and cancellation. Progress assumes recovery and fair scheduling. It allows cancellation as a terminal outcome. This is a prospective design check. V1 has no parallel scheduler to compare against it.
+
+[Merge.tla](../spec/Merge.tla) checks a fixed head and one plan change. The asynchronous model must violate freshness. The script requires this particular failure so a broken spec cannot masquerade as a successful negative test. The [Go model](../internal/verify/merge.go) also counts all distinct unsafe states. The shortest witness approves plan 7, publishes green, edits to 8 and merges using 7. Atomic validation removes that path by assumption. Whether a real forge can enforce the assumption remains open.
+
+## Local evidence · 2026-12-30
+
+| Experiment | Result |
+| --- | --- |
+| Go versus TLC | 1,456 matching prefixes across 216 configurations |
+| Lifecycle model | 474 reachable states, safety and progress checks passed |
+| Merge with withdrawal | 13 states, 16 transitions, two unsafe states |
+| Merge with atomic guard | 11 states, 14 transitions, zero unsafe states |
+| Research faults | 12 states and six distinct allowed outcomes |
+| Stale evidence | Three counterexamples and one successful end |
+| Fix loop | Default input merged. Raising reviewPassAt to 9 exhausted two fixes and escalated |
+| [Generated cases](../internal/verify/property_test.go) | 2,048 seeded cases per test run. A three-second local fuzz pass executed 29,669 cases. Go minimizes failing inputs for replay |
+
+Studio was exercised with a temporary browser profile, including simulation, both merge models, a stale canvas trace, download, reimport and malformed input. The offline CLI reproduced the downloaded witness. No external agent or repository mutation was needed.
+
+Two additional local checks used disposable inputs. Flipping one initial bit in a copy of the TLC dump failed conformance with the exact extra prefix. A separate Draft 2020-12 validator accepted the exported record schemas and sampled trace values for both workflows. It rejected extra fields and a revision of 2⁵³.

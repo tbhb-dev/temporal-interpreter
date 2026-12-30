@@ -85,3 +85,13 @@ A browser regression run reproduced the original mismatch. After the fix it swit
 Start the fixture example in the studio and wait for review. In the worker terminal press Ctrl-C, leaving the server and containers running. Approve from the CLI with the recorded run ID and step. Verify the dashboard still shows the wait. Restart the worker, then inspect the trace. The ordered output IDs should be extract, eligible, authorize, research, review, complete, each once.
 
 To exercise the public receiver without creating an issue, use a synthetic payload with a unique test issue database ID and a locally computed GitHub signature. Send exactly the same body twice. Expect two HTTP 202 responses and one run. Change one byte without resigning and expect 401. Never log the signature, the secret or the private key.
+
+## 2026-12-30 · Verification and injected faults
+
+[Reproduction guide and results](verification.md) · [Work list](../TODO.md) · [Afakt gap review](afakt-gaps.md)
+
+The verifier exercises the same Go transition functions with supplied effect results. A separate TLA+ model agrees on 1,456 prefixes in a bounded graph family. The comparison caught a deliberately altered initial state. Worker tests check example Starlark results against their simulation fixtures. Each comparison catches a different source of drift.
+
+The most consequential finding remains the plan edit between publishing green and merging. A perfectly replayable workflow can still authorize an obsolete action if the forge acts on a stale check. Keep freshness enforcement at the mutation boundary as an open requirement.
+
+The gap review makes Question a useful next experiment. Try one bounded pass per wake, including a replacement answer after a duplicate delivery. Review then adds retirement during agent work. Revisit Pull with those primitives. Treat all three designs as hypotheses.

@@ -1,0 +1,14 @@
+{
+  "requires": {"merge":["test","review"],"abandoned":["escalate"]},
+  "assert": {"merge":"out_revision >= out_ciPassAt && out_revision >= out_reviewPassAt"},
+  "expect": ["merge","abandoned"],
+  "effects": {
+    "failedCI":[{"copy":true}],
+    "changesRequested":[{"copy":true}],
+    "fix":[
+      {"visit":1,"copy":true,"set":{"revision":1}},
+      {"visit":2,"copy":true,"set":{"revision":2},"events":[{"kind":"fail"},{"kind":"restart","after":10}]}
+    ],
+    "escalate":[{"events":[{"kind":"approve","after":86400}]}]
+  }
+}

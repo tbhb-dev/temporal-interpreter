@@ -2,6 +2,8 @@
 
 A standalone spike for afakt. A Go interpreter executes versioned, typed graphs with cycles on Temporal. The first domain is a software factory. The engine has no dependency on afakt.
 
+[Work list](TODO.md) · [Workflow verification](docs/verification.md) · [Afakt workflow gaps](docs/afakt-gaps.md)
+
 **For design review** — [Types and data flow](docs/types-and-dataflow.md) with a [worked fix loop](docs/fix-loop.v2.json), plus [events during a running workflow](docs/asynchronous-events.md) with a [Temporal restart test](docs/eventmodel/restart_test.go). The running studio accepts v1.
 
 **[Open the studio](http://127.0.0.1:5173/) · [Temporal UI](http://127.0.0.1:8233/) · [IR and execution model](docs/interpreter.md) · [Experiment log and handoff](docs/experiments.md) · [Agents and security boundaries](docs/agents.md)**
@@ -13,6 +15,18 @@ A standalone spike for afakt. A Go interpreter executes versioned, typed graphs 
 3. Select **Validate**, then **Run**. Run saves a content-addressed revision. The default `fixture` agent returns canned text. On the configured Mac, `local-acp` exercises a real detached Git worktree, sandbox, ACP session and GitHub App read without invoking a model.
 4. The run waits at `review`. Expand the research event in the trace to inspect the output and RustFS key. Approve, reject, or cancel. Reopen any execution from the sidebar to see its pinned graph.
 5. Try [CI and review loop](examples/fix-loop.json) with [the change input](examples/change.json). Choose its saved revision or paste the definition in JSON. The input follows the entry type. Reset input restores the example. Edits persist per input shape until a refresh. Set `reviewPassAt` to 9 to exhaust the two fixes. The third attempt takes the escalation edge. Merge is simulated.
+
+## Try verification without launching an agent
+
+Open **Verify** with the Issue research draft. **Simulate** follows a two-week approval delay instantly. **Verify scenario** explores the declared alternatives. Choose **Research · stale evidence** to see a push invalidate approval. Replay the counterexample on the canvas and save a regression. The two merge presets explore a separate model of the forge.
+
+The offline CLI only needs Go. See [verification](docs/verification.md) for fault schedules, policy cases, bounds and the TLA+ comparison.
+
+```sh
+go run ./cmd/flow verify examples/scenarios/research.json examples/research.json examples/issue.json
+go run ./cmd/flow verify examples/scenarios/fix-loop.json examples/fix-loop.json examples/change.json
+spec/check.sh  # also needs Java, curl and shasum
+```
 
 ## Run locally
 

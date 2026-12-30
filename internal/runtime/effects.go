@@ -7,6 +7,7 @@ import (
 
 	cedar "github.com/cedar-policy/cedar-go"
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
+	"github.com/tbhb-dev/temporal-interpreter/internal/policy"
 	starjson "go.starlark.net/lib/json"
 	"go.starlark.net/starlark"
 	"go.temporal.io/sdk/temporal"
@@ -23,9 +24,7 @@ func (s *Store) Execute(ctx context.Context, t Task) (engine.Value, error) {
 			return v, err
 		}
 		repo, _ := v.Data["repo"].(string)
-		decision, _ := ps.IsAuthorized(cedar.EntityMap{}, cedar.Request{
-			Principal: cedar.NewEntityUID("Workflow", "local"), Action: cedar.NewEntityUID("Action", "research"), Resource: cedar.NewEntityUID("Repository", cedar.String(repo)),
-		})
+		decision, _ := policy.Research(ps, repo)
 		if decision != cedar.Allow {
 			return v, temporal.NewNonRetryableApplicationError("research denied", "PolicyDenied", nil)
 		}

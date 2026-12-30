@@ -389,3 +389,114 @@ summary {
 .inputHeading label {
   margin: 0;
 }
+.validation {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  color: #5146ab;
+}
+.verifySection {
+  grid-column: 2 / -1;
+}
+.verification {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(310px, 30%);
+  grid-template-rows: minmax(0, 1fr);
+}
+.lab {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: #f7f8fc;
+}
+.lab .canvas {
+  min-height: 300px;
+}
+.labBar,
+.metrics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.labBar,
+.findings {
+  background: white;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.labBar select {
+  margin: 0;
+  flex: 1;
+  min-width: 170px;
+}
+.metrics,
+.playback,
+.verifySection .actions {
+  font-size: 13px;
+  color: #5a647b;
+}
+.playback input {
+  min-width: 72px;
+  flex: 1;
+  accent-color: #5146cb;
+}
+.failure {
+  background: #fff0ee;
+  color: #a53031;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.metrics + .failure {
+  margin-top: 12px;
+}
+.intro,
+.race {
+  margin: 24px auto;
+  width: min(90%, 510px);
+  background: white;
+  padding: 12px 25px 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.intro p,
+.race p,
+.findings p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.verification .row {
+  padding: 7px 9px;
+}
+.timeline {
+  max-height: 180px;
+  overflow: auto;
+}
+.timeline small {
+  margin-left: auto;
+}
+.card.unsafe,
+.card.failed {
+  border-color: #cf4040;
+}
+.card.unsafe .phase,
+.card.failed .phase {
+  color: #b72f38;
+}
+@media (max-width: 900px) {
+  .verification {
+    display: block;
+    overflow: auto;
+  }
+  .lab .canvas {
+    flex: none;
+    height: 410px;
+  }
+  .verifySection .actions {
+    display: none;
+  }
+}

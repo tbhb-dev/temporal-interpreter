@@ -75,7 +75,7 @@ func (p *Program) Advance(s *State, out Value) error {
 	return nil
 }
 
-func (p *Program) route(n Node, out Value, visit int) (string, error) {
+func (p *Program) bindings(out Value, visit int) map[string]any {
 	bindings := map[string]any{"tag": out.Tag, "visits": int64(visit)}
 	for k, v := range out.Data {
 		if p.definition.Types[out.Tag][k] == "int" {
@@ -88,6 +88,11 @@ func (p *Program) route(n Node, out Value, visit int) (string, error) {
 		}
 		bindings["out_"+k] = v
 	}
+	return bindings
+}
+
+func (p *Program) route(n Node, out Value, visit int) (string, error) {
+	bindings := p.bindings(out, visit)
 	for i, g := range p.guards[n.ID] {
 		result, _, err := g.Eval(bindings)
 		if err != nil {

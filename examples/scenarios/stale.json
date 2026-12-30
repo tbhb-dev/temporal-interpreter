@@ -1,0 +1,16 @@
+{
+  "requires":{"complete":["review","authorize"]},
+  "fresh":["complete"],
+  "expect":["complete"],
+  "effects":{
+    "extract":[{"output":{"tag":"Brief","data":{"repo":"tbhb-dev/temporal-interpreter-test","title":"#1 Document the local development workflow","research":""}}}],
+    "research":[{"research":"Ready for review."}],
+    "review":[{"events":[{"kind":"green","version":1},{"kind":"approve","version":1}]}],
+    "complete":[
+      {},
+      {"events":[{"kind":"push","version":2},{"kind":"green","version":1,"after":1}]},
+      {"events":[{"kind":"withdraw"}]},
+      {"events":[{"kind":"deny"}]}
+    ]
+  }
+}

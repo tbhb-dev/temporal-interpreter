@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
 	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
+	"github.com/tbhb-dev/temporal-interpreter/internal/verify"
 	enum "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 )
@@ -76,7 +77,7 @@ func read(w http.ResponseWriter, r *http.Request, v any) error {
 	return engine.Decode(b, v)
 }
 func (s *server) save(ctx context.Context, d engine.Definition) (string, error) {
-	if _, err := engine.Compile(d); err != nil {
+	if _, _, err := verify.Check(d); err != nil {
 		return "", err
 	}
 	b, err := json.Marshal(d)
@@ -144,16 +145,47 @@ func (s *server) api() http.Handler {
 		send(w, map[string]any{"definition": s.example, "input": s.fixture})
 	})
 	mux.HandleFunc("POST /api/validate", func(w http.ResponseWriter, r *http.Request) {
-		var d engine.Definition
-		if err := read(w, r, &d); err != nil {
+		var req struct {
+			Definition engine.Definition `json:"definition"`
+			Input      engine.Value      `json:"input"`
+		}
+		withInput := r.URL.Query().Has("input")
+		var target any = &req.Definition
+		if withInput {
+			target = &req
+		}
+		if err := read(w, r, target); err != nil {
 			fail(w, err)
 			return
 		}
-		if _, err := engine.Compile(d); err != nil {
+		d := req.Definition
+		p, _, err := verify.Check(d)
+		if err != nil {
 			fail(w, err)
 			return
 		}
-		send(w, map[string]bool{"valid": true})
+		if withInput {
+			if _, err = p.Start(req.Input); err != nil {
+				fail(w, err)
+				return
+			}
+		}
+		send(w, map[string]any{"valid": true, "warnings": verify.Analyze(d, nil), "contracts": verify.Contracts(d)})
+	})
+	mux.HandleFunc("POST /api/verify", func(w http.ResponseWriter, r *http.Request) {
+		var req verify.Request
+		if err := read(w, r, &req); err != nil {
+			fail(w, err)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		report, err := verify.Run(ctx, req)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		send(w, report)
 	})
 	mux.HandleFunc("POST /api/revisions", func(w http.ResponseWriter, r *http.Request) {
 		var d engine.Definition

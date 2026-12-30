@@ -124,20 +124,7 @@ func (p *Program) compileNode(n Node) error {
 	if len(n.Routes) == 0 {
 		return fmt.Errorf("missing default route")
 	}
-	// Only fields with the same type on every variant are safe without narrowing.
-	opts := []cel.EnvOption{cel.Variable("tag", cel.StringType), cel.Variable("visits", cel.IntType)}
-	for k, t := range p.definition.Types[out[0]] {
-		common := true
-		for _, tag := range out[1:] {
-			if p.definition.Types[tag][k] != t {
-				common = false
-			}
-		}
-		if common {
-			opts = append(opts, cel.Variable("out_"+k, primitives[t]))
-		}
-	}
-	env, err := cel.NewEnv(opts...)
+	env, err := p.definition.outputEnv(out)
 	if err != nil {
 		return err
 	}
@@ -151,16 +138,9 @@ func (p *Program) compileNode(n Node) error {
 		if r.When == "" {
 			continue
 		}
-		ast, issues := env.Compile(r.When)
-		if issues.Err() != nil {
-			return issues.Err()
-		}
-		if ast.OutputType() != cel.BoolType {
-			return fmt.Errorf("guard must return bool")
-		}
-		guard, err := env.Program(ast, cel.CostLimit(10000))
+		guard, err := compileGuard(env, r.When)
 		if err != nil {
-			return err
+			return fmt.Errorf("route %d: %w", i, err)
 		}
 		p.guards[n.ID] = append(p.guards[n.ID], guard)
 	}
@@ -201,4 +181,55 @@ func (p *Program) checkCycles() error {
 		}
 	}
 	return nil
+}
+
+// Predicate checks the same tagged values and visit numbers used by routing.
+type Predicate func(Value, int) (bool, error)
+
+func (d Definition) outputEnv(out []string) (*cel.Env, error) {
+	// Only fields with the same type on every variant are safe without narrowing.
+	opts := []cel.EnvOption{cel.Variable("tag", cel.StringType), cel.Variable("visits", cel.IntType)}
+	for k, t := range d.Types[out[0]] {
+		common := true
+		for _, tag := range out[1:] {
+			if d.Types[tag][k] != t {
+				common = false
+			}
+		}
+		if common {
+			opts = append(opts, cel.Variable("out_"+k, primitives[t]))
+		}
+	}
+	return cel.NewEnv(opts...)
+}
+
+// InputPredicate compiles an assertion at the entry of an already compiled node.
+func (p *Program) InputPredicate(id, expression string) (Predicate, error) {
+	n, ok := p.nodes[id]
+	if !ok {
+		return nil, fmt.Errorf("unknown node %q", id)
+	}
+	env, err := p.definition.outputEnv(n.Accept)
+	if err != nil {
+		return nil, err
+	}
+	guard, err := compileGuard(env, expression)
+	if err != nil {
+		return nil, err
+	}
+	return func(v Value, visit int) (bool, error) {
+		result, _, err := guard.Eval(p.bindings(v, visit))
+		return err == nil && result.Value() == true, err
+	}, nil
+}
+
+func compileGuard(env *cel.Env, expression string) (cel.Program, error) {
+	ast, issues := env.Compile(expression)
+	if issues.Err() != nil {
+		return nil, issues.Err()
+	}
+	if ast.OutputType() != cel.BoolType {
+		return nil, fmt.Errorf("guard must return bool")
+	}
+	return env.Program(ast, cel.CostLimit(10000))
 }

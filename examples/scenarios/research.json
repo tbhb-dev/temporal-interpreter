@@ -1,0 +1,33 @@
+{
+  "policyCases": [
+    {"node":"authorize","repo":"tbhb-dev/temporal-interpreter-test","want":"allow"},
+    {"node":"authorize","repo":"outside/repo","want":"deny"}
+  ],
+  "requires": {"research":["authorize"],"complete":["review"]},
+  "fresh": ["complete"],
+  "assert": {"complete":"out_research != ''"},
+  "expect": ["complete","@rejected","@failed","@canceled","@timeout","@denied"],
+  "effects": {
+    "extract": [{
+      "output":{"tag":"Brief","data":{"repo":"tbhb-dev/temporal-interpreter-test","title":"#1 Document the local development workflow","research":""}},
+      "events":[{"kind":"fail"},{"kind":"restart","after":3}]
+    }],
+    "authorize": [{},{"events":[{"kind":"deny"}]}],
+    "research": [
+      {"research":"Document the local stack and worker startup."},
+      {"events":[{"kind":"fail"}]},
+      {"events":[{"kind":"cancel"}]}
+    ],
+    "review": [
+      {"events":[
+        {"kind":"approve","after":1209600,"step":5},
+        {"kind":"green","version":1,"id":"check-1","after":5},
+        {"kind":"restart","after":6},
+        {"kind":"green","version":1,"id":"check-1","after":7},
+        {"kind":"approve","step":4,"after":8}
+      ]},
+      {"events":[{"kind":"reject"}]},
+      {"events":[{"kind":"approve","lost":true},{"kind":"timeout","after":604800}]}
+    ]
+  }
+}

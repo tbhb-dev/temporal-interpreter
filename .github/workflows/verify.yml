@@ -1,0 +1,23 @@
+name: Interpreter verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: go test ./...
+      - run: spec/check.sh
+      - run: |
+          go run ./cmd/flow verify examples/scenarios/research.json examples/research.json examples/issue.json
+          go run ./cmd/flow verify examples/scenarios/fix-loop.json examples/fix-loop.json examples/change.json
+          go run ./cmd/flow verify examples/scenarios/atomic.json
