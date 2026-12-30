@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "name": "Issue research",
+  "budget": 24,
+  "entry": "extract",
+  "types": {
+    "Issue": {"repo": "string", "number": "int", "title": "string"},
+    "Brief": {"repo": "string", "title": "string", "research": "string"}
+  },
+  "nodes": [
+    {
+      "id": "extract", "kind": "script", "accept": ["Issue"], "returns": "Brief",
+      "code": "def run(tag, data):\n    return {'repo': data['repo'], 'title': '#%d %s' % (data['number'], data['title'].strip()), 'research': ''}",
+      "routes": [{"to": "eligible"}]
+    },
+    {
+      "id": "eligible", "kind": "branch", "accept": ["Brief"],
+      "routes": [{"when": "out_repo == 'tbhb-dev/temporal-interpreter-test'", "to": "authorize"}, {"to": "skipped"}]
+    },
+    {
+      "id": "authorize", "kind": "policy", "accept": ["Brief"],
+      "code": "permit(principal == Workflow::\"local\", action == Action::\"research\", resource == Repository::\"tbhb-dev/temporal-interpreter-test\");",
+      "routes": [{"to": "research"}]
+    },
+    {
+      "id": "research", "kind": "agent", "accept": ["Brief"], "routes": [{"to": "review"}]
+    },
+    {
+      "id": "review", "kind": "approval", "accept": ["Brief"], "routes": [{"to": "complete"}]
+    },
+    {"id": "complete", "kind": "end", "accept": ["Brief"]},
+    {"id": "skipped", "kind": "end", "accept": ["Brief"]}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "name": "CI and review loop",
+  "budget": 40,
+  "entry": "test",
+  "types": {
+    "Change": {"revision":"int","ciPassAt":"int","reviewPassAt":"int"},
+    "FailedCI": {"revision":"int","ciPassAt":"int","reviewPassAt":"int"},
+    "ChangesRequested": {"revision":"int","ciPassAt":"int","reviewPassAt":"int"}
+  },
+  "nodes": [
+    {"id":"test","kind":"branch","accept":["Change"],"routes":[{"when":"out_revision >= out_ciPassAt","to":"review"},{"to":"failedCI"}]},
+    {"id":"review","kind":"branch","accept":["Change"],"routes":[{"when":"out_revision >= out_reviewPassAt","to":"merge"},{"to":"changesRequested"}]},
+    {"id":"failedCI","kind":"script","accept":["Change"],"returns":"FailedCI","code":"def run(tag, data):\n    return data","routes":[{"to":"fix"}]},
+    {"id":"changesRequested","kind":"script","accept":["Change"],"returns":"ChangesRequested","code":"def run(tag, data):\n    return data","routes":[{"to":"fix"}]},
+    {"id":"fix","kind":"script","accept":["FailedCI","ChangesRequested"],"maxVisits":2,"exhausted":"escalate","returns":"Change","code":"def run(tag, data):\n    data['revision'] += 1\n    return data","routes":[{"to":"test"}]},
+    {"id":"merge","kind":"end","accept":["Change"]},
+    {"id":"escalate","kind":"approval","accept":["FailedCI","ChangesRequested"],"routes":[{"to":"abandoned"}]},
+    {"id":"abandoned","kind":"end","accept":["FailedCI","ChangesRequested"]}
+  ]
+}

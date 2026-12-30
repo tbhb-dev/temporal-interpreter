@@ -1,0 +1,34 @@
+name: interpreter
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: interpreter
+      POSTGRES_DB: interpreter
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["pg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d interpreter"]
+      interval: 2s
+      retries: 30
+  temporal:
+    image: temporalio/temporal:latest
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/tmp/temporal.db", "--ui-port", "8233"]
+    ports: ["127.0.0.1:7233:7233", "127.0.0.1:8233:8233"]
+  nats:
+    image: nats:2-alpine
+    command: ["-js", "-sd", "/data"]
+    ports: ["127.0.0.1:4222:4222"]
+    volumes: ["nats:/data"]
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: interpreter
+      RUSTFS_SECRET_KEY: interpreter-local
+      RUSTFS_VOLUMES: /data
+    ports: ["127.0.0.1:19000:9000", "127.0.0.1:19001:9001"]
+    volumes: ["objects:/data"]
+volumes:
+  pg:
+  nats:
+  objects:

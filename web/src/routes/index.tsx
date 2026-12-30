@@ -1,0 +1,510 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Badge, Button, SegmentedControl } from "@radix-ui/themes";
+import {
+  PlayIcon,
+  CheckCircledIcon,
+  PlusIcon,
+  LayersIcon,
+  ChevronRightIcon,
+  CodeIcon,
+  DashboardIcon,
+  CounterClockwiseClockIcon,
+} from "@radix-ui/react-icons";
+const CodeMirror = lazy(() => import("@uiw/react-codemirror"));
+import { json } from "@codemirror/lang-json";
+import change from "../../../examples/change.json";
+import issue from "../../../examples/issue.json";
+import { Graph, icons, type Definition, type Step, type Trace } from "../graph";
+
+export const Route = createFileRoute("/")({ component: Studio, ssr: false });
+type Run = {
+  id: string;
+  name: string;
+  created: string;
+  status: string;
+  detail: string;
+  events: Trace[];
+  definition: Definition;
+  input: unknown;
+};
+const pretty = (v: unknown) => JSON.stringify(v, null, 2);
+async function api(path: string, body?: unknown) {
+  const res = await fetch(
+    "/api/" + path,
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          body: JSON.stringify(body),
+          headers: { "Content-Type": "application/json" },
+        },
+  );
+  if (!res.ok) throw Error(await res.text());
+  return res.json();
+}
+function parseEditor(label: string, source: string) {
+  try {
+    return JSON.parse(source);
+  } catch (e) {
+    throw Error(label + " JSON · " + (e as Error).message);
+  }
+}
+function Studio() {
+  const [text, write] = useState(""),
+    [drafts, setDrafts] = useState<Record<string, string>>({}),
+    [provider, setProvider] = useState("fixture");
+  const [runs, list] = useState<Run[]>([]),
+    [id, choose] = useState(""),
+    [run, inspect] = useState<Run>();
+  const [selection, select] = useState(""),
+    [view, viewAs] = useState("Canvas"),
+    [notice, tell] = useState(""),
+    [log, stream] = useState(""),
+    [live, online] = useState(false);
+  const [revisions, history] = useState<
+    { id: string; definition: Definition }[]
+  >([]);
+  const [prompt, steer] = useState(""),
+    [pending, busy] = useState(false);
+  function error(e: Error) {
+    tell(e.message);
+  }
+  function load(d: Definition) {
+    choose("");
+    write(pretty(d));
+    select(d.entry);
+    tell("");
+  }
+  useEffect(() => {
+    Promise.all([api("example"), api("revisions")])
+      .then(([x, rows]) => {
+        load(x.definition);
+        history(rows);
+      })
+      .catch(error);
+  }, []);
+  useEffect(() => {
+    let current = true;
+    stream("");
+    inspect(undefined);
+    function refresh() {
+      api("runs")
+        .then((rows) => {
+          if (current) list(rows);
+        })
+        .catch(error);
+      if (id)
+        api("runs/" + id)
+          .then((r) => {
+            if (current) inspect(r);
+          })
+          .catch(error);
+    }
+    const feed = new EventSource("/api/events");
+    feed.onopen = () => {
+      online(true);
+      refresh();
+    };
+    feed.onerror = () => online(false);
+    feed.onmessage = (e) => {
+      const { subject, data } = JSON.parse(e.data);
+      if (subject === "runs." + id + ".output") stream((s) => s + data);
+      if (subject.endsWith(".events")) refresh();
+    };
+    refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => {
+      current = false;
+      feed.close();
+      clearInterval(timer);
+    };
+  }, [id]);
+  const active = id && run?.id === id ? run : undefined;
+  const events = active?.events ?? [];
+  const last = events.at(-1);
+  let d: Definition | undefined;
+  try {
+    const v = active?.definition ?? JSON.parse(text);
+    if (
+      Array.isArray(v.nodes) &&
+      v.nodes.every(
+        (n: Step) =>
+          n?.id &&
+          Array.isArray(n.accept) &&
+          (!n.routes ||
+            (Array.isArray(n.routes) &&
+              n.routes.every((r) => typeof r?.to === "string"))),
+      )
+    )
+      d = v;
+  } catch {}
+  // Keep test data with its entry contract, even across canvas/JSON edits.
+  const tag = d?.nodes.find((n) => n.id === d.entry)?.accept[0] ?? "";
+  const fields = Object.entries(d?.types?.[tag] ?? {}).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
+  const contract = JSON.stringify([tag, fields]);
+  const sample = [issue, change].find((v) => v.tag === tag);
+  const defaults: Record<string, unknown> = sample?.data ?? {};
+  const data = Object.fromEntries(
+    fields.map(([key, type]) => {
+      const empty = type === "int" ? 0 : type === "bool" ? false : "";
+      return [
+        key,
+        typeof defaults[key] === typeof empty ? defaults[key] : empty,
+      ];
+    }),
+  );
+  const example = pretty({ tag, data });
+  const input = drafts[contract] ?? example;
+  function setInput(value: string) {
+    setDrafts((old) => ({ ...old, [contract]: value }));
+  }
+  const selected = selection || last?.call.id || d?.entry || "";
+  const step = d?.nodes.find((n) => n.id === selected);
+  function open(key: string) {
+    choose(key);
+    select("");
+    tell("");
+    viewAs("Canvas");
+  }
+  async function act(action: string) {
+    busy(true);
+    tell("");
+    try {
+      if (action === "validate") {
+        await api("validate", parseEditor("Workflow", text));
+        tell("Valid workflow");
+      } else if (action === "save" || action === "run") {
+        const value =
+          action === "run" ? parseEditor("Input", input) : undefined;
+        const { id: revision } = await api(
+          "revisions",
+          parseEditor("Workflow", text),
+        );
+        history(await api("revisions"));
+        if (action === "run") {
+          const result = await api("runs", {
+            revision,
+            input: value,
+            provider,
+          });
+          open(result.id);
+        } else tell("Saved revision " + revision.slice(0, 8));
+      } else {
+        await api(
+          "runs/" + id + "/" + (action === "reject" ? "decision" : action),
+          action === "decision" || action === "reject"
+            ? { step: last?.call.step, approved: action === "decision" }
+            : action === "steer"
+              ? { prompt }
+              : {},
+        );
+        if (action === "steer") steer("");
+      }
+    } catch (e) {
+      error(e as Error);
+    } finally {
+      busy(false);
+    }
+  }
+  function add(kind: Step["kind"]) {
+    if (!d) return;
+    let i = d.nodes.length + 1;
+    while (d.nodes.some((n) => n.id === kind + i)) i++;
+    const node: Step = {
+      id: kind + i,
+      kind,
+      accept: step?.returns
+        ? [step.returns]
+        : (step?.accept ?? [Object.keys(d.types)[0]]),
+    };
+    if (kind === "script") {
+      node.returns = node.accept[0];
+      node.code = "def run(tag, data):\n    return data";
+    }
+    write(pretty({ ...d, nodes: [...d.nodes, node] }));
+    select(node.id);
+  }
+  const waiting = active?.status === "waiting";
+  return (
+    <main>
+      <header>
+        <div className="brand">
+          <span>
+            <LayersIcon width={22} height={22} />
+          </span>{" "}
+          Interpreter
+        </div>
+        <div className="crumb">
+          Workflows <ChevronRightIcon /> <b>{d?.name ?? "Editor"}</b>
+        </div>
+        <span className="connection">
+          <i className={live ? "on" : ""} />
+          {live ? "Live" : "Connecting"}
+        </span>
+      </header>
+      <div className="workspace">
+        <aside className="library">
+          <h4>Workspace</h4>
+          <button
+            className={"row " + (!id ? "current" : "")}
+            onClick={() => open("")}
+          >
+            <DashboardIcon /> Workflow editor
+          </button>
+          <select
+            aria-label="Load saved revision"
+            value=""
+            onChange={(e) => {
+              const r = revisions.find((x) => x.id === e.target.value);
+              if (r) load(r.definition);
+            }}
+          >
+            <option value="">Saved revisions ({revisions.length})</option>
+            {revisions.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.definition.name} · {r.id.slice(0, 7)}
+              </option>
+            ))}
+          </select>
+          <h4>
+            <CounterClockwiseClockIcon /> Executions <span>{runs.length}</span>
+          </h4>
+          {runs.map((r) => (
+            <button
+              key={r.id}
+              className={"row run " + (r.id === id ? "current" : "")}
+              onClick={() => open(r.id)}
+            >
+              <div>
+                <b>{r.name}</b>
+                <i className={r.status} />
+              </div>
+              <small>
+                {r.id.slice(0, 8)} · {r.status}
+              </small>
+              <time>{new Date(r.created).toLocaleString()}</time>
+            </button>
+          ))}
+          {!runs.length && <p>No executions yet.</p>}
+        </aside>
+        <section>
+          <div className="toolbar">
+            <SegmentedControl.Root value={view} onValueChange={viewAs}>
+              <SegmentedControl.Item value="Canvas">
+                <DashboardIcon /> Canvas
+              </SegmentedControl.Item>
+              <SegmentedControl.Item value="JSON">
+                <CodeIcon /> JSON
+              </SegmentedControl.Item>
+            </SegmentedControl.Root>
+            <div className="actions">
+              {id ? (
+                <>
+                  <Badge color={waiting ? "amber" : "iris"}>
+                    {active?.status ?? "loading"}
+                  </Badge>
+                  <Button variant="soft" onClick={() => open("")}>
+                    Back to editor
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    disabled={pending}
+                    variant="ghost"
+                    onClick={() => act("validate")}
+                  >
+                    <CheckCircledIcon /> Validate
+                  </Button>
+                  <Button
+                    disabled={pending}
+                    variant="outline"
+                    onClick={() => act("save")}
+                  >
+                    Save
+                  </Button>
+                  <Button disabled={pending} onClick={() => act("run")}>
+                    <PlayIcon /> Run
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+          {notice && (
+            <button className="notice" onClick={() => tell("")}>
+              {notice} ×
+            </button>
+          )}
+          <div className="canvas">
+            {view === "JSON" ? (
+              <Suspense fallback={<p>Loading JSON editor…</p>}>
+                <CodeMirror
+                  value={active ? pretty(active.definition) : text}
+                  extensions={[json()]}
+                  height="100%"
+                  editable={!id}
+                  onChange={write}
+                />
+              </Suspense>
+            ) : d ? (
+              <Graph
+                key={id || d.name}
+                def={d}
+                selected={selected}
+                events={events}
+                select={select}
+                edit={id ? undefined : (next) => write(pretty(next))}
+              />
+            ) : (
+              <p>Open JSON to finish the definition.</p>
+            )}
+          </div>
+          <footer>
+            IR v{d?.version} <span>·</span> {d?.nodes.length} nodes{" "}
+            <span>·</span> {d?.budget} step limit
+          </footer>
+        </section>
+        <aside className="details">
+          {id ? (
+            <>
+              <h4>Run inspector</h4>
+              <code>{id}</code>
+              {active?.detail && <p>{active.detail}</p>}
+              {waiting && (
+                <div className="approval">
+                  <b>Approval required</b>
+                  <p>
+                    Step {last?.call.step} · {last?.call.id}
+                  </p>
+                  <Button disabled={pending} onClick={() => act("decision")}>
+                    Approve
+                  </Button>{" "}
+                  <Button
+                    variant="soft"
+                    color="red"
+                    disabled={pending}
+                    onClick={() => act("reject")}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              )}
+              {active &&
+                !["completed", "canceled", "failed", "rejected"].includes(
+                  active.status,
+                ) && (
+                  <Button
+                    variant="ghost"
+                    color="red"
+                    onClick={() => act("cancel")}
+                  >
+                    Cancel execution
+                  </Button>
+                )}
+              {log && (
+                <>
+                  <h4>Agent output</h4>
+                  <pre>{log}</pre>
+                </>
+              )}
+              {active?.status === "running" && step?.kind === "agent" && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    act("steer");
+                  }}
+                >
+                  <input
+                    value={prompt}
+                    placeholder="Next ACP turn"
+                    onChange={(e) => steer(e.target.value)}
+                  />
+                  <Button>Send</Button>
+                </form>
+              )}
+            </>
+          ) : (
+            <>
+              <h4>Run configuration</h4>
+              <label>
+                Agent provider
+                <select
+                  value={provider}
+                  onChange={(e) => setProvider(e.target.value)}
+                >
+                  {[
+                    "fixture",
+                    "local-acp",
+                    "codex-acp",
+                    "claude-acp",
+                    "agy-acp",
+                    "codex",
+                    "claude",
+                    "agy",
+                  ].map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="inputHeading">
+                <label htmlFor="workflow-input">Input · {tag}</label>
+                <Button
+                  variant="ghost"
+                  size="1"
+                  onClick={() => {
+                    setInput(example);
+                    tell("");
+                  }}
+                >
+                  Reset input
+                </Button>
+              </div>
+              <textarea
+                id="workflow-input"
+                value={input}
+                rows={10}
+                onChange={(e) => setInput(e.target.value)}
+              />
+              <h4>
+                <PlusIcon /> Add node
+              </h4>
+              <div className="palette">
+                {Object.entries(icons).map(([kind, Icon]) => (
+                  <button key={kind} onClick={() => add(kind as Step["kind"])}>
+                    <Icon />
+                    {kind}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {step && (
+            <>
+              <h4>Node inspector</h4>
+              <h3>
+                {step.id} <Badge>{step.kind}</Badge>
+              </h3>
+              <pre>{pretty(step)}</pre>
+            </>
+          )}
+          {id && (
+            <>
+              <h4>Execution trace</h4>
+              {events.map((e) => (
+                <details key={e.call.step + e.phase}>
+                  <summary onClick={() => select(e.call.id)}>
+                    {e.call.step} · {e.call.id} / {e.phase}
+                  </summary>
+                  <pre>{pretty(e)}</pre>
+                </details>
+              ))}
+            </>
+          )}
+        </aside>
+      </div>
+    </main>
+  );
+}

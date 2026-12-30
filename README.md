@@ -1,0 +1,92 @@
+# Temporal workflow interpreter
+
+A standalone spike for afakt. A Go interpreter executes versioned, typed graphs with cycles on Temporal. The first domain is a software factory. The engine has no dependency on afakt.
+
+**[Open the studio](http://127.0.0.1:5173/) · [Temporal UI](http://127.0.0.1:8233/) · [IR and execution model](docs/interpreter.md) · [Experiment log and handoff](docs/experiments.md) · [Agents and security boundaries](docs/agents.md)**
+
+## Try it in two minutes
+
+1. Open the studio. The initial draft is [Issue research](examples/research.json) with [a synthetic issue](examples/issue.json).
+2. Switch between **Canvas** and **JSON**. Select a node to inspect its definition. Drag a connection from a source to a target to set its fallback route. A new connection replaces the previous fallback. Edit conditional routes, record types, scripts, and visit limits in JSON. Canvas positions are transient.
+3. Select **Validate**, then **Run**. Run saves a content-addressed revision. The default `fixture` agent returns canned text. On the configured Mac, `local-acp` exercises a real detached Git worktree, sandbox, ACP session and GitHub App read without invoking a model.
+4. The run waits at `review`. Expand the research event in the trace to inspect the output and RustFS key. Approve, reject, or cancel. Reopen any execution from the sidebar to see its pinned graph.
+5. Try [CI and review loop](examples/fix-loop.json) with [the change input](examples/change.json). Choose its saved revision or paste the definition in JSON. The input follows the entry type. Reset input restores the example. Edits persist per input shape until a refresh. Set `reviewPassAt` to 9 to exhaust the two fixes. The third attempt takes the escalation edge. Merge is simulated.
+
+## Run locally
+
+Use Go 1.27.3, Node 26 and pnpm 10, plus Docker Compose. Run commands from the repository root. No afakt checkout, Bazel, or global agent adapter installation is needed.
+
+```sh
+docker compose up -d --wait
+pnpm --dir web install --frozen-lockfile
+pnpm --dir agents install --frozen-lockfile
+mkdir -p .bin
+go build -o .bin/ ./cmd/...
+```
+
+Run these in separate terminals. Start the server first so goose can apply the migrations. If Temporal is still starting, wait for the UI and retry.
+
+```sh
+.bin/server
+.bin/worker
+pnpm --dir web dev
+```
+
+For the installed GitHub App, use `mise exec -- .bin/server` instead of the plain server command. Start `mise exec -- .bin/broker` in another terminal for sandboxed agents. Keep the worker and UI free of App credentials. The server omits the webhook listener when the secret is unset. The fixture works without a broker, App, tunnel, or sibling checkout.
+
+The existing named tunnel and DNS record are already provisioned. Run a connector only when receiving public webhooks. Never point it at the API, UI, or broker.
+
+```sh
+cloudflared tunnel --url http://127.0.0.1:8091 run temporal-interpreter-webhook.tbhb.dev
+```
+
+Stop host processes with Ctrl-C. Use `docker compose stop` to retain this dev server's Temporal history. The Temporal CLI stores SQLite in its container. Removing or recreating the container discards history. Postgres, NATS and RustFS use named volumes. Losing Temporal history leaves old dashboard rows that can no longer be resumed.
+
+## CLI
+
+The API and CLI speak JSON. These examples use jq to extract identifiers.
+
+```sh
+.bin/flow validate examples/research.json
+rev=$(.bin/flow save examples/research.json | jq -r .id)
+run=$(.bin/flow run "$rev" examples/issue.json fixture | jq -r .id)
+.bin/flow list
+.bin/flow show "$run" | jq '.status, .events[-1]'
+# Once waiting, use the exact step number from the trace.
+.bin/flow approve "$run" 5
+.bin/flow revisions
+
+loop=$(.bin/flow save examples/fix-loop.json | jq -r .id)
+.bin/flow run "$loop" examples/change.json
+```
+
+Other commands are `reject ID STEP`, `cancel ID`, and `steer ID "follow-up"`. Steering is best effort while an ACP turn is active. An HTTP success confirms publication only.
+
+## Boundaries
+
+Every listener binds to loopback. The UI uses Vite's same-origin proxy to reach the Go API. The API has no authentication. Run trusted local definitions only.
+
+| Port | Process | Responsibility |
+| --- | --- | --- |
+| 5173 | Vite / TanStack Start | React Flow, CodeMirror, Radix Themes, IBM Plex |
+| 8090 | Go server | Local API under /api, event stream at /api/events |
+| 8091 | Separate Go listener and mux | GitHub POST / only, sole Cloudflare origin |
+| 8092 | Go broker | Read-only issue requests for the test repo |
+| 7233, 8233 | Temporal CLI | Workflow service and UI |
+| 55432 | PostgreSQL | Revisions, runs and execution events |
+| 4222 | NATS | Live notifications, agent chunks and follow-up prompts |
+| 19000, 19001 | RustFS | S3 API and console, workflow-io bucket |
+
+The public receiver handles signed `issues.opened` events for `tbhb-dev/temporal-interpreter-test` only. It always starts the bundled research example with the fixture provider. Editing a draft in the browser cannot change the public trigger. The app is also installed on the engine repo, whose events are ignored.
+
+## Verification
+
+```sh
+go test ./...
+go vet ./...
+pnpm --dir web check
+pnpm --dir web build
+docker compose config --quiet
+```
+
+See the [experiment log](docs/experiments.md) for the observed results, reliability limits, and next questions. This is a local prototype. Do not expose the editor, run untrusted scripts, or use production credentials.

@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "name": "interpreter-agents",
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.120.1",
+    "@agentclientprotocol/codex-acp": "2.18.0"
+  }
+}
