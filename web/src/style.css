@@ -500,3 +500,109 @@ summary {
     display: none;
   }
 }
+.card.grouped {
+  width: 430px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding-bottom: 0;
+}
+.decision {
+  width: calc(100% + 30px);
+  flex: none;
+  margin: 0 -15px;
+}
+.choice {
+  position: relative;
+  border-top: 1px solid var(--line);
+}
+.choice button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: none;
+  border: 0;
+  width: 100%;
+  height: 47px;
+  padding: 0 16px;
+}
+.choice:last-child {
+  border-radius: 0 0 10px 10px;
+}
+.choice b {
+  font-size: 12px;
+  min-width: 39px;
+  color: #5845be;
+}
+.choice code {
+  color: #36405b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choice span {
+  margin-left: auto;
+  color: #646c82;
+  font-size: 12px;
+  white-space: nowrap;
+  max-width: 135px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.choice.taken {
+  background: #dff6ee;
+}
+.choice.taken .react-flow__handle {
+  background: #16886b;
+}
+.choice:hover,
+.choice.picked {
+  background: #eeebff;
+}
+.choice.picked .react-flow__handle {
+  background: #5642d9;
+}
+.react-flow__edge-interaction {
+  cursor: pointer;
+}
+.rule {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.rule code {
+  display: block;
+  color: inherit;
+}
+.editRules {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+.glyph.activity,
+.glyph.wait {
+  background: #e5f4ff;
+  color: #186da6;
+}
+.questionPanel .labBar {
+  padding: 12px 0;
+}
+.questionPanel textarea {
+  margin-bottom: 12px;
+}
+i.sleeping {
+  background: #177d9b;
+}
+.choice span,
+.choice b {
+  flex-shrink: 0;
+}
+.choice button code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.4;
+}

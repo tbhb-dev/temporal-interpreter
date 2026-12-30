@@ -1,0 +1,43 @@
+{
+  "expect": [
+    "done"
+  ],
+  "wakes": [
+    [
+      {
+        "kind": "timer"
+      },
+      {
+        "kind": "wake"
+      }
+    ],
+    [
+      {
+        "id": "a",
+        "kind": "answer",
+        "author": "tony",
+        "text": "Yes",
+        "version": 1
+      }
+    ],
+    [
+      {
+        "id": "a",
+        "kind": "answer",
+        "author": "tony",
+        "text": "Yes",
+        "version": 1
+      }
+    ],
+    [
+      {
+        "id": "b",
+        "kind": "answer",
+        "author": "tony",
+        "text": "Only for release builds",
+        "version": 1,
+        "base": 1
+      }
+    ]
+  ]
+}

@@ -1,6 +1,6 @@
 # IR v1 and interpreter semantics
 
-This page describes the running engine. See [Proposal 01](types-and-dataflow.md) for the proposed v2 type system, edge bindings, and acceptance tests.
+This page describes the v1 engine. See [IR v2 in Studio](v2.md) for the new typed interpreter and [Proposal 01](types-and-dataflow.md) for its design.
 
 ## What the experiment asks
 

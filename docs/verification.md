@@ -114,3 +114,47 @@ go test ./internal/verify -run '^$' -fuzz=FuzzLoop -fuzztime=30s
 Studio was exercised with a temporary browser profile, including simulation, both merge models, a stale canvas trace, download, reimport and malformed input. The offline CLI reproduced the downloaded witness. No external agent or repository mutation was needed.
 
 Two additional local checks used disposable inputs. Flipping one initial bit in a copy of the TLC dump failed conformance with the exact extra prefix. A separate Draft 2020-12 validator accepted the exported record schemas and sampled trace values for both workflows. It rejected extra fields and a revision of 2⁵³.
+
+## Generated v2 models
+
+[IR guide](v2.md) · [Scenario adapter](../internal/verify/v2.go) · [Breadth-first search](../internal/verify/explore.go) · [TLA+ exporter](../internal/verify/model.go)
+
+A graph node names a piece of work. A model state captures everything the next step can observe, including the pass position, input, visit counts, retained results, Question record, deliveries seen, wake index and virtual clock. Two visits to `read` can represent very different states. A transition is one allowed step between two such snapshots.
+
+```sh
+go run ./cmd/flow verify examples/scenarios/question.json examples/question.json examples/ask.json
+go run ./cmd/flow model examples/scenarios/question.json examples/question.json examples/ask.json
+spec/check.sh
+```
+
+For each reachable snapshot Go asks the interpreter for its current invocation. It copies the state for each matching alternative, applies the modeled result and lets the real evaluator choose the next route. Equal snapshots share an ID. The first parent gives a shortest replay by step count. The exporter keeps all discovered transitions, including other paths into an already seen state.
+
+For the [Question scenario](../examples/scenarios/question.json), state 5 is the first wait. Here is a slice of the generated relation.
+
+```tla
+  (* sleep step 5 choice 0 resumed *) <<5,6>>,
+  (* sleep step 5 choice 1 resumed *) <<5,7>>,
+  (* read step 6 choice 0 advanced *) <<6,8>>,
+  (* read step 6 choice 0 advanced *) <<7,9>>,
+  (* remind step 7 choice 0 advanced *) <<8,10>>,
+  (* sleep step 7 choice 0 resumed *) <<9,11>>,
+```
+
+Choice 0 advances time to the deadline. The read dispatches a reminder. Choice 1 wakes early. The read sends the pass back to sleep. Both histories continue through an answer, duplicate delivery and replacement. State numbers depend on traversal order. Save the scenario and choice indices for replay.
+
+TLC checks that no reachable state is in the exported unsafe set and that every fair path eventually reaches an exported terminal state. A scenario can allow a wait at the end of its schedule. Progress then means reaching that boundary. It says nothing about a human eventually responding. A bounded graph with step counters also makes this progress check relatively weak.
+
+**What can the export miss?** Go supplies the edges and the unsafe labels. Any mistake shared by the generator and evaluator can survive this check. An omitted race stays invisible. The independent [v1 comparison](#keeping-the-interpreter-and-the-spec-in-sync) can detect missing or extra prefixes in its graph family. Extending that comparison to v2 remains open.
+
+### Break the example
+
+In a Question draft, select the `out.pending` edge from `read` and change its destination from `accept` to `done`. Verify the Question scenario. The graph still type checks. The domain check detects a pending answer at an end, reports `ended before resolution` and supplies a replay. On the local run the exported unsafe set was `{15,16}`. TLC reached 15 via the early wake. [Regression tests](../internal/verify/v2_test.go) repeat the mutation and replay, require the example searches to cover every compiler kind and reject missing effect contracts as incomplete.
+
+### Scope of the v2 search
+
+- Script results come from `effects`. A fork alternative supplies a complete map of branch verdicts. It models the aggregate atomically. The [Temporal SDK tests](../internal/runtime/v2_test.go) separately check activity overlap and waking after a reminder.
+- Question activities use the same record rules in memory. `wakes` supplies ordered sets of alternatives at pass boundaries. A duplicate leaves the record unchanged and allows an extra read. The live API suppresses the duplicate command's wake. The model omits database and network failures, commands racing in the middle of an activity, and real scheduling.
+- Use `expect` for permitted ends, `forbid` for forbidden invocations, `fail` for final activity failure and `reject` for approval refusal. V1's broader fault scenarios remain separate.
+- Model generation requires full exploration. Missing effects, unsupported semantics or search limits prevent the CLI from exporting a partial graph. The default limit is 4,096 distinct states, with separate transition and stored-key size limits.
+
+The local checks found 28 states and 27 transitions for Question, 39 and 42 for parallel checks, and 9 and 8 for the typed fix loop. TLC adds terminal self-loops. The counts above come from the Go search.

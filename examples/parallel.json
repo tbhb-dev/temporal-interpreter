@@ -1,0 +1,20 @@
+{
+ "version":2,"name":"Parallel checks","input":"Change","entry":{"to":"checks"},"budget":20,
+ "types":{
+   "Change":{"record":{"revision":"int","ciPassAt":"int","reviewPassAt":"int"}},
+   "Verdict":{"record":{"passed":"bool","revision":"int"}},
+   "Report":{"record":{"ci":"Verdict","review":"Verdict"}}
+ },
+ "nodes":[
+  {"id":"checks","kind":"fork","input":"Change","returns":"Report","routes":[{"to":"ci"},{"to":"review"}]},
+  {"id":"ci","kind":"script","input":"Change","returns":"Verdict","code":"def run(tag, data):\n    return {'passed': data['revision'] >= data['ciPassAt'], 'revision':data['revision']}","routes":[{"to":"results"}]},
+  {"id":"review","kind":"script","input":"Change","returns":"Verdict","code":"def run(tag, data):\n    return {'passed': data['revision'] >= data['reviewPassAt'], 'revision':data['revision']}","routes":[{"to":"results"}]},
+  {"id":"results","kind":"join","input":"Report","routes":[
+    {"when":"out.ci.passed && out.review.passed && out.ci.revision == out.review.revision","to":"merge"},
+    {"to":"fix"}]},
+  {"id":"merge","kind":"end","input":"Report"},
+  {"id":"fix","kind":"script","input":"Report","returns":"Verdict","code":"def run(tag, data):\n    return {'passed':False,'revision':data['ci']['revision']+1}","maxVisits":2,"exhausted":{"to":"escalate"},"routes":[{"to":"checks","send":{"make":"Change","fields":{"revision":{"ref":"out.revision"},"ciPassAt":{"ref":"root.ciPassAt"},"reviewPassAt":{"ref":"root.reviewPassAt"}}}}]},
+  {"id":"escalate","kind":"approval","input":{"exhausted":"Report"},"routes":[{"to":"stop"}]},
+  {"id":"stop","kind":"end","input":{"exhausted":"Report"}}
+ ]
+}

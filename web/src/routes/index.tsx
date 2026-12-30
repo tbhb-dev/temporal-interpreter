@@ -16,10 +16,25 @@ import { json } from "@codemirror/lang-json";
 import change from "../../../examples/change.json";
 import issue from "../../../examples/issue.json";
 import { Verify } from "../verify";
-import { Graph, icons, type Definition, type Step, type Trace } from "../graph";
+import question from "../../../examples/question.json";
+import ask from "../../../examples/ask.json";
+import parallel from "../../../examples/parallel.json";
+import loop2 from "../../../examples/fix-loop.v2.json";
+import { EdgeInspector } from "../edge";
+import { QuestionPanel, type QuestionRecord } from "../question";
+import {
+  Graph,
+  project,
+  type EdgeSelection,
+  icons,
+  type Definition,
+  type Step,
+  type Trace,
+} from "../graph";
 
 export const Route = createFileRoute("/")({ component: Studio, ssr: false });
 type Run = {
+  question?: QuestionRecord;
   id: string;
   name: string;
   created: string;
@@ -58,7 +73,8 @@ function Studio() {
   const [runs, list] = useState<Run[]>([]),
     [id, choose] = useState(""),
     [run, inspect] = useState<Run>();
-  const [selection, select] = useState(""),
+  const [edge, inspectEdge] = useState<EdgeSelection>();
+  const [selection, setSelection] = useState(""),
     [view, viewAs] = useState("Canvas"),
     [notice, tell] = useState(""),
     [log, stream] = useState(""),
@@ -71,10 +87,14 @@ function Studio() {
   function error(e: Error) {
     tell(e.message);
   }
-  function load(d: Definition) {
+  function select(id: string) {
+    inspectEdge(undefined);
+    setSelection(id);
+  }
+  function load(d: unknown) {
     choose("");
     write(pretty(d));
-    select(d.entry);
+    select(project(d).entry);
     tell("");
   }
   useEffect(() => {
@@ -126,7 +146,7 @@ function Studio() {
   const last = events.at(-1);
   let d: Definition | undefined;
   try {
-    const v = active?.definition ?? JSON.parse(text);
+    const v = project(active?.definition ?? JSON.parse(text));
     if (
       Array.isArray(v.nodes) &&
       v.nodes.every(
@@ -141,12 +161,17 @@ function Studio() {
       d = v;
   } catch {}
   // Keep test data with its entry contract, even across canvas/JSON edits.
-  const tag = d?.nodes.find((n) => n.id === d.entry)?.accept[0] ?? "";
-  const fields = Object.entries(d?.types?.[tag] ?? {}).sort(([a], [b]) =>
-    a.localeCompare(b),
-  );
+  const raw = d ? (active?.definition ?? JSON.parse(text)) : undefined;
+  const v2 = d?.version === 2;
+  const tag = v2
+    ? raw.input
+    : (d?.nodes.find((n) => n.id === d.entry)?.accept[0] ?? "");
+
+  const fields = Object.entries(
+    (v2 ? raw.types?.[tag]?.record : d?.types?.[tag]) ?? {},
+  ).sort(([a], [b]) => a.localeCompare(b));
   const contract = JSON.stringify([tag, fields]);
-  const sample = [issue, change].find((v) => v.tag === tag);
+  const sample = [issue, change, ask].find((v) => v.tag === tag);
   const defaults: Record<string, unknown> = sample?.data ?? {};
   const data = Object.fromEntries(
     fields.map(([key, type]) => {
@@ -262,6 +287,21 @@ function Studio() {
     write(pretty({ ...d, nodes: [...d.nodes, node] }));
     select(node.id);
   }
+  const chooseEdge = (e: EdgeSelection) => {
+    setSelection(e.source);
+    inspectEdge(e);
+  };
+  function updateNode(node: Step) {
+    const { accept, ...rest } = node;
+    write(
+      pretty({
+        ...raw,
+        nodes: raw.nodes.map((n: Step) =>
+          n.id === node.id ? (v2 ? rest : node) : n,
+        ),
+      }),
+    );
+  }
   const waiting = active?.status === "waiting";
   return (
     <main>
@@ -289,6 +329,32 @@ function Studio() {
           >
             <DashboardIcon /> Workflow editor
           </button>
+          <select
+            aria-label="Load example"
+            value=""
+            onChange={(e) => {
+              if (e.target.value === "research")
+                api("example")
+                  .then((x) => load(x.definition))
+                  .catch(error);
+              else
+                load(
+                  e.target.value === "question"
+                    ? question
+                    : e.target.value === "parallel"
+                      ? parallel
+                      : loop2,
+                );
+            }}
+          >
+            <option value="" disabled>
+              Examples
+            </option>
+            <option value="parallel">Parallel checks · v2</option>
+            <option value="question">Question · v2</option>
+            <option value="loop">CI and review · v2</option>
+            <option value="research">Issue research · v1</option>
+          </select>
           <select
             aria-label="Load saved revision"
             value=""
@@ -413,7 +479,9 @@ function Studio() {
                     selected={selected}
                     events={events}
                     select={select}
-                    edit={id ? undefined : (next) => write(pretty(next))}
+                    edge={edge}
+                    inspect={chooseEdge}
+                    edit={id || v2 ? undefined : (next) => write(pretty(next))}
                   />
                 ) : (
                   <p>Open JSON to finish the definition.</p>
@@ -433,161 +501,204 @@ function Studio() {
         </section>
         {view !== "Verify" && (
           <aside className="details">
-            {id ? (
-              <>
-                <h4>Run inspector</h4>
-                <code>{id}</code>
-                {active?.detail && <p>{active.detail}</p>}
-                {waiting && (
-                  <div className="approval">
-                    <b>Approval required</b>
-                    <p>
-                      Step {last?.call.step} · {last?.call.id}
-                    </p>
-                    <Button disabled={pending} onClick={() => act("decision")}>
-                      Approve
-                    </Button>{" "}
-                    <Button
-                      variant="soft"
-                      color="red"
-                      disabled={pending}
-                      onClick={() => act("reject")}
-                    >
-                      Reject
-                    </Button>
-                  </div>
-                )}
-                {active &&
-                  !["completed", "canceled", "failed", "rejected"].includes(
-                    active.status,
-                  ) && (
-                    <Button
-                      variant="ghost"
-                      color="red"
-                      onClick={() => act("cancel")}
-                    >
-                      Cancel execution
-                    </Button>
-                  )}
-                {log && (
-                  <>
-                    <h4>Agent output</h4>
-                    <pre>{log}</pre>
-                  </>
-                )}
-                {active?.status === "running" && step?.kind === "agent" && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      act("steer");
-                    }}
-                  >
-                    <input
-                      value={prompt}
-                      placeholder="Next ACP turn"
-                      onChange={(e) => steer(e.target.value)}
-                    />
-                    <Button>Send</Button>
-                  </form>
-                )}
-              </>
+            {edge && d ? (
+              <EdgeInspector
+                def={d}
+                edge={edge}
+                select={chooseEdge}
+                write={id ? undefined : updateNode}
+              />
             ) : (
               <>
-                <h4>Run configuration</h4>
-                <label>
-                  Agent provider
-                  <select
-                    value={provider}
-                    onChange={(e) => setProvider(e.target.value)}
-                  >
-                    {[
-                      "fixture",
-                      "local-acp",
-                      "codex-acp",
-                      "claude-acp",
-                      "agy-acp",
-                      "codex",
-                      "claude",
-                      "agy",
-                    ].map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                </label>
-                <div className="inputHeading">
-                  <label htmlFor="workflow-input">Input · {tag}</label>
-                  <Button
-                    variant="ghost"
-                    size="1"
-                    onClick={() => {
-                      setInput(example);
-                      tell("");
-                    }}
-                  >
-                    Reset input
-                  </Button>
-                </div>
-                <textarea
-                  id="workflow-input"
-                  value={input}
-                  rows={10}
-                  onChange={(e) => setInput(e.target.value)}
-                />
-                <h4>
-                  <PlusIcon /> Add node
-                </h4>
-                <div className="palette">
-                  {Object.entries(icons).map(([kind, Icon]) => (
-                    <button
-                      key={kind}
-                      onClick={() => add(kind as Step["kind"])}
-                    >
-                      <Icon />
-                      {kind}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            {step && (
-              <>
-                <h4>Node inspector</h4>
-                <h3>
-                  {step.id} <Badge>{step.kind}</Badge>
-                </h3>
-                <pre>{pretty(step)}</pre>
-                {!id && validation?.contracts && (
-                  <details>
-                    <summary>Port contracts · JSON Schema</summary>
-                    <pre>{pretty(validation.contracts.nodes[step.id])}</pre>
-                    {Array.from(
-                      new Set([
-                        ...step.accept,
-                        ...(step.returns ? [step.returns] : []),
-                      ]),
-                    ).map((tag) => (
-                      <details key={tag}>
-                        <summary>{tag}</summary>
-                        <pre>{pretty(validation.contracts?.records[tag])}</pre>
+                {id ? (
+                  <>
+                    <h4>Run inspector</h4>
+                    <code>{id}</code>
+                    {active?.detail && <p>{active.detail}</p>}
+                    {active?.question && (
+                      <QuestionPanel
+                        key={id + ":" + active.question.version}
+                        q={active.question}
+                        submit={async (e) => {
+                          await api("runs/" + id + "/question", e);
+                          inspect(await api("runs/" + id));
+                        }}
+                      />
+                    )}
+                    {waiting && (
+                      <div className="approval">
+                        <b>Approval required</b>
+                        <p>
+                          Step {last?.call.step} · {last?.call.id}
+                        </p>
+                        <Button
+                          disabled={pending}
+                          onClick={() => act("decision")}
+                        >
+                          Approve
+                        </Button>{" "}
+                        <Button
+                          variant="soft"
+                          color="red"
+                          disabled={pending}
+                          onClick={() => act("reject")}
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    )}
+                    {active &&
+                      !active.question &&
+                      !["completed", "canceled", "failed", "rejected"].includes(
+                        active.status,
+                      ) && (
+                        <Button
+                          variant="ghost"
+                          color="red"
+                          onClick={() => act("cancel")}
+                        >
+                          Cancel execution
+                        </Button>
+                      )}
+                    {log && (
+                      <>
+                        <h4>Agent output</h4>
+                        <pre>{log}</pre>
+                      </>
+                    )}
+                    {active?.status === "running" && step?.kind === "agent" && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          act("steer");
+                        }}
+                      >
+                        <input
+                          value={prompt}
+                          placeholder="Next ACP turn"
+                          onChange={(e) => steer(e.target.value)}
+                        />
+                        <Button>Send</Button>
+                      </form>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <h4>Run configuration</h4>
+                    {!v2 && (
+                      <label>
+                        Agent provider
+                        <select
+                          value={provider}
+                          onChange={(e) => setProvider(e.target.value)}
+                        >
+                          {[
+                            "fixture",
+                            "local-acp",
+                            "codex-acp",
+                            "claude-acp",
+                            "agy-acp",
+                            "codex",
+                            "claude",
+                            "agy",
+                          ].map((x) => (
+                            <option key={x}>{x}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <div className="inputHeading">
+                      <label htmlFor="workflow-input">Input · {tag}</label>
+                      <Button
+                        variant="ghost"
+                        size="1"
+                        onClick={() => {
+                          setInput(example);
+                          tell("");
+                        }}
+                      >
+                        Reset input
+                      </Button>
+                    </div>
+                    <textarea
+                      id="workflow-input"
+                      value={input}
+                      rows={10}
+                      onChange={(e) => setInput(e.target.value)}
+                    />
+                    {!v2 && (
+                      <>
+                        {" "}
+                        <h4>
+                          <PlusIcon /> Add node
+                        </h4>
+                        <div className="palette">
+                          {Object.entries(icons)
+                            .filter(
+                              ([k]) =>
+                                !["activity", "wait", "fork", "join"].includes(
+                                  k,
+                                ),
+                            )
+                            .map(([kind, Icon]) => (
+                              <button
+                                key={kind}
+                                onClick={() => add(kind as Step["kind"])}
+                              >
+                                <Icon />
+                                {kind}
+                              </button>
+                            ))}
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+                {step && (
+                  <>
+                    <h4>Node inspector</h4>
+                    <h3>
+                      {step.id} <Badge>{step.kind}</Badge>
+                    </h3>
+                    <pre>
+                      {pretty(raw.nodes.find((n: Step) => n.id === step.id))}
+                    </pre>
+                    {!id && validation?.contracts && (
+                      <details>
+                        <summary>Port contracts · JSON Schema</summary>
+                        <pre>{pretty(validation.contracts.nodes[step.id])}</pre>
+                        {Array.from(
+                          new Set([
+                            ...step.accept,
+                            ...(step.returns ? [step.returns] : []),
+                          ]),
+                        ).map((tag) => (
+                          <details key={tag}>
+                            <summary>{tag}</summary>
+                            <pre>
+                              {pretty(validation.contracts?.records[tag])}
+                            </pre>
+                          </details>
+                        ))}
+                      </details>
+                    )}
+                  </>
+                )}
+                {id && (
+                  <>
+                    <h4>Execution trace</h4>
+                    {events.map((e) => (
+                      <details key={e.call.step + e.phase}>
+                        <summary onClick={() => select(e.call.id)}>
+                          {e.call.step} · {e.call.id} / {e.phase}
+                        </summary>
+                        <pre>{pretty(e)}</pre>
                       </details>
                     ))}
-                  </details>
+                  </>
                 )}
               </>
-            )}
-            {id && (
-              <>
-                <h4>Execution trace</h4>
-                {events.map((e) => (
-                  <details key={e.call.step + e.phase}>
-                    <summary onClick={() => select(e.call.id)}>
-                      {e.call.step} · {e.call.id} / {e.phase}
-                    </summary>
-                    <pre>{pretty(e)}</pre>
-                  </details>
-                ))}
-              </>
-            )}
+            )}{" "}
           </aside>
         )}
       </div>

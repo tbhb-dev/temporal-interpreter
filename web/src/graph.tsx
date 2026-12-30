@@ -9,6 +9,9 @@ import {
   type Node,
 } from "@xyflow/react";
 import {
+  LayersIcon,
+  ClockIcon,
+  GearIcon,
   CodeIcon,
   CheckIcon,
   PersonIcon,
@@ -17,9 +20,14 @@ import {
   Share2Icon,
   ArrowRightIcon,
 } from "@radix-ui/react-icons";
+import { useLayout, edgeTypes } from "./layout";
 import { useState } from "react";
 
 export const icons = {
+  fork: Share2Icon,
+  join: LayersIcon,
+  activity: GearIcon,
+  wait: ClockIcon,
   script: CodeIcon,
   approval: PersonIcon,
   policy: LockClosedIcon,
@@ -27,6 +35,13 @@ export const icons = {
   agent: LightningBoltIcon,
   end: CheckIcon,
 };
+export type RouteSpec = {
+  when?: string;
+  case?: string;
+  to: string;
+  send?: unknown;
+};
+export type EdgeSelection = { source: string; key: string };
 export type Step = {
   id: string;
   kind: keyof typeof icons;
@@ -34,8 +49,11 @@ export type Step = {
   returns?: string;
   code?: string;
   maxVisits?: number;
-  exhausted?: string;
-  routes?: { when?: string; to: string }[];
+  exhausted?: string | RouteSpec;
+  failure?: RouteSpec;
+  routes?: RouteSpec[];
+  activity?: string;
+  input?: unknown;
 };
 export type Definition = {
   version: number;
@@ -45,27 +63,98 @@ export type Definition = {
   budget: number;
   nodes: Step[];
 };
+// Project v2 ports for layout only. Edits always target the original JSON.
+export function project(value: unknown): Definition {
+  const v = value as Definition;
+  if (v.version !== 2) return v;
+  return {
+    ...v,
+    entry: (v.entry as unknown as RouteSpec).to,
+    nodes: v.nodes.map((n) => ({
+      ...n,
+      accept: [typeof n.input === "string" ? n.input : "Exhausted"],
+    })),
+  };
+}
+export function exits(n: Step) {
+  const normal = (n.routes ?? []).map((r, i, all) => ({
+    key: "routes/" + i,
+    route: r,
+    label:
+      n.kind === "fork"
+        ? "fork"
+        : r.case
+          ? "case"
+          : i < all.length - 1
+            ? i
+              ? "else if"
+              : "if"
+            : all.length > 1
+              ? "else"
+              : "then",
+  }));
+  if (n.exhausted)
+    normal.push({
+      key: "exhausted",
+      route:
+        typeof n.exhausted === "string" ? { to: n.exhausted } : n.exhausted,
+      label: "limit",
+    });
+  if (n.failure)
+    normal.push({ key: "failure", route: n.failure, label: "failure" });
+  return normal;
+}
 export type Trace = {
+  route?: string;
   phase: string;
   call: { id: string; step: number; visit: number; input: unknown };
   output?: unknown;
   next?: string;
   object?: string;
 };
-type Card = Node<{ step: Step; phase?: string; entry: boolean }, "card">;
+type Card = Node<
+  {
+    step: Step;
+    phase?: string;
+    visit?: number;
+    entry: boolean;
+    horizontal: boolean;
+    chosen?: string;
+    active?: string;
+    inspect?: (e: EdgeSelection) => void;
+  },
+  "card"
+>;
 function CardNode({ data, selected }: NodeProps<Card>) {
   const { step, phase, entry } = data;
   const Icon = icons[step.kind] ?? CodeIcon;
+  const routes = exits(step);
+  const grouped = routes.length > 1;
   return (
-    <div className={"card " + (selected ? "selected " : "") + (phase ?? "")}>
-      <Handle type="target" position={Position.Top} />
+    <div
+      className={
+        "card " +
+        (grouped ? "grouped " : "") +
+        (selected ? "selected " : "") +
+        (phase ?? "")
+      }
+    >
+      <Handle
+        type="target"
+        position={data.horizontal ? Position.Left : Position.Top}
+      />
       <span className={"glyph " + step.kind}>
         <Icon width={19} height={19} />
       </span>
       <div>
         <strong>{step.id}</strong>
         <small>
-          {step.kind} {step.maxVisits ? " · ×" + step.maxVisits : ""}
+          {step.kind}{" "}
+          {step.maxVisits
+            ? " · " + (data.visit ?? 0) + "/" + step.maxVisits
+            : data.visit && data.visit > 1
+              ? " · visit " + data.visit
+              : ""}
         </small>
       </div>
       {phase ? (
@@ -77,8 +166,56 @@ function CardNode({ data, selected }: NodeProps<Card>) {
       ) : (
         <ArrowRightIcon />
       )}
-      {step.kind !== "end" && (
-        <Handle type="source" position={Position.Bottom} />
+      {grouped ? (
+        <div className="decision">
+          {routes.map(({ key, route, label }, i) => {
+            const condition = [route.case, route.when]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <div
+                className={
+                  "choice " +
+                  (data.chosen === key ? "picked " : "") +
+                  (data.active === key || data.active === "*" ? "taken" : "")
+                }
+                key={key}
+              >
+                <button
+                  type="button"
+                  className="nodrag"
+                  title={condition || label}
+                  onClick={(e) => {
+                    if (data.inspect) {
+                      e.stopPropagation();
+                      data.inspect({ source: step.id, key });
+                    }
+                  }}
+                >
+                  <b>{label}</b>
+                  <code>{condition}</code>
+                  <span>→ {route.to}</span>
+                </button>
+                <Handle
+                  type="source"
+                  id={key}
+                  position={
+                    !data.horizontal && !i ? Position.Left : Position.Right
+                  }
+                  isConnectable={false}
+                />
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        step.kind !== "end" &&
+        step.kind !== "wait" && (
+          <Handle
+            type="source"
+            position={data.horizontal ? Position.Right : Position.Bottom}
+          />
+        )
       )}
     </div>
   );
@@ -90,31 +227,47 @@ export function Graph({
   selected,
   select,
   edit,
+  edge,
+  inspect,
 }: {
   def: Definition;
   events: Trace[];
   selected: string;
   select: (s: string) => void;
   edit?: (d: Definition) => void;
+  edge?: EdgeSelection;
+  inspect?: (e: EdgeSelection) => void;
 }) {
-  const [placed, place] = useState<Card[]>([]);
-  const previous = new Map(placed.map((n) => [n.id, n]));
-  const layout = new Map<string, { x: number; y: number }>();
-  const queue = [def.entry];
-  const byID = new Map(def.nodes.map((n) => [n.id, n]));
-  let y = 0;
-  while (queue.length) {
-    const row = queue.splice(0);
-    let x = 0;
-    for (const id of row) {
-      const node = byID.get(id);
-      if (!node || layout.has(id)) continue;
-      layout.set(id, { x, y });
-      x += 320;
-      for (const route of node.routes ?? []) queue.push(route.to);
-      if (node.exhausted) queue.push(node.exhausted);
-    }
-    y += 112;
+  const horizontal = def.nodes.some((n) => exits(n).length > 4);
+  const layout = useLayout(
+    def.nodes.map((n) => ({
+      id: n.id,
+      ports: exits(n).map((r) => ({ key: r.key, to: r.route.to })),
+    })),
+    horizontal,
+  );
+  const [placed, place] = useState<{ key: string; nodes: Card[] }>();
+  if (!layout) return <p>Arranging workflow…</p>;
+  const previous = new Map(
+    (placed?.key === layout.key ? placed.nodes : []).map((n) => [n.id, n]),
+  );
+  const branchOwner = new Map(
+    def.nodes
+      .filter((n) => n.kind === "fork")
+      .flatMap((n) => exits(n).map(({ route }) => [route.to, n.id] as const)),
+  );
+  const latest = (id: string) =>
+    events.filter((e) => e.call.id === (branchOwner.get(id) ?? id)).at(-1);
+  function taken(n: Step) {
+    const e = latest(n.id);
+    if (!e?.next) return;
+    if (n.kind === "fork") return "*";
+    if (branchOwner.has(n.id)) return "routes/0";
+    const options = exits(n);
+    if (e.route)
+      return options.find((o) => e.route?.endsWith("/" + o.key))?.key;
+    const matched = options.filter((o) => o.route.to === e.next);
+    return matched.length === 1 ? matched[0].key : undefined;
   }
   const nodes: Card[] = def.nodes.map((step, i) => ({
     type: "card",
@@ -122,51 +275,56 @@ export function Graph({
     selected: selected === step.id,
     data: {
       step,
-      phase: events.filter((e) => e.call.id === step.id).at(-1)?.phase,
+      horizontal,
+      phase: latest(step.id)?.phase,
+      visit: latest(step.id)?.call.visit,
+      inspect,
+      chosen: edge?.source === step.id ? edge.key : undefined,
+      active: taken(step),
       entry: def.entry === step.id,
     },
     measured: previous.get(step.id)?.measured,
     position: previous.get(step.id)?.position ??
-      layout.get(step.id) ?? { x: 0, y: y + i * 112 },
+      layout.positions.get(step.id) ?? { x: 0, y: i * 112 },
   }));
-  const edges = def.nodes.flatMap((n) =>
-    [
-      ...(n.routes ?? []),
-      ...(n.exhausted ? [{ to: n.exhausted, when: "exhausted" }] : []),
-    ].map((r, i) => {
-      const active = events.some((e) => e.call.id === n.id && e.next === r.to);
-      const color = active ? "#229377" : "#969db2";
+  const edges = def.nodes.flatMap((n) => {
+    const ports = exits(n);
+    return ports.map(({ route, key }) => {
+      const active = taken(n) === key || taken(n) === "*";
+      const chosen = edge?.source === n.id && edge.key === key;
+      const color = chosen ? "#5642d9" : active ? "#16886b" : "#969db2";
       return {
-        id: n.id + "-" + i,
+        id: n.id + "/" + key,
         source: n.id,
-        target: r.to,
-        type: i === 0 ? "smoothstep" : "default",
+        target: route.to,
+        sourceHandle: ports.length > 1 ? key : undefined,
+        type: "routed",
+        data: { points: layout.lines.get(n.id + "/" + key) },
         animated: active,
-        style: { stroke: color, strokeWidth: 1.7 },
+        selected: chosen,
+        interactionWidth: 24,
+        style: { stroke: color, strokeWidth: chosen ? 3 : active ? 2.5 : 1.7 },
         markerEnd: { type: MarkerType.ArrowClosed, color },
-        label:
-          r.when === "exhausted"
-            ? "limit"
-            : (n.routes?.length ?? 0) > 1
-              ? r.when
-                ? "if"
-                : "else"
-              : "",
-        labelStyle: { fill: "#666e86", fontSize: 11 },
       };
-    }),
-  );
+    });
+  });
   return (
     <ReactFlow
       nodes={nodes}
       edges={edges}
       fitView
-      fitViewOptions={{ padding: 0.16, maxZoom: 1.15 }}
+      fitViewOptions={{ padding: "36px", maxZoom: 1.15 }}
       minZoom={0.25}
       nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
       nodesConnectable={!!edit}
+      onEdgeClick={(_, e) =>
+        inspect?.({ source: e.source, key: e.id.slice(e.source.length + 1) })
+      }
       onNodeClick={(_, node) => select(node.id)}
-      onNodesChange={(changes) => place(changes.applyTo(nodes))}
+      onNodesChange={(changes) =>
+        place({ key: layout.key, nodes: changes.applyTo(nodes) })
+      }
       onConnect={({ source, target }) =>
         edit?.({
           ...def,

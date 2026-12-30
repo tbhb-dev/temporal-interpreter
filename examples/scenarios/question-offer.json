@@ -1,0 +1,24 @@
+{
+  "prior": "Check the release branch.",
+  "expect": [
+    "done",
+    "@waiting"
+  ],
+  "wakes": [
+    [
+      {
+        "id": "fits",
+        "kind": "enough",
+        "version": 1
+      },
+      {
+        "id": "need",
+        "kind": "ask",
+        "version": 1
+      },
+      {
+        "kind": "timer"
+      }
+    ]
+  ]
+}

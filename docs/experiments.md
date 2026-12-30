@@ -95,3 +95,13 @@ The verifier exercises the same Go transition functions with supplied effect res
 The most consequential finding remains the plan edit between publishing green and merging. A perfectly replayable workflow can still authorize an obsolete action if the forge acts on a stale check. Keep freshness enforcement at the mutation boundary as an open requirement.
 
 The gap review makes Question a useful next experiment. Try one bounded pass per wake, including a replacement answer after a duplicate delivery. Review then adds retirement during agent work. Revisit Pull with those primitives. Treat all three designs as hypotheses.
+
+## 2026-12-30 · Typed passes, Question and fork/join
+
+[Walkthrough](v2.md) · [Generated models and a reproducible counterexample](verification.md#generated-v2-models)
+
+The original fix-loop proposal now runs unchanged as a v2 example. On local Temporal, the serial graph reached merge in eight steps and parallel checks in nine, both on revision 2. An early parallel run failed decoding an empty activity contract on the wire. Keeping host retry metadata out of the payload fixed that failure. The branch wire test and an SDK test that blocks CI until review starts now cover the boundary.
+
+With PostgreSQL and Temporal running, the CLI delivered a candidate twice, accepted it once and replaced it after completion. A new matching Question took the earlier-answer path and withdrew. The SDK clock also advanced through a daily reminder and a later withdrawal. A browser run exercised edge selection and editing, all three v2 scenarios, and answer replacement. ELK now lays out both graph versions. The web build reports a large lazy-loaded layout chunk.
+
+A deliberately wrong but well-typed route bypassed acceptance. The offline domain check caught it. TLC reached the same unsafe state using the exported relation. This illustrates why independently authored properties matter. Checking the generated relation alone cannot reveal a transition that Go never emitted.

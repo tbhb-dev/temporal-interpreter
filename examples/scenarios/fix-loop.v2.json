@@ -1,0 +1,31 @@
+{
+  "expect": [
+    "merge",
+    "abandoned"
+  ],
+  "effects": {
+    "fix": [
+      {
+        "visit": 1,
+        "output": {
+          "tag": "Revision",
+          "data": {
+            "number": 1
+          }
+        }
+      },
+      {
+        "visit": 2,
+        "output": {
+          "tag": "Revision",
+          "data": {
+            "number": 2
+          }
+        }
+      }
+    ],
+    "escalate": [
+      {}
+    ]
+  }
+}

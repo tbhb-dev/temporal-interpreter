@@ -1,0 +1,79 @@
+{
+  "version": 2,
+  "name": "CI and review loop",
+  "budget": 40,
+  "types": {
+    "Change": {
+      "record": {"revision": "int", "ciPassAt": "int", "reviewPassAt": "int"}
+    },
+    "Revision": {"record": {"number": "int"}},
+    "FailedCI": {"record": {"change": "Revision", "check": "string"}},
+    "ChangesRequested": {
+      "record": {
+        "change": "Revision",
+        "comment": "string",
+        "priorReviewed": {"optional": "Revision"}
+      }
+    },
+    "Feedback": {"union": ["FailedCI", "ChangesRequested"]}
+  },
+  "input": "Change",
+  "entry": {
+    "to": "test",
+    "send": {"make": "Revision", "fields": {"number": {"ref": "root.revision"}}}
+  },
+  "nodes": [
+    {
+      "id": "test",
+      "kind": "branch",
+      "input": "Revision",
+      "routes": [
+        {"when": "out.number >= root.ciPassAt", "to": "review"},
+        {
+          "to": "fix",
+          "send": {
+            "make": "FailedCI",
+            "fields": {"change": {"ref": "out"}, "check": {"literal": "unit"}}
+          }
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "kind": "branch",
+      "input": "Revision",
+      "routes": [
+        {"when": "out.number >= root.reviewPassAt", "to": "merge"},
+        {
+          "to": "fix",
+          "send": {
+            "make": "ChangesRequested",
+            "fields": {
+              "change": {"ref": "out"},
+              "comment": {"template": "Add a test for revision ${out.number}"},
+              "priorReviewed": {"ref": "nodes.review.previous.output"}
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fix",
+      "kind": "script",
+      "input": "Feedback",
+      "returns": "Revision",
+      "code": "def run(tag, data):\n    return {'number': data['change']['number'] + 1}",
+      "maxVisits": 2,
+      "exhausted": {"to": "escalate"},
+      "routes": [{"to": "test"}]
+    },
+    {
+      "id": "escalate",
+      "kind": "approval",
+      "input": {"exhausted": "Feedback"},
+      "routes": [{"to": "abandoned"}]
+    },
+    {"id": "merge", "kind": "end", "input": "Revision"},
+    {"id": "abandoned", "kind": "end", "input": {"exhausted": "Feedback"}}
+  ]
+}

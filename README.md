@@ -4,14 +4,14 @@ A standalone spike for afakt. A Go interpreter executes versioned, typed graphs 
 
 [Work list](TODO.md) · [Workflow verification](docs/verification.md) · [Afakt workflow gaps](docs/afakt-gaps.md)
 
-**For design review** — [Types and data flow](docs/types-and-dataflow.md) with a [worked fix loop](docs/fix-loop.v2.json), plus [events during a running workflow](docs/asynchronous-events.md) with a [Temporal restart test](docs/eventmodel/restart_test.go). The running studio accepts v1.
+**[Try IR v2](docs/v2.md)** in Studio under **Examples**. Run parallel CI and review, inspect a typed fix loop or answer a durable Question. The [type proposal](docs/types-and-dataflow.md) and [events experiment](docs/asynchronous-events.md) explain the design. V1 remains available for the agent and policy workflow.
 
 **[Open the studio](http://127.0.0.1:5173/) · [Temporal UI](http://127.0.0.1:8233/) · [IR and execution model](docs/interpreter.md) · [Experiment log and handoff](docs/experiments.md) · [Agents and security boundaries](docs/agents.md)**
 
 ## Try it in two minutes
 
 1. Open the studio. The initial draft is [Issue research](examples/research.json) with [a synthetic issue](examples/issue.json).
-2. Switch between **Canvas** and **JSON**. Select a node to inspect its definition. Drag a connection from a source to a target to set its fallback route. A new connection replaces the previous fallback. Edit conditional routes, record types, scripts, and visit limits in JSON. Canvas positions are transient.
+2. Switch between **Canvas** and **JSON**. Select a node to inspect its definition. Select an edge or condition row to inspect the decision order and edit a guard or destination. In v1, dragging a new connection replaces the fallback. Edit record types, scripts and visit limits in JSON. Canvas positions are transient.
 3. Select **Validate**, then **Run**. Run saves a content-addressed revision. The default `fixture` agent returns canned text. On the configured Mac, `local-acp` exercises a real detached Git worktree, sandbox, ACP session and GitHub App read without invoking a model.
 4. The run waits at `review`. Expand the research event in the trace to inspect the output and RustFS key. Approve, reject, or cancel. Reopen any execution from the sidebar to see its pinned graph.
 5. Try [CI and review loop](examples/fix-loop.json) with [the change input](examples/change.json). Choose its saved revision or paste the definition in JSON. The input follows the entry type. Reset input restores the example. Edits persist per input shape until a refresh. Set `reviewPassAt` to 9 to exhaust the two fixes. The third attempt takes the escalation edge. Merge is simulated.

@@ -14,6 +14,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
+	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
+	"github.com/tbhb-dev/temporal-interpreter/internal/question"
 	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
 	"github.com/tbhb-dev/temporal-interpreter/internal/verify"
 	enum "go.temporal.io/api/enums/v1"
@@ -56,6 +58,7 @@ func main() {
 	} else {
 		log.Print("webhooks disabled (no secret)")
 	}
+	go s.sweep()
 	serve("127.0.0.1:8090", s.api())
 }
 func serve(addr string, h http.Handler) {
@@ -99,6 +102,18 @@ func (s *server) start(ctx context.Context, id, revision string, input engine.Va
 	if err := s.DB.QueryRowContext(ctx, "SELECT definition FROM revisions WHERE id=$1", revision).Scan(&raw); err != nil {
 		return err
 	}
+	if v2(raw) {
+		return s.startV2(ctx, id, revision, raw, input)
+	}
+	// Normalize exact API numbers to v1's existing representation.
+	b, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	input = engine.Value{}
+	if err = engine.Decode(b, &input); err != nil {
+		return err
+	}
 	var d engine.Definition
 	if err := engine.Decode(raw, &d); err != nil {
 		return err
@@ -108,10 +123,6 @@ func (s *server) start(ctx context.Context, id, revision string, input engine.Va
 		return err
 	}
 	if _, err = p.Start(input); err != nil {
-		return err
-	}
-	b, err := json.Marshal(input)
-	if err != nil {
 		return err
 	}
 	res, err := s.DB.ExecContext(ctx, "INSERT INTO runs(id,revision,input) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", id, revision, b)
@@ -146,8 +157,8 @@ func (s *server) api() http.Handler {
 	})
 	mux.HandleFunc("POST /api/validate", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Definition engine.Definition `json:"definition"`
-			Input      engine.Value      `json:"input"`
+			Definition json.RawMessage
+			Input      json.RawMessage
 		}
 		withInput := r.URL.Query().Has("input")
 		var target any = &req.Definition
@@ -158,14 +169,40 @@ func (s *server) api() http.Handler {
 			fail(w, err)
 			return
 		}
-		d := req.Definition
+		var input engine.Value
+		if v2(req.Definition) {
+			p, err := ir.Compile(req.Definition, question.Registry())
+			if err == nil && withInput {
+				err = ir.Decode(req.Input, &input)
+				if err == nil {
+					_, err = p.Start(input, "check", 0)
+				}
+			}
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			send(w, map[string]bool{"valid": true})
+			return
+		}
+		var d engine.Definition
+		if err := engine.Decode(req.Definition, &d); err != nil {
+			fail(w, err)
+			return
+		}
+		if withInput {
+			if err := engine.Decode(req.Input, &input); err != nil {
+				fail(w, err)
+				return
+			}
+		}
 		p, _, err := verify.Check(d)
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		if withInput {
-			if _, err = p.Start(req.Input); err != nil {
+			if _, err = p.Start(input); err != nil {
 				fail(w, err)
 				return
 			}
@@ -173,14 +210,14 @@ func (s *server) api() http.Handler {
 		send(w, map[string]any{"valid": true, "warnings": verify.Analyze(d, nil), "contracts": verify.Contracts(d)})
 	})
 	mux.HandleFunc("POST /api/verify", func(w http.ResponseWriter, r *http.Request) {
-		var req verify.Request
+		var req json.RawMessage
 		if err := read(w, r, &req); err != nil {
 			fail(w, err)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		report, err := verify.Run(ctx, req)
+		report, err := verify.CheckJSON(ctx, req, nil)
 		if err != nil {
 			fail(w, err)
 			return
@@ -188,12 +225,12 @@ func (s *server) api() http.Handler {
 		send(w, report)
 	})
 	mux.HandleFunc("POST /api/revisions", func(w http.ResponseWriter, r *http.Request) {
-		var d engine.Definition
+		var d json.RawMessage
 		if err := read(w, r, &d); err != nil {
 			fail(w, err)
 			return
 		}
-		id, err := s.save(r.Context(), d)
+		id, err := s.saveRaw(r.Context(), d)
 		if err != nil {
 			fail(w, err)
 			return
@@ -203,10 +240,15 @@ func (s *server) api() http.Handler {
 	mux.HandleFunc("POST /api/runs", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Revision string
-			Input    engine.Value
+			Input    json.RawMessage
 			Provider string
 		}
 		if err := read(w, r, &req); err != nil {
+			fail(w, err)
+			return
+		}
+		var input engine.Value
+		if err := ir.Decode(req.Input, &input); err != nil {
 			fail(w, err)
 			return
 		}
@@ -214,7 +256,7 @@ func (s *server) api() http.Handler {
 			req.Provider = "fixture"
 		}
 		id := uuid.NewString()
-		if err := s.start(r.Context(), id, req.Revision, req.Input, req.Provider); err != nil {
+		if err := s.start(r.Context(), id, req.Revision, input, req.Provider); err != nil {
 			fail(w, err)
 			return
 		}
@@ -223,8 +265,9 @@ func (s *server) api() http.Handler {
 	mux.HandleFunc("GET /api/revisions", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT * FROM revisions ORDER BY created DESC LIMIT 50) r"))
 	mux.HandleFunc("GET /api/runs", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT runs.*,revisions.name FROM runs JOIN revisions ON revision=revisions.id ORDER BY runs.created DESC LIMIT 100) r"))
 	mux.HandleFunc("GET /api/runs/{id}", s.query(`SELECT to_json(r) FROM (
- SELECT runs.*,revisions.definition,coalesce((SELECT json_agg(payload ORDER BY step,created) FROM events WHERE run_id=runs.id),'[]') AS events
+ SELECT runs.*,revisions.definition,(SELECT state FROM questions WHERE run_id=runs.id) AS question,coalesce((SELECT json_agg(payload ORDER BY step,created) FROM events WHERE run_id=runs.id),'[]') AS events
  FROM runs JOIN revisions ON revision=revisions.id WHERE runs.id=$1) r`))
+	mux.HandleFunc("POST /api/runs/{id}/question", s.questionEvent)
 	mux.HandleFunc("POST /api/runs/{id}/decision", func(w http.ResponseWriter, r *http.Request) {
 		var d runtime.Decision
 		if err := read(w, r, &d); err != nil {

@@ -1,0 +1,335 @@
+package ir
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+
+	"go.starlark.net/starlark"
+	"go.starlark.net/syntax"
+)
+
+type Graph struct {
+	Version int    `json:"version"`
+	Name    string `json:"name"`
+	Input   Type   `json:"input"`
+	Budget  int    `json:"budget"`
+	Entry   Route  `json:"entry"`
+	Types   Types  `json:"types"`
+	Nodes   []Node `json:"nodes"`
+}
+type Node struct {
+	ID        string  `json:"id"`
+	Kind      string  `json:"kind"`
+	Input     Type    `json:"input"`
+	Returns   Type    `json:"returns,omitempty"`
+	Code      string  `json:"code,omitempty"`
+	Activity  string  `json:"activity,omitempty"`
+	Until     string  `json:"until,omitempty"`
+	MaxVisits int     `json:"maxVisits,omitempty"`
+	Exhausted *Route  `json:"exhausted,omitempty"`
+	Failure   *Route  `json:"failure,omitempty"`
+	Routes    []Route `json:"routes,omitempty"`
+}
+type Route struct {
+	To   string   `json:"to"`
+	Case string   `json:"case,omitempty"`
+	When string   `json:"when,omitempty"`
+	Send *Binding `json:"send,omitempty"`
+}
+type Binding struct {
+	Make     string             `json:"make,omitempty"`
+	Fields   map[string]Binding `json:"fields,omitempty"`
+	Ref      string             `json:"ref,omitempty"`
+	Literal  json.RawMessage    `json:"literal,omitempty"`
+	Template *string            `json:"template,omitempty"`
+}
+
+// The host supplies contracts. A graph cannot select a Temporal function,
+// loosen retry limits or redefine the record behind a registered port.
+type Contract struct {
+	Input, Output            Type
+	Attempts, TimeoutSeconds int
+}
+type Registry struct {
+	Types      Types
+	Activities map[string]Contract
+}
+type Program struct {
+	graph Graph
+	nodes map[string]*node
+	entry edge
+	keep  map[string]bool
+}
+type node struct {
+	owner string
+	Node
+	path           string
+	result         Type
+	routes         []edge
+	limit, failure edge
+	contract       Contract
+}
+type edge struct {
+	to, variant, path string
+	guard             expression
+	send              build
+}
+
+func Compile(raw []byte, reg Registry) (*Program, error) {
+	var g Graph
+	if err := Decode(raw, &g); err != nil {
+		return nil, err
+	}
+	if g.Version != 2 || strings.TrimSpace(g.Name) == "" || g.Budget < 1 || g.Budget > 1000 {
+		return nil, fmt.Errorf("expected version 2, name and budget 1..1000")
+	}
+	if err := g.Types.validate(); err != nil {
+		return nil, err
+	}
+	if !g.Types.port(g.Input) || strings.Contains(string(g.Input), ":") {
+		return nil, fmt.Errorf("expected named workflow input")
+	}
+	p := &Program{graph: g, nodes: map[string]*node{}, keep: map[string]bool{}}
+	for i, s := range g.Nodes {
+		n := &node{Node: s, result: s.Input, path: fmt.Sprintf("/nodes/%d", i)}
+		if !ident.MatchString(n.ID) || p.nodes[n.ID] != nil {
+			return nil, fmt.Errorf("%s: invalid or duplicate node %q", n.path, n.ID)
+		}
+		if err := p.kind(n, reg); err != nil {
+			return nil, fmt.Errorf("%s (%s): %w", n.path, n.ID, err)
+		}
+		p.nodes[n.ID] = n
+	}
+	if err := p.control(); err != nil {
+		return nil, err
+	}
+	if err := p.parallel(); err != nil {
+		return nil, err
+	}
+	entry, err := p.route(g.Entry, "/entry", scope{program: p, vars: map[string]Type{"root": g.Input}}, "root")
+	if err != nil {
+		return nil, err
+	}
+	p.entry = entry
+	for _, spec := range g.Nodes {
+		n := p.nodes[spec.ID]
+		if n.Kind == "fork" || n.owner != "" && n.Kind == "script" {
+			continue
+		}
+		normal := scope{p, n.ID, map[string]Type{"root": g.Input, "input": n.Input, "out": n.result, "visits": "int"}}
+		for i, r := range n.Routes {
+			if (i == len(n.Routes)-1) != (r.Case == "" && r.When == "") {
+				return nil, fmt.Errorf("%s: expected exactly one final fallback", n.path)
+			}
+			e, err := p.route(r, fmt.Sprintf("%s/routes/%d", n.path, i), normal, "out")
+			if err != nil {
+				return nil, err
+			}
+			n.routes = append(n.routes, e)
+		}
+		if n.Exhausted != nil {
+			n.limit, err = p.route(*n.Exhausted, n.path+"/exhausted", scope{p, n.ID, map[string]Type{"root": g.Input, "limit": "exhausted:" + n.Input}}, "limit")
+			if err != nil {
+				return nil, err
+			}
+		}
+		if n.Failure != nil {
+			n.failure, err = p.route(*n.Failure, n.path+"/failure", scope{p, n.ID, map[string]Type{"root": g.Input, "input": n.Input}}, "input")
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	return p, nil
+}
+
+// Kinds is also the coverage target for offline verification.
+func Kinds() []string {
+	return []string{"activity", "approval", "branch", "end", "fork", "join", "script", "wait"}
+}
+
+func (p *Program) kind(n *node, reg Registry) error {
+	ts := p.graph.Types
+	if !slices.Contains(Kinds(), n.Kind) {
+		return fmt.Errorf("unknown v2 kind %q", n.Kind)
+	}
+	if !ts.port(n.Input) || n.MaxVisits < 0 || (n.Exhausted != nil && n.MaxVisits == 0) {
+		return fmt.Errorf("invalid input or visit limit")
+	}
+	if n.Kind != "activity" && (n.Activity != "" || n.Failure != nil) || n.Kind != "wait" && n.Until != "" || n.Kind != "script" && (n.Code != "" || (n.Returns != "" && n.Kind != "fork")) {
+		return fmt.Errorf("incompatible node fields")
+	}
+	switch n.Kind {
+	case "end", "wait":
+		if len(n.Routes) != 0 || n.MaxVisits != 0 {
+			return fmt.Errorf("pass boundary cannot have routes or visit limits")
+		}
+		if n.Kind == "wait" && ts.fields(n.Input)[n.Until] != "int" {
+			return fmt.Errorf("until must name an integer Unix deadline field")
+		}
+		return nil
+	case "branch", "approval", "join":
+	case "fork":
+		n.result = n.Returns
+	case "script":
+		n.result = n.Returns
+		if ts[string(n.result)].Record == nil {
+			return fmt.Errorf("script must return a named record")
+		}
+		f, prog, err := starlark.SourceProgram(n.ID, n.Code, starlark.StringDict(nil).Has)
+		if err != nil {
+			return err
+		}
+		valid := false
+		for _, stmt := range f.Stmts {
+			if fn, ok := stmt.(*syntax.DefStmt); ok && fn.Name.Name == "run" && len(fn.Params) == 2 {
+				_, a := fn.Params[0].(*syntax.Ident)
+				_, b := fn.Params[1].(*syntax.Ident)
+				valid = a && b
+			}
+		}
+		if !valid || prog.NumLoads() != 0 {
+			return fmt.Errorf("expected def run(tag, data) without imports")
+		}
+	case "activity":
+		c, ok := reg.Activities[n.Activity]
+		if !ok || c.Input != n.Input || !ts.port(c.Output) || c.Attempts < 1 || c.TimeoutSeconds < 1 {
+			return fmt.Errorf("unknown activity or incompatible contract for %q", n.Activity)
+		}
+		for _, k := range keys(reg.Types) {
+			if !reflect.DeepEqual(reg.Types[k], ts[k]) {
+				return fmt.Errorf("%s differs from registered type %s", n.Activity, k)
+			}
+		}
+		n.contract = c
+		n.result = c.Output
+	default:
+		return fmt.Errorf("missing compiler for %q", n.Kind)
+	}
+	if len(n.Routes) == 0 {
+		return fmt.Errorf("missing routes")
+	}
+	return nil
+}
+
+func (p *Program) control() error {
+	if p.nodes[p.graph.Entry.To] == nil {
+		return fmt.Errorf("/entry: missing target")
+	}
+	for _, n := range p.graph.Nodes {
+		for _, r := range n.Routes {
+			if p.nodes[r.To] == nil {
+				return fmt.Errorf("%s: missing target %q", n.ID, r.To)
+			}
+		}
+		for _, r := range []*Route{n.Exhausted, n.Failure} {
+			if r != nil && p.nodes[r.To] == nil {
+				return fmt.Errorf("%s: missing target %q", n.ID, r.To)
+			}
+		}
+	}
+	mark := map[string]int{}
+	var visit func(string) error
+	visit = func(id string) error {
+		if mark[id] == 1 {
+			return fmt.Errorf("unbounded cycle at %s", id)
+		}
+		if mark[id] == 2 {
+			return nil
+		}
+		mark[id] = 1
+		n := p.nodes[id]
+		if n.MaxVisits == 0 {
+			for _, r := range n.Routes {
+				if err := visit(r.To); err != nil {
+					return err
+				}
+			}
+			if n.Failure != nil {
+				if err := visit(n.Failure.To); err != nil {
+					return err
+				}
+			}
+		} else if n.Exhausted != nil {
+			if err := visit(n.Exhausted.To); err != nil {
+				return err
+			}
+		}
+		mark[id] = 2
+		return nil
+	}
+	for _, n := range p.graph.Nodes {
+		if err := visit(n.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Count successful publications before the sender, saturating at two.
+// Failure and exhaustion consume no output slot. Ignore guard feasibility.
+func (p *Program) prior(producer, sender string) [3]bool {
+	type point struct {
+		id    string
+		count int
+	}
+	q := []point{{p.graph.Entry.To, 0}}
+	seen := map[point]bool{}
+	var counts [3]bool
+	for len(q) > 0 {
+		a := q[0]
+		q = q[1:]
+		if seen[a] {
+			continue
+		}
+		seen[a] = true
+		if a.id == sender {
+			counts[a.count] = true
+		}
+		n := p.nodes[a.id]
+		for _, r := range []*Route{n.Exhausted, n.Failure} {
+			if r != nil {
+				q = append(q, point{r.To, a.count})
+			}
+		}
+		if a.id == producer {
+			a.count = min(a.count+1, 2)
+		}
+		for _, r := range n.Routes {
+			q = append(q, point{r.To, a.count})
+		}
+	}
+	return counts
+}
+func (p *Program) route(r Route, path string, s scope, def string) (e edge, err error) {
+	defer func() {
+		if err != nil {
+			err = fmt.Errorf("%s: %w", path, err)
+		}
+	}()
+	e = edge{to: r.To, variant: r.Case, path: path}
+	if def != "out" && (r.When != "" || r.Case != "") {
+		return e, fmt.Errorf("conditional outside normal route")
+	}
+	if r.Case != "" {
+		if !slices.Contains(p.graph.Types[string(s.vars["out"])].Union, r.Case) {
+			return e, fmt.Errorf("unknown variant %s", r.Case)
+		}
+		s.vars = map[string]Type{"root": p.graph.Input, "input": s.vars["input"], "out": Type(r.Case), "visits": "int"}
+	}
+	if r.When != "" {
+		e.guard, err = s.expression(r.When, true)
+		if err != nil {
+			return e, err
+		}
+	}
+	b := r.Send
+	if b == nil {
+		b = &Binding{Ref: def}
+	}
+	e.send, err = s.bind(*b, p.nodes[r.To].Input, "/send")
+	return e, err
+}

@@ -20,6 +20,9 @@ func main() {
 	defer c.Close()
 	w := worker.New(c, runtime.Queue, worker.Options{})
 	w.RegisterWorkflow(runtime.Interpret)
+	w.RegisterWorkflow(runtime.InterpretV2)
+	w.RegisterActivity(s.BeginV2)
+	w.RegisterActivity(s.InvokeV2)
 	w.RegisterActivity(s.Record)
 	w.RegisterActivity(s.Execute)
 	if err = w.Run(worker.InterruptCh()); err != nil {

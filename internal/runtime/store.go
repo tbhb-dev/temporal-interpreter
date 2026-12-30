@@ -61,13 +61,15 @@ func Open(ctx context.Context, migrate bool) (*Store, error) {
 }
 
 type Event struct {
-	Run    string            `json:"run"`
-	Call   engine.Invocation `json:"call"`
-	Phase  string            `json:"phase"`
-	Output *engine.Value     `json:"output,omitempty"`
-	Next   string            `json:"next,omitempty"`
-	Detail string            `json:"detail,omitempty"`
-	Object string            `json:"object,omitempty"`
+	Route   string            `json:"route,omitempty"`
+	Sources map[string]int    `json:"sources,omitempty"`
+	Run     string            `json:"run"`
+	Call    engine.Invocation `json:"call"`
+	Phase   string            `json:"phase"`
+	Output  *engine.Value     `json:"output,omitempty"`
+	Next    string            `json:"next,omitempty"`
+	Detail  string            `json:"detail,omitempty"`
+	Object  string            `json:"object,omitempty"`
 }
 
 // Record is idempotent across activity retries. The DB is the read model,

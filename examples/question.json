@@ -1,0 +1,34 @@
+{
+  "version":2, "name":"Question", "budget":8, "input":"Ask", "entry":{"to":"read"},
+  "types":{
+    "Ask":{"record":{"subject":"string","text":"string","assignee":"string","launch":"bool","reserved":"bool"}},
+    "Stage":{"enum":["Searching","Found","Offering","Open","Answered","Withdrawn"]},
+    "Snapshot":{"record":{"stage":"Stage","seq":"int","version":"int","launch":"bool","drop":"bool","pending":"bool","prior":"string","reply":"string","due":"int","now":"int"}}
+  },
+  "nodes":[
+    {"id":"read","kind":"activity","activity":"ReadQuestion","input":"Ask","routes":[
+      {"when":"out.drop","to":"withdraw"},
+      {"when":"out.pending","to":"accept"},
+      {"when":"out.stage == 'Answered' || out.stage == 'Withdrawn'","to":"done"},
+      {"when":"out.stage == 'Searching'","to":"find"},
+      {"when":"out.stage == 'Found'","to":"choose"},
+      {"when":"out.stage == 'Offering' && out.launch && out.reply == 'enough'","to":"withdraw"},
+      {"when":"out.stage == 'Offering' && (!out.launch || out.reply == 'ask' || out.now >= out.due)","to":"send"},
+      {"when":"out.stage == 'Open' && out.now >= out.due","to":"remind"},
+      {"to":"sleep"}
+    ]},
+    {"id":"find","kind":"activity","activity":"FindAnswers","input":"Snapshot","routes":[{"to":"choose"}]},
+    {"id":"choose","kind":"branch","input":"Snapshot","routes":[
+      {"when":"out.launch && out.prior != ''","to":"offer"},{"to":"send"}
+    ]},
+    {"id":"offer","kind":"activity","activity":"OfferAnswer","input":"Snapshot","routes":[{"to":"sleep"}]},
+    {"id":"send","kind":"activity","activity":"SendQuestion","input":"Snapshot","routes":[{"to":"sleep"}]},
+    {"id":"remind","kind":"activity","activity":"Remind","input":"Snapshot","routes":[{"to":"sleep"}]},
+    {"id":"accept","kind":"activity","activity":"AcceptAnswer","input":"Snapshot","routes":[
+      {"when":"out.stage == 'Answered'","to":"done"},{"to":"sleep"}
+    ]},
+    {"id":"withdraw","kind":"activity","activity":"Withdraw","input":"Snapshot","routes":[{"to":"done"}]},
+    {"id":"sleep","kind":"wait","input":"Snapshot","until":"due"},
+    {"id":"done","kind":"end","input":"Snapshot"}
+  ]
+}

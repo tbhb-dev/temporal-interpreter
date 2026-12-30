@@ -1,0 +1,21 @@
+{
+  "expect":["merge","stop"],
+  "effects":{
+    "checks":[
+      {"visit":1,"branches":{"ci":{"tag":"Verdict","data":{"revision":0,"passed":true}},"review":{"tag":"Verdict","data":{"revision":0,"passed":true}}}},
+      {"visit":1,"branches":{"ci":{"tag":"Verdict","data":{"revision":0,"passed":true}},"review":{"tag":"Verdict","data":{"revision":0,"passed":false}}}},
+      {"visit":1,"branches":{"ci":{"tag":"Verdict","data":{"revision":0,"passed":false}},"review":{"tag":"Verdict","data":{"revision":0,"passed":true}}}},
+      {"visit":1,"branches":{"ci":{"tag":"Verdict","data":{"revision":0,"passed":false}},"review":{"tag":"Verdict","data":{"revision":0,"passed":false}}}},
+      {"visit":2,"branches":{"ci":{"tag":"Verdict","data":{"revision":1,"passed":true}},"review":{"tag":"Verdict","data":{"revision":1,"passed":true}}}},
+      {"visit":2,"branches":{"ci":{"tag":"Verdict","data":{"revision":1,"passed":true}},"review":{"tag":"Verdict","data":{"revision":1,"passed":false}}}},
+      {"visit":2,"branches":{"ci":{"tag":"Verdict","data":{"revision":1,"passed":false}},"review":{"tag":"Verdict","data":{"revision":1,"passed":true}}}},
+      {"visit":2,"branches":{"ci":{"tag":"Verdict","data":{"revision":1,"passed":false}},"review":{"tag":"Verdict","data":{"revision":1,"passed":false}}}},
+      {"visit":3,"branches":{"ci":{"tag":"Verdict","data":{"revision":2,"passed":true}},"review":{"tag":"Verdict","data":{"revision":2,"passed":true}}}},
+      {"visit":3,"branches":{"ci":{"tag":"Verdict","data":{"revision":2,"passed":true}},"review":{"tag":"Verdict","data":{"revision":2,"passed":false}}}},
+      {"visit":3,"branches":{"ci":{"tag":"Verdict","data":{"revision":2,"passed":false}},"review":{"tag":"Verdict","data":{"revision":2,"passed":true}}}},
+      {"visit":3,"branches":{"ci":{"tag":"Verdict","data":{"revision":2,"passed":false}},"review":{"tag":"Verdict","data":{"revision":2,"passed":false}}}}
+    ],
+    "fix":[{"visit": 1, "output": {"tag": "Verdict", "data": {"revision": 1, "passed": false}}}, {"visit": 2, "output": {"tag": "Verdict", "data": {"revision": 2, "passed": false}}}],
+    "escalate":[{}]
+  }
+}

@@ -72,9 +72,10 @@ func (p *path) trace() []Frame {
 func explore[T any](ctx context.Context, s Scenario, initial T, expand func(T, func(T, Frame, string, string) bool) error) (Report, error) {
 	type entry struct {
 		state T
+		id    int
 		via   *path
 	}
-	queue := []entry{{state: initial}}
+	queue := []entry{{state: initial, id: 1}}
 	// Include terminal identity. Two histories can end at different nodes
 	// even when the environment and the interpreter's final value coincide.
 	key := func(state T, end, violation string) string {
@@ -84,7 +85,7 @@ func explore[T any](ctx context.Context, s Scenario, initial T, expand func(T, f
 		}
 		return string(b)
 	}
-	seen := map[string]bool{key(initial, "", ""): true}
+	seen := map[string]int{key(initial, "", ""): 1}
 	covered := map[string]bool{}
 	report := Report{Limit: s.Limit, Outcomes: map[string]int{}}
 	var sample, bad *path
@@ -118,11 +119,16 @@ func explore[T any](ctx context.Context, s Scenario, initial T, expand func(T, f
 				return false
 			}
 			k := key(next, end, why)
-			if !covered[f.ID] {
-				covered[f.ID] = true
-				report.Covered = append(report.Covered, f.ID)
+			for _, id := range append([]string{f.ID}, f.Branches...) {
+				if !covered[id] {
+					covered[id] = true
+					report.Covered = append(report.Covered, id)
+				}
 			}
-			if seen[k] {
+			if seen[k] != 0 {
+				if s.collect != nil {
+					s.collect.edge(current.id, seen[k], f, false, false)
+				}
 				return true
 			}
 			size += len(k)
@@ -131,17 +137,20 @@ func explore[T any](ctx context.Context, s Scenario, initial T, expand func(T, f
 				sample = current.via
 				return false
 			}
-			seen[k] = true
+			seen[k] = len(seen) + 1
+			if end != "" && why == "" && len(s.Expect) > 0 && !slices.Contains(s.Expect, end) {
+				why = "unexpected outcome " + end
+			}
+			if s.collect != nil {
+				s.collect.edge(current.id, seen[k], f, end != "", why != "")
+			}
 			via := &path{current.via, f, depth + 1}
 			if end == "" {
-				queue = append(queue, entry{next, via})
+				queue = append(queue, entry{next, seen[k], via})
 			} else {
 				report.Outcomes[end]++
 				if sample == nil {
 					sample = via
-				}
-				if why == "" && len(s.Expect) > 0 && !slices.Contains(s.Expect, end) {
-					why = "unexpected outcome " + end
 				}
 				if why != "" {
 					report.Violations++

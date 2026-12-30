@@ -17,7 +17,7 @@ import (
 )
 
 func usage() {
-	log.Fatal("flow verify SCENARIO [DEFINITION INPUT] | validate FILE | save FILE | revisions | run REVISION INPUT.json [fixture|local-acp|agy-acp|codex-acp|claude-acp|codex|agy|claude] | list | show ID | approve ID STEP | reject ID STEP | cancel ID | steer ID PROMPT")
+	log.Fatal("flow verify SCENARIO [DEFINITION INPUT] | model SCENARIO DEFINITION INPUT | question ID EVENT.json | validate FILE | save FILE | revisions | run REVISION INPUT.json [fixture|local-acp|agy-acp|codex-acp|claude-acp|codex|agy|claude] | list | show ID | approve ID STEP | reject ID STEP | cancel ID | steer ID PROMPT")
 }
 func file(path string) json.RawMessage {
 	b, err := os.ReadFile(path)
@@ -41,32 +41,43 @@ func main() {
 	path := "/runs"
 	var body any
 	switch a[0] {
-	case "verify":
-		var req verify.Request
-		decode := func(path string, dst any) {
-			if err := engine.Decode(file(path), dst); err != nil {
-				log.Fatalf("%s: %v", path, err)
-			}
-		}
+	case "question":
+		path += "/" + arg(1) + "/question"
+		body = file(arg(2))
+	case "verify", "model":
+		raw := file(arg(1))
 		switch len(a) {
 		case 2:
 			var fields map[string]json.RawMessage
-			decode(a[1], &fields)
-			if fields["scenario"] != nil {
-				decode(a[1], &req)
-			} else {
-				decode(a[1], &req.Scenario)
+			if err := engine.Decode(raw, &fields); err != nil {
+				log.Fatal(err)
+			}
+			if fields["scenario"] == nil {
+				raw = append(append([]byte(`{"scenario":`), raw...), '}')
 			}
 		case 4:
-			decode(a[1], &req.Scenario)
-			decode(a[2], &req.Definition)
-			decode(a[3], &req.Input)
+			var err error
+			raw, err = json.Marshal(map[string]json.RawMessage{"definition": file(a[2]), "input": file(a[3]), "scenario": raw})
+			if err != nil {
+				log.Fatal(err)
+			}
 		default:
 			usage()
 		}
-		report, err := verify.Run(context.Background(), req)
+		var model *verify.Model
+		if a[0] == "model" {
+			model = &verify.Model{}
+		}
+		report, err := verify.CheckJSON(context.Background(), raw, model)
 		if err != nil {
 			log.Fatal(err)
+		}
+		if model != nil {
+			if report.Incomplete != "" {
+				log.Fatal(report.Incomplete)
+			}
+			fmt.Print(model.TLA())
+			return
 		}
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")

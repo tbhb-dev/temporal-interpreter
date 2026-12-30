@@ -24,3 +24,11 @@ if tlc -config Withdrawal.cfg Merge > "$work/negative.log" 2>&1; then
 fi
 grep 'Invariant Fresh is violated' "$work/negative.log" || { cat "$work/negative.log"; exit 1; }
 echo "Expected counterexample and state dumps in $work"
+go build -o "$work/flow" ./cmd/flow
+for name in question parallel fix-loop.v2; do
+  input=change
+  if [ "$name" = question ]; then input=ask; fi
+  "$work/flow" model "examples/scenarios/$name.json" "examples/$name.json" "examples/$input.json" > "$work/Generated.tla"
+  tlc Generated
+  cp "$work/Generated.tla" "$work/$name.generated.txt"
+done

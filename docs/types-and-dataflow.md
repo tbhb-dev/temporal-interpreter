@@ -1,6 +1,6 @@
 # Proposal 01 · Types and data flow in a cyclic workflow
 
-**Draft for review · 2026-12-30.** This document proposes IR v2. The [running engine](interpreter.md) accepts v1 only. The [complete proposed graph](fix-loop.v2.json) is a design fixture. It belongs outside the runnable examples until the compiler accepts it.
+**Design proposal · 2026-12-30.** The [running v2 subset](v2.md) now executes the [worked graph](../examples/fix-loop.v2.json). The broader requirements below remain design targets.
 
 ## Decision in one example
 

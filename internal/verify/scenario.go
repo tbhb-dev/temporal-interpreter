@@ -14,6 +14,7 @@ type Request struct {
 }
 
 type Scenario struct {
+	collect     *Model
 	Simulate    bool         `json:"simulate,omitempty"`
 	PolicyCases []PolicyCase `json:"policyCases,omitempty"`
 	Model       string       `json:"model,omitempty"`
@@ -47,6 +48,9 @@ type Event struct {
 }
 
 type Frame struct {
+	Branches          []string       `json:"branches,omitempty"`
+	Route             string         `json:"route,omitempty"`
+	Sources           map[string]int `json:"sources,omitempty"`
 	engine.Invocation `json:"call"`
 	Choice            int           `json:"choice"`
 	At                int           `json:"at"`

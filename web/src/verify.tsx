@@ -1,14 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button } from "@radix-ui/themes";
 import { PlayIcon, DownloadIcon } from "@radix-ui/react-icons";
-import { Graph, type Definition, type Trace } from "./graph";
+import { Graph, project, type Definition, type Trace } from "./graph";
 import research from "../../examples/scenarios/research.json";
 import stale from "../../examples/scenarios/stale.json";
 import loop from "../../examples/scenarios/fix-loop.json";
 import withdrawal from "../../examples/scenarios/withdrawal.json";
 import atomic from "../../examples/scenarios/atomic.json";
 
+import question from "../../examples/scenarios/question.json";
+import offer from "../../examples/scenarios/question-offer.json";
+import parallel from "../../examples/scenarios/parallel.json";
+import loop2 from "../../examples/scenarios/fix-loop.v2.json";
 const presets = {
+  "Question · replacements": question,
+  "Question · earlier answer": offer,
+  "Parallel checks · v2": parallel,
+  "Fix loop · v2": loop2,
   "Research · faults": research,
   "Research · stale evidence": stale,
   "Fix loop · escalation": loop,
@@ -45,13 +53,22 @@ export function Verify({
   input: string;
   post: (path: string, body: unknown) => Promise<Report>;
 }) {
-  const entry = JSON.parse(draft).entry;
+  const graph = project(JSON.parse(draft));
+  const entry = graph.entry;
   const initial =
-    entry === "extract"
-      ? "Research · faults"
-      : entry === "test"
-        ? "Fix loop · escalation"
-        : "Custom";
+    graph.version === 2
+      ? entry === "checks"
+        ? "Parallel checks · v2"
+        : entry === "read"
+          ? "Question · replacements"
+          : entry === "test"
+            ? "Fix loop · v2"
+            : "Custom"
+      : entry === "extract"
+        ? "Research · faults"
+        : entry === "test"
+          ? "Fix loop · escalation"
+          : "Custom";
   const [preset, setPreset] = useState<string>(initial);
   const [source, write] = useState(pretty(presets[initial]));
   const [imported, load] = useState<Bundle>();
@@ -305,7 +322,7 @@ export function Verify({
               result?.bundle.definition && (
                 <div className="canvas">
                   <Graph
-                    def={result.bundle.definition}
+                    def={project(result.bundle.definition)}
                     events={trace.slice(0, index + 1)}
                     selected={frame?.call.id ?? ""}
                     select={(id) => {
