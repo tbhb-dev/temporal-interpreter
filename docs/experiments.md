@@ -42,9 +42,35 @@ The IDs are local examples. They can disappear when the dev environment is reset
 - Parallelism, joins, containers, child workflows, typed historical bindings, large object references, WASM validation and replay compatibility across interpreter changes.
 - Host isolation against malicious workloads. The local editor can author scripts. The sandbox covers agent subprocesses only. There is no tenant or production security model.
 
-### Suggested next experiment
+### Pull experiment
 
-Make CI and review results belong to an explicit revision. Deliver an old green result after a fix changes the revision. Show that it cannot authorize the new head. Repeat with a duplicate delivery and with a worker restart between the change and the stale result. This tests dataflow, correlation and policy together before adding parallelism.
+**Proposed after feedback from the afakt Conversations work.** Start with one simulated pull. Can a new head invalidate a running agent, an outstanding approval, and a queued merge request without leaving an old result eligible for the new head? No live merges or new GitHub subscriptions are required to test this.
+
+Separate two lifetimes. The pull stays open across commits. A graph invocation works against one snapshot of the pull's head and intent. First try a long-lived Temporal workflow for the pull that runs one bounded graph at a time. Compare that to adding event handlers inside the graph only if the outer workflow cannot express a case we need.
+
+1. Accept a durable event even during an activity or human wait. Serialize decisions in one place. Track delivery identity for duplicates. Reconcile current head and intent through an activity so an old notification cannot roll the pull back.
+2. Give each attempt a generation. When the head or intent changes, retire the old generation before requesting cancellation. Clear its pending approvals and start a fresh scope with the new snapshot. A dropped item retires the generation and stops further work. Late completions stay visible in the trace.
+3. Bind results to the subject, generation, head, intent version and pending invocation. Cancellation helps stop wasted work. The generation check protects the transition even when cancellation fails. An event may invalidate work without consuming another fix visit.
+4. Make a separate service the only path to the simulated merge. It checks the caller's authority, current target, current intent and required evidence from trusted records. Enforce the expected head at the point of change. A graph-authored Cedar decision can add a restriction. It cannot waive these checks.
+
+| Inject during the run | Required observation |
+| --- | --- |
+| Start an agent on A, push B, then finish the agent on A | Record the completion for A. No output or historical reference in B resolves to A |
+| Receive green CI for B before the graph asks for it | Retain the evidence. When the wait opens, match the exact check and head without waiting for redelivery |
+| Restart the worker, deliver green CI for A twice and a stale head notification | Keep B current. No duplicate transition or extra fix visit |
+| Keep B but change intent while approval is pending | The previous decision cannot release the new wait, even with the same SHA |
+| Return to A after B | A new generation prevents reuse of the old approval solely because the SHA matches |
+| Drop the item while merge is queued | Refuse the queued mutation. If an external effect already committed, record the actual outcome and reconcile it |
+| Delete the policy and review nodes and request merge directly | The service still denies the request without required evidence |
+| Supply fresh evidence for the current attempt and repeat the merge request | Observe exactly one simulated mutation with a stable operation ID |
+
+The [graph termination argument](interpreter.md#why-cycles-terminate) concerns a single attempt. Record-level work may wait indefinitely for outside changes. Count repeated failures at the appropriate lifetime so restarting an attempt cannot silently bypass an escalation rule.
+
+### Conversations handoff
+
+An agent can propose an editable draft in chat. A tab can show the exact revision, diagnostics and requested effects. Starting it should bind the conversation to the execution ID and pinned revision. An edit after start creates a new draft. Report completion, cancellation or a request for a decision back to the originating conversation.
+
+The Work tab can derive rows from open waits instead of assuming fixed factory stages. Show the item, what it needs, who can act, the deadline if present, and a link to the exact invocation. A pull with two outstanding requirements can have two waits. Invalidate their actions when the generation changes. These are suggestions for the afakt RFC, not changes to that project.
 
 ### First operator feedback
 

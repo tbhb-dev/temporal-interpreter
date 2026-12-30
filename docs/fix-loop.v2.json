@@ -8,7 +8,13 @@
     },
     "Revision": {"record": {"number": "int"}},
     "FailedCI": {"record": {"change": "Revision", "check": "string"}},
-    "ChangesRequested": {"record": {"change": "Revision", "comment": "string"}},
+    "ChangesRequested": {
+      "record": {
+        "change": "Revision",
+        "comment": "string",
+        "priorReviewed": {"optional": "Revision"}
+      }
+    },
     "Feedback": {"union": ["FailedCI", "ChangesRequested"]}
   },
   "input": "Change",
@@ -42,7 +48,11 @@
           "to": "fix",
           "send": {
             "make": "ChangesRequested",
-            "fields": {"change": {"ref": "out"}, "comment": {"literal": "Add a test"}}
+            "fields": {
+              "change": {"ref": "out"},
+              "comment": {"template": "Add a test for revision ${out.number}"},
+              "priorReviewed": {"ref": "nodes.review.previous.output"}
+            }
           }
         }
       ]
