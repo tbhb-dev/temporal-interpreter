@@ -44,6 +44,8 @@ The IDs are local examples. They can disappear when the dev environment is reset
 
 ### Pull experiment
 
+**2026-12-30 update.** [Proposal 02 and its test model](asynchronous-events.md) exercise the first race. The ordering test passed 720 permutations with duplicate deliveries. On local Temporal, a replacement workflow worker retained B's green check while a simulated agent for A finished late. Only B's approval completed the workflow. The integration suite passed three consecutive runs. This experiment uses correlated test events and a simulated mutation service. Real webhook correlation and forge writes remain untested.
+
 **Proposed after feedback from the afakt Conversations work.** Start with one simulated pull. Can a new head invalidate a running agent, an outstanding approval, and a queued merge request without leaving an old result eligible for the new head? No live merges or new GitHub subscriptions are required to test this.
 
 Separate two lifetimes. The pull stays open across commits. A graph invocation works against one snapshot of the pull's head and intent. First try a long-lived Temporal workflow for the pull that runs one bounded graph at a time. Compare that to adding event handlers inside the graph only if the outer workflow cannot express a case we need.

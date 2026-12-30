@@ -302,7 +302,7 @@ A type check can prove a field is a string. It cannot prove that a green check b
 | Worker restarts between B and its check | Replay restores the wait identity and B. Process the recorded completion once |
 | Head changes after approval | The merge activity must enforce the expected head at the point of mutation. Re-evaluate if it no longer matches |
 
-Keep these identities separate. An ingress delivery ID deduplicates transport. A pending invocation ID identifies a consumer. A commit SHA identifies the code under review. A fresh delivery can still contain a stale result. The current webhook handles issue openings only. This table specifies the next experiment.
+Keep these identities separate. An ingress delivery ID deduplicates transport. A pending invocation ID identifies a consumer. A commit SHA identifies the code under review. A fresh delivery can still contain a stale result. The current webhook handles issue openings only. [Proposal 02](asynchronous-events.md) tests a subset of these cases with a simulated pull. Each new generation gets fresh historical output slots, even when its SHA matches an earlier generation.
 
 ## Storage and replay
 

@@ -79,7 +79,7 @@ The agent activity has one attempt, a five-minute deadline and heartbeats. Autom
 
 ## Limits to test next
 
-- **Events during any step.** The v1 driver waits for a decision at approval and otherwise awaits each activity. A new head, changed intent or dropped item must be able to invalidate a pending invocation while it runs. See the [pull experiment](experiments.md#pull-experiment).
+- **Events during any step.** The v1 driver waits for a decision at approval and otherwise awaits each activity. A new head, changed intent or dropped item must be able to invalidate a pending invocation while it runs. [Proposal 02](asynchronous-events.md) tests this outside the v1 driver.
 - **Authority outside the graph.** An author can delete a policy node. The service that can perform a privileged action must independently enforce mandatory reviews, current intent, permission and expected head, even if a graph skips every check.
 - **Parallel execution.** Define token identity, deterministic joins, branch-local state, cancellation and the scope of visit counts before adding fan-out.
 - **Stages.** Decide which outputs leave a scope and when counters reset. A container invocation must have its own identity.
