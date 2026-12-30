@@ -2,6 +2,8 @@
 
 **Design and executable experiment · 2026-12-30.** The [test model](eventmodel/pull_test.go) is separate from the studio. The [v1 driver](../internal/runtime/workflow.go) still blocks on activity results and listens for decisions only at approval steps.
 
+**Follow-up from afakt's design.** [What afakt changes about the pull experiment](afakt-pull.md) distinguishes a stale command reply from evidence that remains valid when the plan changes. It also describes the race between withdrawing a check and the forge merging independently.
+
 ## Recommendation
 
 Give a pull request one long-lived Temporal workflow. Within it, run a bounded graph against a snapshot of the pull. A head or intent change can retire that graph during any step. The pull workflow stays alive, records the reason and starts a fresh attempt when appropriate.
