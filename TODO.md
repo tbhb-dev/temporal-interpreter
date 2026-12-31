@@ -27,8 +27,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Test early EOF and broken connections in ACP reviews](docs/simulators.md#review-experiment). Reproduce a plausible approval without a Gemini finish event and check a test-only completion receipt.
 - [x] [Drive a simulated PR through a sandboxed repair](docs/simulators.md#simulated-repair-and-uncertain-publication). Lose the write acknowledgement and confirm one published change after reads catch up.
 - [x] [Compare afakt's agy stream-json contract with provider completion](docs/simulators.md#what-afakts-workload-output-can-prove) using identical approval text with and without a finish event.
-- [ ] Check the reported agy prompt truncation near 191,500 bytes with simllm. Compare byte counts and digests of the synthetic user text sent and received on the foreground call. Vary UTF-8 width and check input integrity independently of output completion.
-- [ ] Bind a tool-written verdict to the exact decision call and numbered workload output. Reject evidence from a later summary or an earlier turn.
+- [x] [Measure agy input truncation](docs/simulators.md#when-success-loses-the-end-of-the-prompt) with simllm. Compare byte counts and digests of the synthetic user text sent and received on the foreground call. Vary UTF-8 width and check input integrity independently of output completion.
+- [x] [Bind a tool-written verdict](docs/simulators.md#which-call-wrote-the-verdict) to the exact decision call and numbered workload output. Reject evidence from a later summary or an earlier turn.
 - [ ] Bind provider completion to a live review attempt and patch digest. Reject unconfirmed verdicts despite ACP end_turn. Keep background calls and mixed retries out of the decision.
 
 ### Long-lived pulls
@@ -58,6 +58,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 - [ ] Carry a validated Retry-After into a cancelable durable wait. Count infrastructure attempts, service requests and domain visits separately.
 - [ ] Isolate provider capacity and measure approval latency under load and host loss.
+- [x] [Compare first success with explicit operations](docs/experiments.md#first-success-on-a-live-temporal-queue) and replay both winner orders.
+- [x] [Register versioned operations](docs/v2.md#registering-an-operation) with typed effects, heartbeat limits and exact worker bindings.
 - [ ] Track loser cleanup separately from race completion. Explore an opt-in settled join for independent checks.
 - [ ] Test idempotent compensation for reversible workspace effects, including failed cleanup.
 

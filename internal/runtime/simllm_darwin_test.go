@@ -182,7 +182,7 @@ func checkAttempts(t *testing.T, name, fault string, calls []simllm.Call, tool b
 
 func runHarness(t *testing.T, name, mode, prompt string, handler http.Handler) string {
 	t.Helper()
-	useTool := mode == "tool"
+	useTool := mode == "tool" || mode == "decision"
 	isACP := mode == "acp"
 	srv := httptest.NewServer(handler)
 	defer srv.Close()
@@ -215,6 +215,10 @@ func runHarness(t *testing.T, name, mode, prompt string, handler http.Handler) s
 	var args []string
 	script, ledger := filepath.Join(home, "receipt.mjs"), filepath.Join(home, "calls")
 	mcp := fmt.Sprintf(`{"mcpServers":{"probe":{"command":%q,"args":[%q,%q]}}}`, node, script, ledger)
+	outputFile := filepath.Join(home, "results.2.json")
+	if mode == "decision" {
+		mcp = fmt.Sprintf(`{"mcpServers":{"probe":{"command":%q,"args":[%q,%q,%q]}}}`, node, script, ledger, outputFile)
+	}
 	if useTool {
 		b, err := os.ReadFile("testdata/receipt.mjs")
 		if err != nil {
@@ -354,6 +358,13 @@ args = [%q,%q]
 			t.Fatalf("expected exactly one invocation, ledger=%q err=%v", raw, err)
 		}
 	}
+	if mode == "decision" {
+		result, err := os.ReadFile(outputFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(result)
+	}
 	return strings.TrimSpace(text)
 }
 
@@ -376,21 +387,7 @@ func TestAgyStreamJSONCompletion(t *testing.T) {
 			observer := &geminiObserver{next: fake}
 			output := runHarness(t, "agy", "stream-json", "Review CASE573.", observer)
 			checkAttempts(t, "agy", fault, fake.Calls(), false)
-			var status, answer string
-			for line := range strings.SplitSeq(output, "\n") {
-				var msg struct {
-					Event  string
-					Result struct{ Status, Response string }
-				}
-				if err := json.Unmarshal([]byte(line), &msg); err != nil {
-					t.Fatal(err)
-				}
-				if msg.Event == "result" {
-					status, answer = msg.Result.Status, msg.Result.Response
-				}
-			}
-			// agy appends a newline to the result.response string.
-			answer = strings.TrimSuffix(answer, "\n")
+			status, answer := agyResult(t, output)
 			confirmed := observer.confirms(answer)
 			t.Logf("status=%q answer=%q confirmed=%t", status, answer, confirmed)
 			if status != "SUCCESS" || answer != earlyVerdict || confirmed != (fault == "") {
@@ -398,4 +395,24 @@ func TestAgyStreamJSONCompletion(t *testing.T) {
 			}
 		})
 	}
+}
+
+func agyResult(t *testing.T, output string) (string, string) {
+	t.Helper()
+	var status, answer string
+	for line := range strings.SplitSeq(output, "\n") {
+		var msg struct {
+			Event  string
+			Result struct{ Status, Response string }
+		}
+		if err := json.Unmarshal([]byte(line), &msg); err != nil {
+			t.Fatal(err)
+		}
+		if msg.Event == "result" {
+			status, answer = msg.Result.Status, msg.Result.Response
+		}
+	}
+	// agy appends a newline to the result.response string.
+	answer = strings.TrimSuffix(answer, "\n")
+	return status, answer
 }

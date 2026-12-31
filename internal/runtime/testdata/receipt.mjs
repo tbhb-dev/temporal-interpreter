@@ -1,13 +1,13 @@
-// A stdio MCP server with one read-only tool. The test counts invocations
+// A fixture MCP server. The test counts invocations
 // independently of model requests, even across server restarts.
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
 const tool = {
   name: 'receipt',
   description: 'Read the offline test receipt.',
-  inputSchema: { type: 'object', properties: {} },
-  annotations: { readOnlyHint: true, openWorldHint: false },
+  inputSchema: { type: 'object', properties: process.argv[3] ? { decision: { type: 'string' } } : {} },
+  annotations: { readOnlyHint: !process.argv[3], openWorldHint: false },
 }
 
 for await (const line of createInterface({ input: process.stdin })) {
@@ -27,6 +27,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       break
     case 'tools/call':
       if (params.name !== tool.name) break
+      if (process.argv[3]) writeFileSync(process.argv[3], params.arguments.decision, { flag: 'wx' })
       appendFileSync(process.argv[2], 'receipt\n')
       result = { content: [{ type: 'text', text: 'RECEIPT_7391' }] }
       break

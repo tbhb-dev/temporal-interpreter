@@ -114,7 +114,32 @@ Read these draft pages under afakt's `docs/src/content/docs/knowledge/engineerin
 
 **Proposed experiment.** Keep gateway evidence outside the guest's output. Bind a receipt to the launch, message, output number, review subject version, provider request attempt and digest of the decision it carried. Check it alongside the draft in `CheckVerdict` and preserve its immutable reference when `StoreVerdict` checks currency. Missing or mismatched evidence leaves the draft unconfirmed. Pass only identifiers and the decision to the interpreter.
 
-The open question is **which response carried the decision**. This test uses a verdict in the final answer. If a tool instead writes `results.json`, the final answer might just say “done”. A successful summary call or later turn cannot vouch for the file. Test a file-writing tool with a completed decision call, an interrupted decision followed by a successful summary, and a previous turn's valid file. Only the first should count. Completion alone never establishes reviewer eligibility or correctness.
+### When success loses the end of the prompt
+
+The [input experiment](../internal/runtime/agy_input_darwin_test.go) runs agy 1.6.7 on macOS in stream-json mode against simllm. A fresh sandbox sends a synthetic patch with markers, a turn number, an attempt and a digest. The [observer](../internal/runtime/gemini_receipt_test.go) compares the marked user text in the foreground Gemini request with the bytes we supplied. It pairs that input with the terminal response from the very same HTTP exchange.
+
+```sh
+SIMLLM_INTEGRATION=1 go test -race -count=2 -v ./internal/runtime -run '^Test(AgyReviewInput|AgyStreamJSONCompletion|AgyToolDecision|DecisionThenSummary|ToolDecision)$'
+```
+
+Every case below reported `SUCCESS` with the same valid approval and a Gemini `STOP`. Two runs agreed on the following counts.
+
+| Input bytes | Filler | Bytes matching from the start | Verdict accepted by the test |
+| ---: | --- | ---: | --- |
+| 1,024 | ASCII | 1,024 | Yes |
+| 191,000 | ASCII | 191,000 | Yes |
+| 191,500 | ASCII | 191,500 | Yes |
+| 192,000 | ASCII | 191,979 | No |
+| 220,000 | ASCII | 191,979 | No |
+| 220,000 | three-byte UTF-8 | 191,978 | No |
+
+The longest identical prefix is more informative than the total request length. At 192,000 bytes the observed text was slightly longer than the original, yet the end differed. Treat these as observations about this harness and input shape. The test checks the acceptance rule and a small control so a future harness that preserves the whole prompt can pass. No universal size limit follows.
+
+### Which call wrote the verdict?
+
+The [tool case](../internal/runtime/agy_input_darwin_test.go) gives the real agy harness a scripted Gemini tool invocation followed by a separate “done” summary. A [fixture MCP server](../internal/runtime/testdata/receipt.mjs) creates `results.2.json` once in the disposable home. The observer requires a completed foreground decision carrying those exact bytes and checks the prompt digest, expected attempt, numbered output and patch digest. Altering any of these identifiers or the file failed verification. A separate synthetic stream test holds the file and successful summary constant and removes the decision's finish event. Only the complete decision counts.
+
+This is a test observer for a single tool call in one SSE frame. It establishes what crossed a local provider boundary. It cannot show that a model considered every byte, that the judgment was correct or that the reviewer was eligible. Live workers still lack these receipts. No provider account or network outside the loopback fixture is needed.
 
 
 ## Simulated repair and uncertain publication
