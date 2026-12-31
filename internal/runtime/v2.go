@@ -25,7 +25,7 @@ type RunV2 struct {
 
 func (s *Store) BeginV2(ctx context.Context, id string) (int, error) {
 	var offset int
-	err := s.DB.QueryRowContext(ctx, `UPDATE runs SET status='running',detail='' WHERE id=$1 RETURNING (SELECT coalesce(max(step),0) FROM events WHERE run_id=$1)`, id).Scan(&offset)
+	err := s.DB.QueryRowContext(ctx, `UPDATE runs SET status='running',detail='',start_pending=false WHERE id=$1 RETURNING (SELECT coalesce(max(step),0) FROM events WHERE run_id=$1)`, id).Scan(&offset)
 	return offset, err
 }
 

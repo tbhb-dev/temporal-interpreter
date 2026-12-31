@@ -2,7 +2,7 @@
 
 A standalone spike for afakt. A Go interpreter executes versioned, typed graphs with cycles on Temporal. The first domain is a software factory. The engine has no dependency on afakt.
 
-[Work list](TODO.md) · [Temporal roadmap](docs/temporal-roadmap.md) · [Workflow verification](docs/verification.md) · [Afakt workflow gaps](docs/afakt-gaps.md)
+[Work list](TODO.md) · [Durability experiments](docs/durability.md) · [Temporal roadmap](docs/temporal-roadmap.md) · [Workflow verification](docs/verification.md) · [Afakt workflow gaps](docs/afakt-gaps.md)
 
 [Workflow builder field study](docs/workflow-builders.md) · [Chrome screenshot tour](docs/workflow-builders/tour.md) · [Studio UX checklist](docs/workflow-builders/ux.md)
 

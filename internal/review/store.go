@@ -167,7 +167,30 @@ func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner, 
 			if r.Policy != "" || r.Stage != "Judging" || !r.independent(r.Reviewer) || r.Reviewer == "operator" || r.Current != r.Input.Version {
 				return result, fmt.Errorf("reviewer ineligible")
 			}
-			if err = tx.Rollback(); err != nil {
+			// Reserve under the review lock before crossing the provider boundary.
+			// A retry after a lost response must never issue another prompt, even
+			// when the new pass has a different Temporal invocation token.
+			if r.PendingJudge != "" {
+				r.Reviewer = "operator"
+				r.Stage = "Asking"
+				r.Note = "The previous agent turn has no durable verdict. Review this version manually."
+				r.Seq++
+				if err = ask(ctx, tx, id, &r); err != nil {
+					return result, err
+				}
+				if err = save(ctx, tx, id, r, true); err != nil {
+					return result, err
+				}
+				return question.Result{Superseded: true}, tx.Commit()
+			}
+			if c.Token == "" {
+				return result, fmt.Errorf("missing judge operation ID")
+			}
+			r.PendingJudge = c.Token
+			if err = save(ctx, tx, id, r, false); err != nil {
+				return result, err
+			}
+			if err = tx.Commit(); err != nil {
 				return result, err
 			}
 			reply, err = run(ctx, r)
@@ -193,6 +216,12 @@ func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner, 
 				return result, err
 			}
 		} else if !tally {
+			if c.Activity == "Judge" {
+				if r.PendingJudge != c.Token {
+					return result, fmt.Errorf("judge reservation changed")
+				}
+				r.PendingJudge = ""
+			}
 			if err = r.Apply(c.Activity, reply, time.Now().Unix()); err != nil {
 				return result, err
 			}

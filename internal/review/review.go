@@ -25,10 +25,11 @@ type View struct {
 	Due      int64  `json:"due"`
 }
 type Record struct {
-	AgentRun string           `json:"agentRun,omitempty"`
-	Factory  *Factory         `json:"factory,omitempty"`
-	Policy   string           `json:"policy,omitempty"`
-	Votes    map[string]Reply `json:"votes,omitempty"`
+	PendingJudge string           `json:"pendingJudge,omitempty"`
+	AgentRun     string           `json:"agentRun,omitempty"`
+	Factory      *Factory         `json:"factory,omitempty"`
+	Policy       string           `json:"policy,omitempty"`
+	Votes        map[string]Reply `json:"votes,omitempty"`
 	View
 	Input    Subject `json:"input"`
 	Provider string  `json:"provider"`
@@ -61,7 +62,8 @@ func Registry() ir.Registry {
 			c.Input = "Subject"
 		}
 		if name == "Judge" {
-			c.InfraAttempts = 1
+			// A second delivery can only recover a receipt or escalate a reserved turn.
+			c.InfraAttempts = 2
 			c.TimeoutSeconds = 300
 		}
 		r.Activities[name] = c

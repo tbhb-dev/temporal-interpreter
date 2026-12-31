@@ -6,7 +6,7 @@ The five experiments for the night of December 30–31, 2026 use the current che
 
 - [x] Compare an interpreter upgrade with a replay marker and a pinned deployment while Question sleeps. Check old and new behavior on the identical graph.
 - [ ] Roll the execution at a quiet pass boundary while commands and timers race. Preserve graph, deadline, generation, budget and trace across children and restarts. Show the run chain in Studio.
-- [ ] Reconcile a committed start with an uncertain Temporal response. Stop and recover around a counted fixture turn. Reuse committed results and surface ambiguity without another launch.
+- [x] Reconcile a committed start with an uncertain Temporal response. Stop and recover around a counted fixture turn. Reuse committed results and surface ambiguity without another launch.
 - [ ] Exercise typed RustFS references for patch and test evidence. Check missing and corrupt objects, rollover and history costs.
 - [ ] Compare attached children with signal delivery. Inject duplicates, stale attempts, loss and cancellation and measure cleanup.
 
@@ -30,3 +30,33 @@ Both passed against the local Temporal dev server in 23.38 seconds. The marker a
 The live run finished Withdrawn with 12 contiguous steps across two Temporal run IDs, one absolute deadline and one completed child. The worker records the Temporal run ID on events. Studio groups those IDs under one execution and links the histories. Old rows have no invented run ID. New v2 starts honor the history suggestion or 40 passes at a quiet boundary. Older inputs keep their previous behavior. Test limits belong to the host. This is not a general command inbox. The pull-specific generation and repair budget test and a timer actually firing at rollover remain separate checks.
 
 Live tests drop their disposable database schema. Their Temporal histories and per-event objects have unique IDs and remain available for inspection under the local service retention policies.
+
+## Recovering starts and review turns
+
+The first two live upgrade and rollover checks landed in `e06d43e`. With local Compose running, repeat the four boundary tests together.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -count=1 -v ./internal/runtime ./cmd/server \
+  -run 'TestJudgeCrashRecovery|TestStartRecovery|TestQuestion(Rollover|Upgrade)'
+```
+
+All four passed together. The combined run took about 35 seconds on this host. The crash fixtures launch disposable copies of the test binary. They exit without running deferred cleanup, leaving the supervising test to reconnect and inspect the committed state.
+
+### Submitter
+
+[Migration 009](../migrations/009_start_intent.sql) opts new v2 submissions into start recovery. Run the migrating server before upgrading a worker against that database. No historical requests are reissued by the migration. After commit the API returns the run ID, including when the initial RPC has an uncertain result. Treat it as a receipt. The server's sweep retries under the same workflow ID with reuse rejected. A successful dispatch or the first worker activity acknowledges the intent. A dirty business record can request a subsequent pass under its existing rules.
+
+[TestStartRecovery](../cmd/server/starts_test.go) killed the submitter before the start RPC and after Temporal accepted it. A one-step graph without any Question or Review row completed once in each case. The lost acknowledgment case retained its original Temporal run ID. Repeating the sweep after completion did nothing. This covers an already committed request. Retrying the HTTP POST itself with no request ID can still produce a new logical run.
+
+### Single-reviewer Judge
+
+The review row now carries the pending invocation token before the provider can see a prompt. A second delivery first looks up the committed result. If only a reservation exists it opens an operator Question and retires the stale pass. The old turn cannot publish into the new state. The second infrastructure delivery is for recovery. It does not authorize a second launch.
+
+| [Stopped fixture](../internal/runtime/turn_recovery_test.go) | ACP prompts | Redelivery |
+| --- | ---: | --- |
+| Immediately after reservation | 0 | Operator Question |
+| Prompt accepted | 1 | Operator Question |
+| Output seen before commit | 1 | Operator Question |
+| Result committed before reply | 1 | Saved verdict |
+
+A reservation alone cannot distinguish the first two cases. This deliberately costs an occasional manual decision. The fixture runs the ACP protocol against a local transcript. No subscription or live provider is involved. Multi-seat and builder operations have separate reservation logic and still need their own recovery checks. No in-flight native session is resumed.

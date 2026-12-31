@@ -11,7 +11,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [ ] [Compare child completions with result signals](docs/temporal-roadmap.md#mapreduce-tree). Inject duplicate, missing and stale results. Measure peak open workflows and cancellation lag.
 - [x] [Replay older parent and child Temporal histories](docs/verification.md#temporal-history-replay) in the Go suite used by CI. Include a deliberately incompatible workflow and a versioned fix.
 - [x] [Compare a version marker with pinned worker deployments](docs/durability.md#live-upgrades) across a live upgrade while a Question is asleep.
-- [ ] Reconcile ambiguous workflow starts and interrupted ACP turns. Extend the [host restart experiment](docs/asynchronous-events.md) with lost acknowledgments, duplicate deliveries and an undelivered wake.
+- [x] [Recover committed v2 starts and single-reviewer turns](docs/durability.md#recovering-starts-and-review-turns) after host loss or uncertain replies.
+- [ ] Extend crash recovery to paid panel and builder reservations. Test a missing wake after a command commit and explicit cancellation during start recovery.
 - [ ] Move patch and test bodies to immutable RustFS artifacts. Measure history size and replay cost. Test corruption and retention across rollover.
 
 ### Long-lived pulls

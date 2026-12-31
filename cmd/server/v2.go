@@ -92,7 +92,7 @@ func (s *server) startV2(ctx context.Context, id, revision string, raw json.RawM
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, "INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", id, revision, b); err != nil {
+	if _, err = tx.ExecContext(ctx, "INSERT INTO runs(id,revision,input,start_pending) VALUES($1,$2,$3,true)", id, revision, b); err != nil {
 		return err
 	}
 	if review.IsRead(p.EntryActivity()) {
@@ -124,26 +124,61 @@ func (s *server) startV2(ctx context.Context, id, revision string, raw json.RawM
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	_, err = s.temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: id, TaskQueue: runtime.Queue, WorkflowIDReusePolicy: enum.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE}, runtime.InterpretV2, runtime.RunV2{PassLimit: 40, ID: id, Definition: raw, Input: input})
-	if err != nil {
-		_, _ = s.DB.ExecContext(context.WithoutCancel(ctx), "UPDATE runs SET status='start_unknown',detail=$2 WHERE id=$1 AND status='starting'", id, err.Error())
+	// Return the committed ID even if the RPC reply is lost. A second
+	// HTTP submission would create a different logical run.
+	if err = s.dispatchStart(ctx, id); err != nil {
+		log.Printf("pending start %s: %v", id, err)
 	}
-	return err
+	return nil
 }
 
-const pendingRecords = `SELECT run_id,updated FROM questions WHERE dirty UNION ALL
- SELECT run_id,updated FROM reviews r WHERE (dirty OR (state->>'stage'='Asking' AND EXISTS (
- SELECT FROM question_wakes w WHERE w.run_id=r.question_id AND w.seq>r.consumed))) AND EXISTS
- (SELECT FROM runs WHERE id=r.run_id AND status NOT IN ('failed','canceled','rejected'))`
-
-func (s *server) wake(ctx context.Context, id string) error {
-	var raw, input json.RawMessage
-	err := s.DB.QueryRowContext(ctx, `SELECT v.definition,r.input FROM (`+pendingRecords+`) q JOIN runs r ON r.id=q.run_id JOIN revisions v ON v.id=r.revision WHERE q.run_id=$1`, id).Scan(&raw, &input)
+// Only the initial start uses this path. Never use SignalWithStart here,
+// since that would allow a second execution after a fast completion.
+func (s *server) dispatchStart(ctx context.Context, id string) error {
+	var raw, input []byte
+	err := s.DB.QueryRowContext(ctx, `SELECT v.definition,r.input FROM runs r JOIN revisions v ON v.id=r.revision
+ WHERE r.id=$1 AND r.start_pending AND r.status IN ('starting','start_unknown')`, id).Scan(&raw, &input)
 	if err == sql.ErrNoRows {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	r := runtime.RunV2{ID: id, Definition: raw, PassLimit: 40}
+	if err = ir.Decode(input, &r.Input); err != nil {
+		return err
+	}
+	// The SDK returns the existing execution when the start already succeeded.
+	_, err = s.temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: id, TaskQueue: runtime.Queue, WorkflowIDReusePolicy: enum.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE}, runtime.InterpretV2, r)
+	if err != nil {
+		_, _ = s.DB.ExecContext(ctx, "UPDATE runs SET status='start_unknown',detail=$2 WHERE id=$1 AND start_pending AND status='starting'", id, err.Error())
+		return err
+	}
+	_, err = s.DB.ExecContext(ctx, `UPDATE runs SET start_pending=false,
+ status=CASE WHEN status='start_unknown' THEN 'starting' ELSE status END,
+ detail=CASE WHEN status='start_unknown' THEN '' ELSE detail END WHERE id=$1 AND start_pending`, id)
+	return err
+}
+
+const pendingRecords = `SELECT id AS run_id,created AS updated FROM runs WHERE start_pending AND status IN ('starting','start_unknown') UNION ALL
+ SELECT run_id,updated FROM questions q WHERE dirty AND EXISTS
+ (SELECT FROM runs WHERE id=q.run_id AND NOT start_pending AND status NOT IN ('failed','canceled','rejected')) UNION ALL
+ SELECT run_id,updated FROM reviews r WHERE (dirty OR (state->>'stage'='Asking' AND EXISTS (
+ SELECT FROM question_wakes w WHERE w.run_id=r.question_id AND w.seq>r.consumed))) AND EXISTS
+ (SELECT FROM runs WHERE id=r.run_id AND NOT start_pending AND status NOT IN ('failed','canceled','rejected'))`
+
+func (s *server) wake(ctx context.Context, id string) error {
+	var raw, input json.RawMessage
+	var pending bool
+	err := s.DB.QueryRowContext(ctx, `SELECT v.definition,r.input,r.start_pending FROM (`+pendingRecords+`) q JOIN runs r ON r.id=q.run_id JOIN revisions v ON v.id=r.revision WHERE q.run_id=$1`, id).Scan(&raw, &input, &pending)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if pending {
+		return s.dispatchStart(ctx, id)
 	}
 	var v ir.Value
 	if err = ir.Decode(input, &v); err != nil {

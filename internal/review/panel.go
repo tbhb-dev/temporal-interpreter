@@ -100,6 +100,9 @@ func (r Record) questionText() string {
 	}
 	text := fmt.Sprintf("Review v%d. Reply approve or changes.", r.Input.Version)
 	if r.Policy == "" {
+		if r.PendingJudge != "" {
+			return text + " " + r.Note
+		}
 		return text
 	}
 	var b strings.Builder
