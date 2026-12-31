@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/tbhb-dev/temporal-interpreter/internal/review"
 	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
 	enum "go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
 )
 
@@ -133,6 +135,28 @@ func (s *server) startV2(ctx context.Context, id, revision string, raw json.RawM
 		log.Printf("pending start %s: %v", id, err)
 	}
 	return nil
+}
+
+// Serialize cancellation with BeginV2. A submitter may already have read
+// the intent, so clearing start_pending alone cannot prevent execution.
+func (s *server) cancelRun(ctx context.Context, id string) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE runs r SET start_pending=false, status='canceled',
+ detail=CASE WHEN r.status='canceled' THEN r.detail ELSE 'Canceled before initial execution' END
+ FROM revisions v WHERE r.id=$1 AND r.revision=v.id AND v.definition->>'version'='2'
+ AND r.status IN ('starting','start_unknown','canceled')`, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	err = s.temporal.CancelWorkflow(ctx, id, "")
+	var missing *serviceerror.NotFound
+	if n != 0 && errors.As(err, &missing) {
+		return nil
+	}
+	return err
 }
 
 // Only the initial start uses this path. Never use SignalWithStart here,

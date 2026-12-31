@@ -2,7 +2,9 @@ package runtime
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -25,7 +27,16 @@ type RunV2 struct {
 
 func (s *Store) BeginV2(ctx context.Context, id string) (int, error) {
 	var offset int
-	err := s.DB.QueryRowContext(ctx, `UPDATE runs SET status='running',detail='',start_pending=false WHERE id=$1 RETURNING (SELECT coalesce(max(step),0) FROM events WHERE run_id=$1)`, id).Scan(&offset)
+	err := s.DB.QueryRowContext(ctx, `UPDATE runs SET status='running',detail='',start_pending=false
+ WHERE id=$1 AND status <> 'canceled' RETURNING (SELECT coalesce(max(step),0) FROM events WHERE run_id=$1)`, id).Scan(&offset)
+	if err == sql.ErrNoRows {
+		// An in-flight start can reach Temporal even after the API canceled it.
+		var status string
+		if err := s.DB.QueryRowContext(ctx, "SELECT status FROM runs WHERE id=$1", id).Scan(&status); err != nil {
+			return 0, err
+		}
+		return 0, temporal.NewNonRetryableApplicationError(status, "CanceledBeforeStart", nil)
+	}
 	return offset, err
 }
 
@@ -66,6 +77,10 @@ func InterpretV2(ctx workflow.Context, r RunV2) (result ir.Value, err error) {
 	var store *Store
 	var offset int
 	if err = workflow.ExecuteActivity(ctx, store.BeginV2, r.ID).Get(ctx, &offset); err != nil {
+		var cause *temporal.ApplicationError
+		if errors.As(err, &cause) && cause.Type() == "CanceledBeforeStart" {
+			return result, temporal.NewCanceledError()
+		}
 		return result, err
 	}
 	var call ir.Call

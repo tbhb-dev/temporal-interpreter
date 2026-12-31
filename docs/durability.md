@@ -58,6 +58,8 @@ All four passed together. The combined run took about 35 seconds on this host. T
 
 [TestStartRecovery](../cmd/server/starts_test.go) killed the submitter before the start RPC and after Temporal accepted it. A one-step graph without any Question or Review row completed once in each case. The lost acknowledgment case retained its original Temporal run ID. Repeating the sweep after completion did nothing. This covers an already committed request. Retrying the HTTP POST itself with no request ID can still produce a new logical run.
 
+[TestCancelStart](../cmd/server/starts_test.go) reproduced a 400 "workflow not found" after a crash before dispatch. That response left a recoverable start. Cancellation now updates a starting v2 row before asking Temporal to cancel. The row lock orders that update against BeginV2. A delayed RPC may still create a Temporal history. BeginV2 refuses to execute the graph and the workflow closes canceled. We canceled twice on both sides of dispatch, swept after each request and delivered a deliberately late start. Both executions ended canceled with zero graph events. A cancellation error from an activity alone retried three times in the first experiment. A non-retryable activity error translated to workflow cancellation stopped on attempt one. Running workflows retain their usual Temporal cancellation behavior.
+
 ### Single-reviewer Judge
 
 The review row now carries the pending invocation token before the provider can see a prompt. A second delivery first looks up the committed result. If only a reservation exists it opens an operator Question and retires the stale pass. The old turn cannot publish into the new state. The second infrastructure delivery is for recovery. It does not authorize a second launch.
@@ -116,15 +118,15 @@ First pass, 2026-12-31 05:14 UTC. Local commits `e06d43e`, `71ca826` and `1481a1
 
 Continue with isolated checks. The first pass used this checkout because the runbook path was absent and the peer launcher clones the remote, which lacks the local implementation. Recheck that assumption before sending work to a peer.
 
-1. The short deadline, missed wake, pull rollover, existing pull pipeline and replay checks passed. A separate 4h20m deadline test is in progress. Check `.local/durable-soak.log` after 2026-12-31 09:44:43 UTC (04:44 Eastern). Queue `durable1798694682709306000` went offline at 05:24:46 UTC. Do not start another long test. Verify the final assertions before recording a pass.
-2. Stress the uncertain-start and turn boundaries with cancellation and repeated delivery. Check whether an interrupted panel or builder reservation can be recovered without launching a second paid turn. Keep effects local and use only counted fixtures.
+1. In `9e26c34` the short deadline, missed wake, pull rollover, existing pull pipeline and replay checks passed. A separate 4h20m deadline test is in progress. Check `.local/durable-soak.log` after 2026-12-31 09:44:43 UTC (04:44 Eastern). Queue `durable1798694682709306000` went offline at 05:24:46 UTC. Do not start another long test. Verify the final assertions before recording a pass.
+2. Cancellation at the start boundary passed. Check whether an interrupted panel or builder reservation can be recovered without launching a second paid turn. Keep effects local and use only counted fixtures.
 3. Repeat the integrated checks after a gap, compare observations with this log and document any variance. Use additional time for the artifact payload-size comparison and an inventory of remaining gaps.
 
-Run the ten existing integration checks in a single invocation on a local Mac with Compose. The factory uses an isolated Git checkout and the host's sandbox-exec. Preserve the output in an ignored log and extract the evidence here. Exclude opt-in provider tests.
+Run the eleven existing integration checks in a single invocation on a local Mac with Compose. The factory uses an isolated Git checkout and the host's sandbox-exec. Preserve the output in an ignored log and extract the evidence here. Exclude opt-in provider tests.
 
 ```sh
 DURABILITY_INTEGRATION=1 go test -count=1 -v \
-  -run '^Test(QuestionUpgrade|QuestionRollover|DeadlineAcrossWorkerLoss|PullRollover|StartRecovery|JudgeCrashRecovery|ContributionTransport|FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover)$' \
+  -run '^Test(QuestionUpgrade|QuestionRollover|DeadlineAcrossWorkerLoss|PullRollover|StartRecovery|CancelStart|JudgeCrashRecovery|ContributionTransport|FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover)$' \
   ./cmd/server ./internal/runtime
 ```
 

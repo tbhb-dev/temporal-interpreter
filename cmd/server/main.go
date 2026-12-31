@@ -357,7 +357,7 @@ func (s *server) api() http.Handler {
 			http.Error(w, "pull ownership follows the forge", 409)
 			return
 		}
-		if err := s.temporal.CancelWorkflow(r.Context(), r.PathValue("id"), ""); err != nil {
+		if err := s.cancelRun(r.Context(), r.PathValue("id")); err != nil {
 			fail(w, err)
 			return
 		}

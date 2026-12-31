@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"regexp"
@@ -12,7 +13,9 @@ import (
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
 	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/worker"
 )
 
@@ -68,15 +71,9 @@ func TestStartRecovery(t *testing.T) {
 	s.temporal = crashClient{s.temporal, key, ""}
 	for _, stage := range []string{"before", "after"} {
 		id := key + stage
-		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStartRecovery$")
-		cmd.Env = append(os.Environ(), "DURABILITY_START_CHILD="+key, "DURABILITY_START_FAULT="+stage)
-		out, err := cmd.CombinedOutput()
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() != 71 {
-			t.Fatalf("host exit %v: %s", err, out)
-		}
+		crashSubmitter(t, ctx, key, stage)
 		var pending bool
-		if err = s.DB.QueryRowContext(ctx, "SELECT start_pending FROM runs WHERE id=$1", id).Scan(&pending); err != nil || !pending {
+		if err := s.DB.QueryRowContext(ctx, "SELECT start_pending FROM runs WHERE id=$1", id).Scan(&pending); err != nil || !pending {
 			t.Fatal(pending, err)
 		}
 		var accepted string
@@ -87,7 +84,7 @@ func TestStartRecovery(t *testing.T) {
 			}
 			accepted = info.WorkflowExecutionInfo.Execution.RunId
 		}
-		if err = s.wake(ctx, id); err != nil {
+		if err := s.wake(ctx, id); err != nil {
 			t.Fatal(err)
 		}
 		info, err := s.temporal.DescribeWorkflowExecution(ctx, id, "")
@@ -118,6 +115,70 @@ func TestStartRecovery(t *testing.T) {
 		if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM events e JOIN runs r ON e.run_id=r.id
  WHERE r.id=$1 AND NOT r.start_pending AND r.status='completed' AND e.phase='completed'`, id).Scan(&n); err != nil || n != 1 {
 			t.Fatal(n, err)
+		}
+	}
+}
+
+func crashSubmitter(t *testing.T, ctx context.Context, key, stage string) {
+	t.Helper()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStartRecovery$")
+	cmd.Env = append(os.Environ(), "DURABILITY_START_CHILD="+key, "DURABILITY_START_FAULT="+stage)
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 71 {
+		t.Fatalf("host exit %v: %s", err, out)
+	}
+}
+
+// A canceled start must stay canceled even if a submitter already read
+// the pending row and its RPC reaches Temporal after our cancellation.
+func TestCancelStart(t *testing.T) {
+	ctx, s, key := durabilityHost(t)
+	w := worker.New(s.temporal, key, worker.Options{})
+	w.RegisterWorkflow(runtime.InterpretV2)
+	w.RegisterActivity(s.Record)
+	w.RegisterActivity(s.BeginV2)
+	s.temporal = crashClient{s.temporal, key, ""}
+	for _, stage := range []string{"before", "after"} {
+		id := key + stage
+		crashSubmitter(t, ctx, key, stage)
+		for range 2 {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(ctx, "POST", "http://127.0.0.1:8090/api/runs/"+id+"/cancel", nil)
+			req.Header.Set("Content-Type", "application/json")
+			s.api().ServeHTTP(rec, req)
+			if rec.Code != 200 {
+				t.Fatalf("%s: %d %s", stage, rec.Code, rec.Body.String())
+			}
+			if err := s.wake(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if stage == "before" {
+			_, err := s.temporal.DescribeWorkflowExecution(ctx, id, "")
+			var missing *serviceerror.NotFound
+			if !errors.As(err, &missing) {
+				t.Fatalf("sweep started canceled run: %v", err)
+			}
+			r := runtime.RunV2{ID: id, Definition: []byte(oneStep), Input: ir.Value{Tag: "Empty", Data: map[string]any{}}}
+			if _, err = s.temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: id}, runtime.InterpretV2, r); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+	for _, stage := range []string{"before", "after"} {
+		id := key + stage
+		if err := s.temporal.GetWorkflow(ctx, id, "").Get(ctx, nil); !temporal.IsCanceledError(err) {
+			t.Fatal(stage, err)
+		}
+		var canceled bool
+		if err := s.DB.QueryRowContext(ctx, `SELECT status='canceled' AND NOT start_pending AND NOT EXISTS
+(SELECT FROM events WHERE run_id=$1) FROM runs WHERE id=$1`, id).Scan(&canceled); err != nil || !canceled {
+			t.Fatal(stage, canceled, err)
 		}
 	}
 }
