@@ -205,6 +205,7 @@ func (s *Store) CommitPull(ctx context.Context, t PullTurn, events []Event) erro
 		}
 	}
 	for _, e := range events {
+		e.attachRun(ctx)
 		b, err := json.Marshal(e)
 		if err != nil {
 			return err

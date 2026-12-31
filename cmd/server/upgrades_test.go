@@ -22,10 +22,15 @@ import (
 // in these tests use the same disposable schema as the submitting server.
 func durabilityHost(t *testing.T) (context.Context, *server, string) {
 	t.Helper()
+	return durabilityHostFor(t, 100*time.Second)
+}
+
+func durabilityHostFor(t *testing.T, timeout time.Duration) (context.Context, *server, string) {
+	t.Helper()
 	if os.Getenv("DURABILITY_INTEGRATION") != "1" {
 		t.Skip("set DURABILITY_INTEGRATION=1 with local Compose running")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	t.Cleanup(cancel)
 	key := fmt.Sprintf("durable%d", time.Now().UnixNano())
 	st, err := runtime.Open(ctx, false)

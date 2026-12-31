@@ -78,12 +78,16 @@ type Event struct {
 	Object      string            `json:"object,omitempty"`
 }
 
-// Record is idempotent across activity retries. The DB is the read model,
-// and NATS is a low latency hint for clients that can always refetch it.
-func (s *Store) Record(ctx context.Context, e Event) error {
+func (e *Event) attachRun(ctx context.Context) {
 	if activity.IsActivity(ctx) {
 		e.TemporalRun = activity.GetInfo(ctx).WorkflowExecution.RunID
 	}
+}
+
+// Record is idempotent across activity retries. The DB is the read model,
+// and NATS is a low latency hint for clients that can always refetch it.
+func (s *Store) Record(ctx context.Context, e Event) error {
+	e.attachRun(ctx)
 	if e.Call.Step > 0 {
 		e.Object = fmt.Sprintf("%s/%04d-%s.json", e.Run, e.Call.Step, e.Phase)
 	}

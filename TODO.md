@@ -12,7 +12,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Replay older parent and child Temporal histories](docs/verification.md#temporal-history-replay) in the Go suite used by CI. Include a deliberately incompatible workflow and a versioned fix.
 - [x] [Compare a version marker with pinned worker deployments](docs/durability.md#live-upgrades) across a live upgrade while a Question is asleep.
 - [x] [Recover committed v2 starts and single-reviewer turns](docs/durability.md#recovering-starts-and-review-turns) after host loss or uncertain replies.
-- [ ] Extend crash recovery to paid panel and builder reservations. Test a missing wake after a command commit and explicit cancellation during start recovery.
+- [ ] Extend crash recovery to paid panel and builder reservations. Test explicit cancellation during start recovery.
+- [x] Recover a missing wake after a command commit and observe a timer firing during worker loss.
 - [x] [Move patch and test bodies out of Temporal histories](docs/durability.md#rustfs-patch-evidence) with opt-in typed RustFS references. Measure history size and replay cost. Test corruption and retention across rollover.
 - [ ] Measure object reads and retained copies across patch sizes. Define cleanup for evidence shared across execution chains.
 
@@ -25,7 +26,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [ ] Reconcile a missing publication acknowledgment against the forge. Verify the workflow identity, run attempt and required jobs before considering a merge. Keep merge authority independent of graph edits.
 - [ ] Test current job attempts, dismissed reviews, A → B → A and a job with no associated PR at delivery time.
 - [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Invalidate immediately, debounce expensive reads and test a missed webhook.
-- [ ] Force Continue-As-New with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
+- [x] [Force Continue-As-New](docs/durability.md#rollover) with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
 - [x] [Call an independently versioned child workflow](docs/temporal-roadmap.md#reusable-child-workflows) with typed inputs and outputs, pinned revisions and explicit cancellation and parent-close behavior.
 - [ ] Compare Temporal Updates with a durable command plus wake. Show command receipts, stale decisions and active waits in Studio.
 

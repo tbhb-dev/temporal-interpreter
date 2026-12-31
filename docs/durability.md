@@ -5,7 +5,7 @@ The five experiments for the night of December 30–31, 2026 use the current che
 ## Work log
 
 - [x] Compare an interpreter upgrade with a replay marker and a pinned deployment while Question sleeps. Check old and new behavior on the identical graph.
-- [ ] Roll the execution at a quiet pass boundary while commands and timers race. Preserve graph, deadline, generation, budget and trace across children and restarts. Show the run chain in Studio.
+- [x] Roll the execution at a quiet pass boundary while commands and timers race. Preserve graph, deadline, generation, budget and trace across children and restarts. Show the run chain in Studio.
 - [x] Reconcile a committed start with an uncertain Temporal response. Stop and recover around a counted fixture turn. Reuse committed results and surface ambiguity without another launch.
 - [x] Exercise typed RustFS references for patch and test evidence. Check missing and corrupt objects, rollover and history costs.
 - [x] Compare attached children with signal delivery. Inject duplicates, stale attempts, loss and cancellation and measure cleanup.
@@ -27,7 +27,17 @@ Both passed against the local Temporal dev server in 23.38 seconds. The marker a
 
 `DURABILITY_INTEGRATION=1 go test -count=1 -v ./cmd/server -run '^TestQuestionRollover$'` uses a [Question variant](../cmd/server/rollover_test.go) with a fixture approval and pinned identity child. The first worker stops at the sleep. The second receives a wake, rejects a stale decision, and accepts the matching one. While its child is blocked, two deliveries of one withdrawal arrive and the wake is duplicated. A forced two-pass bound rolls the parent after the child joins. The next read consumes the command from PostgreSQL.
 
-The live run finished Withdrawn with 12 contiguous steps across two Temporal run IDs, one absolute deadline and one completed child. The worker records the Temporal run ID on events. Studio groups those IDs under one execution and links the histories. Old rows have no invented run ID. New v2 starts honor the history suggestion or 40 passes at a quiet boundary. Older inputs keep their previous behavior. Test limits belong to the host. This is not a general command inbox. The pull-specific generation and repair budget test and a timer actually firing at rollover remain separate checks.
+The live run finished Withdrawn with 12 contiguous steps across two Temporal run IDs, one absolute deadline and one completed child. The worker records the Temporal run ID on events. Studio groups those IDs under one execution and links the histories. Old rows have no invented run ID. New v2 starts honor the history suggestion or 40 passes at a quiet boundary. Older inputs keep their previous behavior. Test limits belong to the host. This is not a general command inbox.
+
+Repeat the deadline and pull checks with the same Compose services.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -count=1 -v -run '^Test(DeadlineAcrossWorkerLoss|PullRollover)$' ./cmd/server
+```
+
+[Deadline recovery](../cmd/server/deadline_test.go) forced a new run after a wake, checked the absolute deadline and waited for Temporal to record TimerStarted. We stopped the only worker on that queue. Temporal recorded TimerFired with the worker offline. The replacement worker issued one reminder. We then committed a withdrawal without sending a wake. Reading the sweeper query and dispatching its pending row recovered the command. Four runs ended Withdrawn with no pending row. The short case used a 20-second deadline.
+
+[Pull rollover](../cmd/server/pull_rollover_test.go) reserved a repair on observation 40. The next run launched the fixture child for A. A failure for B arrived while A was blocked, without a wake. B superseded A. Returning to A created generation three and escalated to one Question after the two allowed repairs. Closure left the inbox drained. We observed 43 inputs, 89 contiguous steps and two Temporal run IDs on one pinned revision. Pull commits now include the Temporal run ID in Studio traces. The owner carries a durable reservation across the boundary. It does not transfer an executing child between parents.
 
 Live tests drop their disposable database schema. Their Temporal histories and per-event objects have unique IDs and remain available for inspection under the local service retention policies.
 
@@ -106,15 +116,15 @@ First pass, 2026-12-31 05:14 UTC. Local commits `e06d43e`, `71ca826` and `1481a1
 
 Continue with isolated checks. The first pass used this checkout because the runbook path was absent and the peer launcher clones the remote, which lacks the local implementation. Recheck that assumption before sending work to a peer.
 
-1. Exercise pull generation and repair-budget continuity around rollover using a fixture child and durable inbox. Include an actual deadline firing and a committed command whose wake is lost. Keep the existing replay suite passing.
+1. The short deadline, missed wake, pull rollover, existing pull pipeline and replay checks passed. A separate 4h20m deadline test is in progress. Check `.local/durable-soak.log` after 2026-12-31 09:44:43 UTC (04:44 Eastern). Queue `durable1798694682709306000` went offline at 05:24:46 UTC. Do not start another long test. Verify the final assertions before recording a pass.
 2. Stress the uncertain-start and turn boundaries with cancellation and repeated delivery. Check whether an interrupted panel or builder reservation can be recovered without launching a second paid turn. Keep effects local and use only counted fixtures.
 3. Repeat the integrated checks after a gap, compare observations with this log and document any variance. Use additional time for the artifact payload-size comparison and an inventory of remaining gaps.
 
-Run the eight existing integration checks in a single invocation on a local Mac with Compose. The factory uses an isolated Git checkout and the host's sandbox-exec. Preserve the output in an ignored log and extract the evidence here. Exclude opt-in provider tests.
+Run the ten existing integration checks in a single invocation on a local Mac with Compose. The factory uses an isolated Git checkout and the host's sandbox-exec. Preserve the output in an ignored log and extract the evidence here. Exclude opt-in provider tests.
 
 ```sh
 DURABILITY_INTEGRATION=1 go test -count=1 -v \
-  -run '^Test(QuestionUpgrade|QuestionRollover|StartRecovery|JudgeCrashRecovery|ContributionTransport|FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover)$' \
+  -run '^Test(QuestionUpgrade|QuestionRollover|DeadlineAcrossWorkerLoss|PullRollover|StartRecovery|JudgeCrashRecovery|ContributionTransport|FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover)$' \
   ./cmd/server ./internal/runtime
 ```
 
