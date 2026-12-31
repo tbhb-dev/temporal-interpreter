@@ -552,3 +552,9 @@ When both answers arrived before consumption, Review counted changes. When it re
 [Hold the Question wake insert and queue a reader](durability.md#a-new-answer-beside-an-old-wake)
 
 A locking query saw the replacement as settled yet returned the earlier wake. Checking only pending and the wake number would have admitted the prior approval. A new statement after lock acquisition saw both parts of the replacement.
+
+## 2026-12-31 · A read made an older answer win
+
+[Eight prior-answer schedules](durability.md#which-prior-answer-gets-offered)
+
+A fresh ReadQuestion activity and a rejected replacement both moved an older answer ahead of a newer one. Replaying the same activity token did not. The offer kept the earlier text even when its source changed twice before withdrawal.

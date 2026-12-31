@@ -587,3 +587,26 @@ Suppose Review counted approval at wake 4. Submit a replacement saying changes. 
 All five trials returned the mixed row. The Question transaction committed both changes together. The locking read picked up the updated row after waiting while the sibling lookup still saw its original snapshot. This breaks the [previous comparison](#replacing-the-answer-after-review-finishes) if converted directly into a single locking query.
 
 For this Read Committed fixture, locking the Question and then reading the dependent wake in another statement gave a consistent pair. Comparing an expected answer version to the locked Question itself would also have caught 1 → 2. This trial models a consumer already at 4 and leaves Review and publication untouched. Holding the lock through a local decision cannot order a subsequent external write.
+
+## Which prior answer gets offered?
+
+Run [TestPriorAnswer](../cmd/server/prior_answer_test.go) with Compose up and `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestPriorAnswer$'`.
+
+Settle two reserved Questions with matching subject, prompt and assignee. Call their answers old and new. Seed updated timestamps two hours and one hour ago respectively. A third Question with a live launch searches once, offers the stored result and receives enough. Invoke the store activities directly.
+
+| Intervention | Offered | Source at withdrawal |
+| --- | --- | --- |
+| None | new | new v1 |
+| Fresh ReadQuestion activity on old | old | old v1 |
+| Retry original AcceptAnswer token on old | new | new v1 |
+| Reject a replacement on old for missing presence | old | old v1 |
+| Replacement pending on new before search | old | old v1 |
+| Replace new between search and offer | new | revised v2 |
+| Replace new after enough but before withdrawal | new | revised v2 |
+| Replace new then restore its original text after enough | new | new v3 |
+
+[FindAnswers](../internal/question/store.go) selects the most recently updated eligible record. ReadQuestion with a new token saves state and refreshes updated. Replaying an existing token returns the saved effect first. Rejection also saves state. None of those operations creates a newer accepted answer. A pending candidate excludes its Question, leaving the older match eligible. The read in this trial is a store activity, distinct from viewing a row in Studio.
+
+Every target withdrew with the copied prior text and ID and no new answer of its own. The target's version validated enough, but the source could change independently. The copy is useful for explaining what the operator saw. It cannot identify which revision supplied identical text after a round trip.
+
+If recency means last accepted answer, order by an acceptance fact that reads and rejections cannot change. If acceptance of a prior answer depends on it still being current, retain its source version and check that dependency at the decision boundary. Whether a pending replacement should suppress older matches too remains a separate choice.
