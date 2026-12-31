@@ -365,3 +365,9 @@ A stored verdict with no publication needed only a POST after lookup. An already
 [Recovery matrix and reproduction](fault-campaign.md#can-an-operator-safely-authorize-a-resend)
 
 Delay the original POST, read an empty list, authorize one resend, finish the replacement, then deliver the original. Both committed. Waiting avoided the duplicate but stranded a truly dropped request. A simulated destination checking the same intent at commit stored one approval in all three schedules. A second lost reply showed that a one-use grant limits attempts without guaranteeing one effect. Reconciliation also replaced receipt 2 with 1 when both copies became visible.
+
+## 2026-12-31 · A stale response after a known duplicate
+
+[Schedule, evidence and limits](fault-campaign.md#what-survives-a-late-duplicate)
+
+The first-match publisher reported review 1 even after a current GET returned both 1 and 2. Keeping all observed IDs per intent exposed the conflict. A delayed response containing only 1 or no matches could not erase it. A new same-head request retained its own review 3. Earlier callers still saw success before the duplicate appeared. A consumer needs a separate rule for acting on that provisional evidence.

@@ -25,6 +25,7 @@ type reviewPublisher struct {
 	url                     string
 	reserve, stopBeforeSend bool
 	keyedRetry              bool
+	retainIDs               bool
 	barrier                 chan struct{}
 	readers                 atomic.Int32
 }
@@ -80,11 +81,18 @@ func (p *reviewPublisher) invoke(_ *runtime.Store, ctx context.Context, _ string
 		}
 	}
 	var id int64
+	var matches []int64
 	for _, r := range reviews {
 		if r.User["login"] == "fixture" && r.Commit == campaignHead && r.State == "APPROVED" && r.Body == key {
-			id = r.ID
-			break
+			if !p.retainIDs {
+				id = r.ID
+				break
+			}
+			matches = append(matches, r.ID)
 		}
+	}
+	if len(matches) > 0 {
+		return p.mergeReceipts(ctx, key, matches)
 	}
 	if id == 0 {
 		if p.reserve {
@@ -100,6 +108,9 @@ func (p *reviewPublisher) invoke(_ *runtime.Store, ctx context.Context, _ string
 				return ir.Result{}, err
 			}
 			if n == 0 {
+				if p.retainIDs {
+					return p.mergeReceipts(ctx, key, []int64{})
+				}
 				err = p.db.QueryRowContext(ctx, "SELECT receipt FROM publication WHERE intent=$1", key).Scan(&id)
 				return result(id), err
 			}
@@ -113,6 +124,9 @@ func (p *reviewPublisher) invoke(_ *runtime.Store, ctx context.Context, _ string
 			return ir.Result{}, err
 		}
 		id = posted.ID
+		if p.retainIDs {
+			return p.mergeReceipts(ctx, key, []int64{id})
+		}
 	}
 	if p.reserve {
 		_, err = p.db.ExecContext(ctx, `INSERT INTO publication(intent,receipt) VALUES($1,$2)
@@ -297,7 +311,7 @@ func startPublisher(l *lab, pub *reviewPublisher, stored bool) func() client.Wor
 	}
 	l.exec("CREATE TABLE subject_fixture(state jsonb)")
 	l.exec("INSERT INTO subject_fixture VALUES($1)", raw)
-	l.exec("CREATE TABLE publication(intent text PRIMARY KEY, receipt bigint NOT NULL DEFAULT 0, decision text, consumed boolean NOT NULL DEFAULT false)")
+	l.exec("CREATE TABLE publication(intent text PRIMARY KEY, receipt bigint NOT NULL DEFAULT 0, decision text, consumed boolean NOT NULL DEFAULT false, evidence bigint[] NOT NULL DEFAULT '{}')")
 	types := ir.Types{"Key": {Record: ir.Fields{"id": "string"}}, "State": {Record: ir.Fields{"phase": "string", "review": "int"}}}
 	l.register("PostReview", types, "Key", ir.ExternalEffect, pub.invoke)
 	graph, rev, _ := l.prepareGraph("post-review", l.queue)

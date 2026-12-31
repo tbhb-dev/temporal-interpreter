@@ -145,3 +145,37 @@ Waiting used four GETs, one POST and three completed workflows. Authorizing a re
 **Lose both replies.** Keep reads frozen and drop both acknowledgments after commit. Redeliver the consumed operator answer and start another workflow before sync. The grant stayed spent. Six GETs, two POSTs, two commits, four completions and zero new launches. The receipt stayed zero until sync, then became 1. Suppressing a third POST still left two reviews.
 
 A recovery screen could distinguish one observed match, multiple observed matches and an unknown outcome. A retry decision can knowingly accept duplicate risk. It cannot establish that the first request failed. Even a single observed match may later acquire a duplicate. The next experiment should preserve conflicting receipt evidence through reconciliation and test what a consumer can safely conclude when a late copy appears.
+
+## What survives a late duplicate?
+
+A successful lookup found review 1. A second workflow read the same list, but its HTTP response stalled. The original POST arrived late and created review 2. A fresh workflow read both IDs and completed before we released the old response. Can the old observation undo the new one?
+
+[Executable schedule and merge](../cmd/server/receipt_conflict_test.go) · [Publisher](../cmd/server/review_dedup_test.go) · [Simulated destination](../cmd/server/publication_recovery_test.go)
+
+Run with local Compose from the repository root.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=1 -v ./cmd/server -run '^TestReceiptConflict$'
+DURABILITY_INTEGRATION=1 go test -race -count=1 -v ./cmd/server -run '^Test(ReceiptConflict|PublicationRecovery|ReviewDedup)$'
+```
+
+### Compare the same reads
+
+Repeat the one-use resend from the previous experiment with a stored R8 verdict. Complete a separate lookup after the resend, then hold one fully rendered GET response. After the fresh lookup finishes, release the old response and run one more lookup. The barrier orders observations independently of worker timing.
+
+The original adapter picks the first match. The alternative keeps the first observed receipt for audit and atomically unions matching IDs into a PostgreSQL array on the intent row. It records both successful POST replies and IDs from GETs. Repeated IDs count once. A pending reservation with no evidence returns unresolved. A single observed ID returns posted. Two different IDs return conflict with review ID zero so the caller cannot mistake either copy for a selection.
+
+| Case | Held GET | First receipt | Fresh lookup | Delayed response | Final stored evidence |
+| --- | --- | ---: | --- | --- | --- |
+| First match, late original | 1 | 1 | posted 1 | posted 1 | Only receipt 1 despite two reviews |
+| Retain IDs, late original | 1 | 1 | conflict | conflict | 1 and 2 |
+| Retain IDs, hidden first commit | Empty | 2 | conflict | conflict | 1 and 2, original receipt still 2 |
+| Retain IDs, destination enforces uniqueness | 1 | 1 | posted 1 | posted 1 | 1 |
+
+Each row used six completed workflows, seven GETs including one activity retry, two POST attempts and zero new reviewer launches. The first three committed two reviews. The last committed one. The final repeated lookup agreed with the delayed workflow in every row. The hidden case starts with reads frozen before either POST. Its first successful lookup reuses the local receipt while the list is empty. Sync exposes both IDs.
+
+In the late case with both IDs retained, open R9 on the same head after an answered finding. One scripted launch produced review 3. A further lookup returned 3 again. The two rows held separate sets, R8 with 1 and 2 and R9 with 3.
+
+### What a consumer knows
+
+The conflict describes observed publication history. It does not count currently valid approvals. An earlier successful result remains in Temporal history and a consumer could have acted before the second copy arrived. The experiment explicitly starts each lookup. It cannot guarantee discovery without later reads, retract a downstream action, or establish what to do after dismissal. No duplicate is edited or removed. The array assumes small sets and retained state. The graph and normal worker are unchanged.
