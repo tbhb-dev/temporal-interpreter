@@ -720,3 +720,20 @@ Each 200 echoed the submitted vote. The complete run detail stayed byte-identica
 **Change just the order of the checks.** Hold the first decline after its SQL check and before its signal. Submit approval, restart the worker and wait for gate two. Release the old decline. It returned 200 and history recorded the step-one decline after the approval. A new step-one request now got 409. The [workflow](../internal/runtime/v2.go) discarded the stale step and completed on the separate step-two approval.
 
 The [HTTP response](../cmd/server/main.go) confirms signal submission. The run view during downtime cannot distinguish no vote, one vote and two opposing votes. Even a correct current-step check at intake leaves a window before delivery. A per-command explanation would need an identity and an outcome recorded where the vote is applied or discarded. Compare the [Update and inbox controls](#which-approval-did-the-receipt-acknowledge). This trial leaves the routes and Studio unchanged.
+
+## Which clock closes a selection?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestSelectionOrder$'`. The [selection fixture](../cmd/server/selection_order_test.go) runs a two-node graph with a four-second select, calls the Studio selection endpoint and reads live history. In the two offline cases, stop the worker after TimerStarted. Observe both TimerFired and the release signal before restarting. Assert their relative order separately from the workflow result.
+
+| Intervention | Release signal event | Timer fired event | HTTP | Output |
+| --- | ---: | ---: | ---: | --- |
+| Online | 18 | None | 200 | release |
+| Signal before timer, both buffered | 18 | 20 | 200 | release |
+| Timer before signal, both buffered | 20 | 18 | 200 | timeout |
+| Hold Record reply for over five seconds | 12 | None | 200 | release |
+
+The earlier history event won in both buffered orders. In the timer-first case PostgreSQL still reported selecting. The [handler](../cmd/server/v2.go) accepted the choice and Temporal stored it. The workflow timed out and the SDK reported an unhandled selection signal.
+
+The last control holds the Record Activity after its selecting transaction commits. Wait five seconds from observing that row, submit release and observe the signal before allowing Record to return. No timer had started by the signal. [The interpreter](../internal/runtime/scope.go) starts its relative timer only when it enters select after the Activity returns. The displayed duration alone cannot supply an absolute deadline from the row timestamp.
+
+These are local histories with deliberate event separation. They establish neither a simultaneous tie rule nor a wall-clock cutoff for requests. If a business decision expires at an absolute instant, specify where that instant is recorded and which observation of submission time counts.

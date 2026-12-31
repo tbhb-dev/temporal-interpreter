@@ -614,3 +614,9 @@ The first map evaluation failed and its failure row committed. All three termina
 [Two approvals and a delayed vote](durability.md#two-successful-replies-for-one-approval)
 
 Both opposing votes received 200 while the worker was offline. Run detail stayed identical. The first delivered vote won. A decline checked at gate one and sent during gate two also received 200, while a fresh submission for gate one received 409. Neither decided gate two.
+
+## 2026-12-31 · Release accepted on both sides of a timeout
+
+[Selection order across worker downtime](durability.md#which-clock-closes-a-selection)
+
+Both requests got HTTP 200. Signal at event 18 and timer at 20 yielded release. Reversing the order yielded timeout. Delaying the selecting Activity reply also let a four-second selection accept release after more than five seconds of visible wait.

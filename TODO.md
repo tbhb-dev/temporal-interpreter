@@ -81,6 +81,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Block a replacement between state update and wake insertion](docs/durability.md#a-new-answer-beside-an-old-wake) and compare two locking reads.
 - [x] [Change an earlier answer during an offer](docs/durability.md#which-prior-answer-gets-offered) and compare the effect of reads, rejections and retries on ranking.
 - [x] [Submit conflicting votes through the Studio API](docs/durability.md#two-successful-replies-for-one-approval) while offline and delay a decline into the next gate.
+- [x] [Buffer both a release signal and its timeout](docs/durability.md#which-clock-closes-a-selection) and delay the selecting Activity reply.
 - [ ] Show command receipts, stale decisions and active waits in Studio.
 
 ### Agent work
