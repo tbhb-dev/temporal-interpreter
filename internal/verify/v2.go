@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/tbhb-dev/temporal-interpreter/internal/hierarchy"
 	"maps"
 	"slices"
 
@@ -26,15 +27,17 @@ type passCase struct {
 	Effects  map[string][]effect `json:"effects,omitempty"`
 }
 type injection struct {
-	Interrupt string          `json:"interrupt,omitempty"`
-	After     int64           `json:"after,omitempty"`
-	Version   int             `json:"version,omitempty"`
-	Signal    string          `json:"signal,omitempty"`
-	Cancel    bool            `json:"cancel,omitempty"`
-	Fail      bool            `json:"fail,omitempty"`
-	Command   *question.Event `json:"command,omitempty"`
+	Fault     *hierarchy.Fault `json:"fault,omitempty"`
+	Interrupt string           `json:"interrupt,omitempty"`
+	After     int64            `json:"after,omitempty"`
+	Version   int              `json:"version,omitempty"`
+	Signal    string           `json:"signal,omitempty"`
+	Cancel    bool             `json:"cancel,omitempty"`
+	Fail      bool             `json:"fail,omitempty"`
+	Command   *question.Event  `json:"command,omitempty"`
 }
 type effect struct {
+	Fault *hierarchy.Fault `json:"fault,omitempty"`
 	// A recorded child boundary can be replayed without fabricating the
 	// child's internal fixtures. StepExit checks both the value and exit.
 	ChildExit *string             `json:"childExit,omitempty"`
@@ -111,13 +114,13 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 		kinds[n.ID] = n.Kind
 		nodes[n.ID] = n
 		switch n.Kind {
-		case "script", "fork", "approval", "wait", "join", "branch", "end", "activity", "stage", "loop", "try", "foreach", "race", "select":
+		case "call", "mapreduce", "script", "fork", "approval", "wait", "join", "branch", "end", "activity", "stage", "loop", "try", "foreach", "race", "select":
 		default:
 			return Report{Status: "incomplete", Incomplete: "no verification semantics for " + n.Kind}, nil
 		}
 	}
 	for _, id := range s.Expect {
-		if kinds[id] != "end" && id != "@waiting" && id != "@rejected" && id != "@canceled" {
+		if kinds[id] != "end" && id != "@waiting" && id != "@rejected" && id != "@canceled" && id != "@failed" {
 			return Report{}, fmt.Errorf("unknown outcome %q", id)
 		}
 	}
@@ -128,7 +131,7 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 	}
 	for id, alts := range s.Effects {
 		k := kinds[id]
-		if !slices.Contains([]string{"activity", "script", "fork", "approval", "stage", "loop", "try", "foreach", "race", "select"}, k) || len(alts) == 0 || len(alts) > 64 {
+		if !slices.Contains([]string{"call", "mapreduce", "activity", "script", "fork", "approval", "stage", "loop", "try", "foreach", "race", "select"}, k) || len(alts) == 0 || len(alts) > 64 {
 			return Report{}, fmt.Errorf("invalid effect contract at %s", id)
 		}
 		for _, o := range alts {
@@ -142,6 +145,9 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 			}
 			if o.ChildExit != nil && (k != "loop" || o.Output == nil || o.Body != nil || (!s.Simulate && s.Path == nil)) {
 				return Report{}, fmt.Errorf("recorded child exit needs a loop output and simulation or replay")
+			}
+			if o.Fault != nil && k != "call" && k != "mapreduce" {
+				return Report{}, fmt.Errorf("partition fault requires a child")
 			}
 			if !o.validFor(k) {
 				return Report{}, fmt.Errorf("wrong effect for %s", id)
@@ -232,6 +238,9 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 			}
 			next.State = w.State.Fork()
 			inj := s.Inject[c.Step]
+			if inj.Fault != nil && c.Kind != "call" && c.Kind != "mapreduce" {
+				return fmt.Errorf("partition fault requires a child")
+			}
 			if inj.After < 0 || inj.After > 31536000 ||
 				inj.Signal != "" && c.Kind != "select" ||
 				inj.Command != nil && !isQuestion ||
@@ -310,9 +319,35 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 			} else if slices.Contains(s.Forbid, c.ID) {
 				why = "forbidden node " + c.ID
 			} else if !o.Fail {
-				out, end, why, err = s.resolve(p, c, &next, &f, o, w.Now)
-				if err != nil {
-					return err
+				if c.Kind == "call" || c.Kind == "mapreduce" {
+					job, e := hierarchy.Plan(p, c, "offline")
+					if e != nil {
+						return e
+					}
+					if inj.Fault != nil {
+						o.Fault = inj.Fault
+					}
+					var cause string
+					out, f.Children, cause, err = hierarchy.Simulate(ctx, job, o.Fault)
+					if err != nil {
+						return err
+					}
+					if cause == "canceled" {
+						end = "@canceled"
+						f.Phase = "canceled"
+					} else if cause != "" {
+						o.Fail = true
+						f.Events = append(f.Events, cause)
+						if nodes[c.ID].Failure == nil {
+							end = "@failed"
+							f.Phase = "failed"
+						}
+					}
+				} else {
+					out, end, why, err = s.resolve(p, c, &next, &f, o, w.Now)
+					if err != nil {
+						return err
+					}
 				}
 			}
 			if end == "" && why == "" {

@@ -26,6 +26,8 @@ import { useLayout, edgeTypes } from "./layout";
 import { useState, useEffect } from "react";
 
 export const icons = {
+  call: LayersIcon,
+  mapreduce: Share2Icon,
   stage: LayersIcon,
   loop: Share2Icon,
   try: LockClosedIcon,
@@ -71,6 +73,8 @@ export type RouteSpec = {
 };
 export type EdgeSelection = { source: string; key: string };
 export type Step = {
+  revision?: string;
+  tree?: import("./hierarchy").TreeSpec;
   subscribe?: string;
   mode?: "first" | "all";
   groups?: Record<string, Condition>;
@@ -92,6 +96,7 @@ export type Step = {
   input?: unknown;
 };
 export type Definition = {
+  library?: Record<string, Definition>;
   on?: Record<string, string>;
   version: number;
   name: string;
@@ -149,6 +154,7 @@ export function exits(n: Step) {
   return normal;
 }
 export type Trace = {
+  children?: import("./hierarchy").Partition[];
   sources?: Record<string, number>;
   exit?: string;
   decisions?: { to: string; reason: string }[];

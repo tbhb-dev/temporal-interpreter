@@ -19,10 +19,13 @@ import iteration from "../../examples/scenarios/iteration.json";
 import factory from "../../examples/scenarios/factory.json";
 import panel from "../../examples/scenarios/panel.json";
 import review from "../../examples/scenarios/review.json";
+import tree from "../../examples/scenarios/tree.json";
+import { Children } from "./hierarchy";
 import batch from "../../examples/scenarios/batch.json";
 import contest from "../../examples/scenarios/contest.json";
 import { Debugger, type Frame, type Injection } from "./debugger";
 const presets = {
+  "Score tree · partition faults": tree,
   "Selective checks · conditional branches": selective,
   "Loop exits · early return and limit": iteration,
   "Factory · repair and review": factory,
@@ -83,27 +86,29 @@ export function Verify({
   const entry = graph.entry;
   const initial =
     graph.version === 2
-      ? entry === "changed"
-        ? "Selective checks · conditional branches"
-        : entry === "retry"
-          ? "Loop exits · early return and limit"
-          : entry === "readFactory"
-            ? "Factory · repair and review"
-            : entry === "readPanel"
-              ? "Panel · consensus and retirement"
-              : entry === "readReview"
-                ? "Review · changing versions"
-                : entry === "builds"
-                  ? "Build and race · v2"
-                  : entry === "normalize"
-                    ? "Batch release · v2"
-                    : entry === "checks"
-                      ? "Parallel checks · v2"
-                      : entry === "read"
-                        ? "Question · replacements"
-                        : entry === "test"
-                          ? "Fix loop · v2"
-                          : "Custom"
+      ? entry === "aggregate"
+        ? "Score tree · partition faults"
+        : entry === "changed"
+          ? "Selective checks · conditional branches"
+          : entry === "retry"
+            ? "Loop exits · early return and limit"
+            : entry === "readFactory"
+              ? "Factory · repair and review"
+              : entry === "readPanel"
+                ? "Panel · consensus and retirement"
+                : entry === "readReview"
+                  ? "Review · changing versions"
+                  : entry === "builds"
+                    ? "Build and race · v2"
+                    : entry === "normalize"
+                      ? "Batch release · v2"
+                      : entry === "checks"
+                        ? "Parallel checks · v2"
+                        : entry === "read"
+                          ? "Question · replacements"
+                          : entry === "test"
+                            ? "Fix loop · v2"
+                            : "Custom"
       : entry === "extract"
         ? "Research · faults"
         : entry === "test"
@@ -112,6 +117,7 @@ export function Verify({
   const [preset, setPreset] = useState<string>(seed ? "Recorded" : initial);
   const [source, write] = useState(seed?.source ?? pretty(presets[initial]));
   const [imported, load] = useState<Bundle>();
+  const [treeOpen, setTreeOpen] = useState(true);
   const [pending, busy] = useState(false);
   const [result, show] = useState<{ report: Report; bundle: Bundle }>();
   const [error, tell] = useState("");
@@ -487,23 +493,39 @@ export function Verify({
             ) : (
               result?.bundle.definition && (
                 <div className="canvas">
-                  <Graph
-                    def={project(result.bundle.definition)}
-                    follow={follow}
-                    events={trace.slice(0, index + 1)}
-                    selected={frame?.call.id ?? ""}
-                    select={(id) => {
-                      const i = trace.findIndex(
-                        (f, i) => i > index && f.call.id === id,
-                      );
-                      if (i < 0) {
-                        const start = trace.findIndex((f) => f.call.id === id);
-                        if (start >= 0) go(start);
-                        return;
+                  {frame?.children?.length && treeOpen && view ? (
+                    <Children
+                      key={frame.call.step}
+                      trace={frame}
+                      def={view}
+                      inject={
+                        pending
+                          ? undefined
+                          : (fault) => void fork(frame.choice, { fault })
                       }
-                      if (i >= 0) go(i);
-                    }}
-                  />
+                      back={() => setTreeOpen(false)}
+                    />
+                  ) : (
+                    <Graph
+                      def={project(result.bundle.definition)}
+                      follow={follow}
+                      events={trace.slice(0, index + 1)}
+                      selected={frame?.call.id ?? ""}
+                      select={(id) => {
+                        const i = trace.findIndex(
+                          (f, i) => i > index && f.call.id === id,
+                        );
+                        if (i < 0) {
+                          const start = trace.findIndex(
+                            (f) => f.call.id === id,
+                          );
+                          if (start >= 0) go(start);
+                          return;
+                        }
+                        if (i >= 0) go(i);
+                      }}
+                    />
+                  )}
                 </div>
               )
             )}
@@ -570,6 +592,16 @@ export function Verify({
                 ? "● Clear breakpoint"
                 : "○ Set breakpoint"}
             </Button>
+            {!!frame.children?.length && (
+              <>
+                <p>Runs pinned child scripts locally. No live workflows.</p>
+                {!treeOpen && (
+                  <Button size="1" onClick={() => setTreeOpen(true)}>
+                    View partitions
+                  </Button>
+                )}
+              </>
+            )}
             {frame.events?.map((e, i) => (
               <p key={i}>{e}</p>
             ))}

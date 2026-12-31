@@ -8,6 +8,8 @@ A standalone spike for afakt. A Go interpreter executes versioned, typed graphs 
 
 **[Try the Studio walkthrough](docs/studio.md)** to follow GitHub deliveries, inspect a particular visit, fork a recorded run offline, pin an output and extract a stage.
 
+**[Run the Score tree](docs/v2.md#score-tree)** to inspect a recursive MapReduce execution, recover a failed leaf and upgrade a pinned child workflow. See the [flat versus tree measurements](docs/experiments.md#score-tree).
+
 **[Try IR v2](docs/v2.md)** in Studio under **Examples**. Try [selective checks](docs/v2.md#grouped-routes) or [loop exits](docs/v2.md#loop-exits). Build and download a tested patch in the [software factory](docs/v2.md#software-factory), run a [parallel review panel](docs/v2.md#parallel-review-panel), retire an in-flight review, join two builds and race mirrors, try a bounded batch loop or answer a durable Question. [Fork a simulation](docs/verification.md#interactive-debugger) to change an event at a breakpoint. The [type proposal](docs/types-and-dataflow.md) and [events experiment](docs/asynchronous-events.md) explain the design. V1 remains available for the agent and policy workflow.
 
 **[Open the studio](http://127.0.0.1:5173/) · [Temporal UI](http://127.0.0.1:8233/) · [IR and execution model](docs/interpreter.md) · [Experiment log and handoff](docs/experiments.md) · [Agents and security boundaries](docs/agents.md)**

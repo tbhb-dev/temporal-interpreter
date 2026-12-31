@@ -12,16 +12,19 @@ import (
 )
 
 type Graph struct {
-	On      map[string]string `json:"on,omitempty"`
-	Version int               `json:"version"`
-	Name    string            `json:"name"`
-	Input   Type              `json:"input"`
-	Budget  int               `json:"budget"`
-	Entry   Route             `json:"entry"`
-	Types   Types             `json:"types"`
-	Nodes   []Node            `json:"nodes"`
+	Library map[string]json.RawMessage `json:"library,omitempty"`
+	On      map[string]string          `json:"on,omitempty"`
+	Version int                        `json:"version"`
+	Name    string                     `json:"name"`
+	Input   Type                       `json:"input"`
+	Budget  int                        `json:"budget"`
+	Entry   Route                      `json:"entry"`
+	Types   Types                      `json:"types"`
+	Nodes   []Node                     `json:"nodes"`
 }
 type Node struct {
+	Revision    string               `json:"revision,omitempty"`
+	Tree        *Tree                `json:"tree,omitempty"`
 	Subscribe   string               `json:"subscribe,omitempty"`
 	Mode        string               `json:"mode,omitempty"`
 	Groups      map[string]Condition `json:"groups,omitempty"`
@@ -78,8 +81,9 @@ type Program struct {
 	keep  map[string]bool
 }
 type node struct {
-	sub   *Program
-	owner string
+	hierarchy *Hierarchy
+	sub       *Program
+	owner     string
 	Node
 	path           string
 	result         Type
@@ -111,6 +115,9 @@ func compile(g Graph, reg Registry, loopBody bool) (*Program, error) {
 	}
 	if !g.Types.port(g.Input) || strings.Contains(string(g.Input), ":") {
 		return nil, fmt.Errorf("expected named workflow input")
+	}
+	if err := checkLibrary(g); err != nil {
+		return nil, err
 	}
 	p := &Program{graph: g, nodes: map[string]*node{}, keep: map[string]bool{}}
 	for i, s := range g.Nodes {
@@ -187,7 +194,7 @@ func compile(g Graph, reg Registry, loopBody bool) (*Program, error) {
 
 // Kinds is also the coverage target for offline verification.
 func Kinds() []string {
-	return []string{"activity", "approval", "branch", "end", "fork", "join", "script", "wait", "stage", "foreach", "loop", "try", "race", "select"}
+	return []string{"activity", "approval", "branch", "end", "fork", "join", "script", "wait", "stage", "foreach", "loop", "try", "race", "select", "call", "mapreduce"}
 }
 
 func (p *Program) kind(n *node, reg Registry) error {
@@ -199,11 +206,12 @@ func (p *Program) kind(n *node, reg Registry) error {
 		return fmt.Errorf("invalid input or visit limit")
 	}
 	scoped := slices.Contains([]string{"loop", "try", "stage", "foreach"}, n.Kind)
-	if scoped != (n.Body != nil) || n.Kind != "foreach" && n.Concurrency != 0 ||
+	linked := n.Kind == "call" || n.Kind == "mapreduce"
+	if (n.Kind == "call") != (n.Revision != "") || (n.Kind == "mapreduce") != (n.Tree != nil) || scoped != (n.Body != nil) || n.Kind != "foreach" && n.Concurrency != 0 ||
 		n.Kind != "select" && (n.Signals != nil || n.Timeout != 0) ||
-		n.Kind != "activity" && n.Activity != "" || n.Kind != "activity" && n.Kind != "try" && n.Failure != nil ||
+		n.Kind != "activity" && n.Activity != "" || !linked && n.Kind != "activity" && n.Kind != "try" && n.Failure != nil ||
 		n.Kind != "wait" && n.Until != "" || n.Kind != "script" && n.Code != "" ||
-		!scoped && !slices.Contains([]string{"script", "fork", "race", "select"}, n.Kind) && n.Returns != "" {
+		!linked && !scoped && !slices.Contains([]string{"script", "fork", "race", "select"}, n.Kind) && n.Returns != "" {
 		return fmt.Errorf("incompatible node fields")
 	}
 	switch n.Kind {
@@ -218,6 +226,10 @@ func (p *Program) kind(n *node, reg Registry) error {
 	case "branch", "approval", "join":
 	case "fork", "race":
 		n.result = n.Returns
+	case "call", "mapreduce":
+		if err := p.link(n); err != nil {
+			return err
+		}
 	case "stage", "foreach", "try", "loop":
 		if err := p.scoped(n); err != nil {
 			return err

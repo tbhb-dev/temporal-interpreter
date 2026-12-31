@@ -183,11 +183,16 @@ func (s *server) api() http.Handler {
 		}
 		var input engine.Value
 		if v2(req.Definition) {
-			p, err := ir.Compile(req.Definition, review.Registry())
+			pinned, err := s.pin(r.Context(), req.Definition)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			p, err := ir.Compile(pinned, review.Registry())
 			if err == nil && withInput {
 				err = ir.Decode(req.Input, &input)
 				if err == nil {
-					_, err = p.Start(input, "check", 0)
+					err = checkStart(p, input, "check")
 				}
 			}
 			if err != nil {
@@ -243,6 +248,24 @@ func (s *server) api() http.Handler {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
+		var bundle map[string]json.RawMessage
+		if err := ir.Decode(req, &bundle); err != nil {
+			fail(w, err)
+			return
+		}
+		if v2(bundle["definition"]) {
+			pinned, err := s.pin(ctx, bundle["definition"])
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			bundle["definition"] = pinned
+			req, err = json.Marshal(bundle)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+		}
 		report, err := verify.CheckJSON(ctx, req, nil)
 		if err != nil {
 			fail(w, err)
@@ -289,6 +312,7 @@ func (s *server) api() http.Handler {
 		send(w, map[string]string{"id": id})
 	})
 	mux.HandleFunc("GET /api/revisions", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT * FROM revisions ORDER BY created DESC LIMIT 50) r"))
+	mux.HandleFunc("GET /api/runs/{id}/children/{step}", s.query(partitionQuery))
 	mux.HandleFunc("GET /api/deliveries", s.query(deliveryHistory))
 	mux.HandleFunc("GET /api/runs", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT runs.*,revisions.name FROM runs JOIN revisions ON revision=revisions.id ORDER BY runs.created DESC LIMIT 100) r"))
 	mux.HandleFunc("GET /api/runs/{id}", s.query(`SELECT to_json(r) FROM (
@@ -373,6 +397,14 @@ func (s *server) query(q string) http.HandlerFunc {
 		var args []any
 		if id := r.PathValue("id"); id != "" {
 			args = append(args, id)
+			if step := r.PathValue("step"); step != "" {
+				n, err := strconv.Atoi(step)
+				if err != nil {
+					fail(w, err)
+					return
+				}
+				args = append(args, n)
+			}
 		}
 		var b json.RawMessage
 		if err := s.DB.QueryRowContext(r.Context(), q, args...).Scan(&b); err != nil {

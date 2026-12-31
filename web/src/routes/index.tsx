@@ -35,6 +35,9 @@ import panelInput from "../../../examples/panel-input.json";
 import review from "../../../examples/review.json";
 import subject from "../../../examples/subject.json";
 import batch from "../../../examples/batch.json";
+import { Children, ChildSettings } from "../hierarchy";
+import tree from "../../../examples/tree.json";
+import treeInput from "../../../examples/tree-input.json";
 import batchInput from "../../../examples/batch-input.json";
 import contest from "../../../examples/contest.json";
 import question from "../../../examples/question.json";
@@ -261,11 +264,13 @@ function Studio() {
     inspectEdge(undefined);
     setSelection(id);
   }
-  function choose(key: string, step?: number) {
+  function choose(key: string, step?: number, children = false) {
     setID(key);
     const url = new URL(window.location.href);
     url.hash = key
-      ? "run/" + encodeURIComponent(key) + (step ? "/step/" + step : "")
+      ? "run/" +
+        encodeURIComponent(key) +
+        (step ? "/step/" + step + (children ? "/tree" : "") : "")
       : "";
     window.history.replaceState(window.history.state, "", url);
   }
@@ -286,11 +291,11 @@ function Studio() {
     Promise.all([api("example"), api("revisions")])
       .then(([x, rows]) => {
         const link = window.location.hash.match(
-          /^#run\/([a-zA-Z0-9_-]+)(?:\/step\/([1-9][0-9]*))?$/,
+          /^#run\/([a-zA-Z0-9_-]+)(?:\/step\/([1-9][0-9]*)(\/tree)?)?$/,
         );
         if (link) {
           replace(pretty(x.definition));
-          open(link[1], link[2] ? Number(link[2]) : undefined);
+          open(link[1], link[2] ? Number(link[2]) : undefined, !!link[3]);
         } else load(x.definition);
         history(rows);
       })
@@ -357,8 +362,8 @@ function Studio() {
   }, [active, cursor, at]);
   const visible =
     cursor === undefined ? events : events.filter((e) => e.call.step <= cursor);
-  function seek(step?: number) {
-    choose(id, step);
+  function seek(step?: number, children = view === "Children") {
+    choose(id, step, children);
     move(step);
     select("");
     tell("");
@@ -402,7 +407,16 @@ function Studio() {
   const fields = Object.entries(
     (v2 ? raw.types?.[tag]?.record : d?.types?.[tag]) ?? {},
   ).sort(([a], [b]) => a.localeCompare(b));
-  const contract = JSON.stringify([tag, fields]);
+  const treeDraft = d?.nodes.some((n) => n.kind === "mapreduce");
+  const childVisits = visits.filter((t) =>
+    d?.nodes.some(
+      (n) =>
+        n.id === t.call.id && (n.kind === "call" || n.kind === "mapreduce"),
+    ),
+  );
+  const childVisit =
+    childVisits.find((t) => t.call.step === cursor) ?? childVisits[0];
+  const contract = JSON.stringify([tag, fields, treeDraft]);
   const sample = [
     issue,
     change,
@@ -412,7 +426,7 @@ function Studio() {
     factoryInput,
     selectiveInput,
     iterationInput,
-    batchInput,
+    treeDraft ? treeInput : batchInput,
   ].find((v) => v.tag === tag);
   const defaults: Record<string, unknown> = sample?.data ?? {};
   const data = Object.fromEntries(
@@ -473,14 +487,14 @@ function Studio() {
   }
   const selected = selection || current?.call.id || d?.entry || "";
   const step = d?.nodes.find((n) => n.id === selected);
-  function open(key: string, step?: number) {
+  function open(key: string, step?: number, children = false) {
     move(step);
     seedFrom(undefined);
     preview(undefined);
-    choose(key, step);
+    choose(key, step, children);
     select("");
     tell("");
-    viewAs("Canvas");
+    viewAs(children ? "Children" : "Canvas");
   }
   async function act(action: string) {
     busy(true);
@@ -654,6 +668,7 @@ function Studio() {
                       factory,
                       panel,
                       review,
+                      tree,
                       batch,
                       contest,
                       question,
@@ -674,6 +689,7 @@ function Studio() {
             <option value="panel">Parallel review panel · v2</option>
             <option value="review">Versioned review · v2</option>
             <option value="contest">Build and race · v2</option>
+            <option value="tree">Score tree · v2</option>
             <option value="batch">Batch release · v2</option>
             <option value="parallel">Parallel checks · v2</option>
             <option value="question">Question · v2</option>
@@ -721,7 +737,9 @@ function Studio() {
         </aside>
         <section
           className={
-            view === "Verify" || view === "Deliveries" ? "verifySection" : ""
+            view === "Children" || view === "Verify" || view === "Deliveries"
+              ? "verifySection"
+              : ""
           }
         >
           {view === "Deliveries" ? (
@@ -742,6 +760,8 @@ function Studio() {
                 value={view}
                 onValueChange={(v) => {
                   viewAs(v);
+                  if (v === "Children") seek(childVisit.call.step, true);
+                  else if (view === "Children") choose(id, cursor);
                   seedFrom(undefined);
                   preview(undefined);
                 }}
@@ -752,6 +772,11 @@ function Studio() {
                 <SegmentedControl.Item value="JSON">
                   <CodeIcon /> JSON
                 </SegmentedControl.Item>
+                {id && childVisit && (
+                  <SegmentedControl.Item value="Children">
+                    Children
+                  </SegmentedControl.Item>
+                )}
                 {(!id || view === "Verify") && (
                   <SegmentedControl.Item value="Verify">
                     <CheckCircledIcon /> Verify
@@ -762,6 +787,19 @@ function Studio() {
                 <div className="actions">
                   {id ? (
                     <>
+                      {view === "Children" && childVisit && (
+                        <select
+                          aria-label="Child step"
+                          value={childVisit.call.step}
+                          onChange={(e) => seek(Number(e.target.value))}
+                        >
+                          {childVisits.map((t) => (
+                            <option key={t.call.step} value={t.call.step}>
+                              Step {t.call.step} · {t.call.id}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <Badge color={waiting ? "amber" : "iris"}>
                         {active?.status ?? "loading"}
                       </Badge>
@@ -878,7 +916,27 @@ function Studio() {
           ) : (
             <>
               <div className="canvas">
-                {view === "JSON" ? (
+                {view === "Children" ? (
+                  d && childVisit ? (
+                    <Children
+                      key={id + ":" + childVisit.call.step}
+                      run={id}
+                      def={d}
+                      trace={childVisit}
+                      live={active?.status === "running"}
+                      back={() => {
+                        choose(id, cursor);
+                        viewAs("Canvas");
+                      }}
+                    />
+                  ) : (
+                    <p>
+                      {active
+                        ? "No child visit available."
+                        : "Loading child workflows…"}
+                    </p>
+                  )
+                ) : view === "JSON" ? (
                   <Suspense fallback={<p>Loading JSON editor…</p>}>
                     <CodeMirror
                       value={active ? pretty(active.definition) : text}
@@ -1019,7 +1077,7 @@ function Studio() {
             </>
           )}
         </section>
-        {view !== "Verify" && view !== "Deliveries" && (
+        {view !== "Children" && view !== "Verify" && view !== "Deliveries" && (
           <aside
             className="details"
             key={id + "-" + selected + "-" + edge?.key}
@@ -1028,6 +1086,17 @@ function Studio() {
               <>
                 {v2 && (
                   <div className="forkRun">
+                    {childVisit && (
+                      <Button
+                        size="1"
+                        onClick={() => {
+                          seek(childVisit.call.step, true);
+                          viewAs("Children");
+                        }}
+                      >
+                        Open execution tree
+                      </Button>
+                    )}
                     {d.nodes.some((n) => n.activity === "ReadQuestion") ||
                     visits.some((t) =>
                       [
@@ -1347,6 +1416,14 @@ function Studio() {
                   </>
                 ) : (
                   <>
+                    {step && v2 && (step.tree || step.revision) && (
+                      <ChildSettings
+                        node={step}
+                        raw={raw}
+                        revisions={revisions}
+                        propose={preview}
+                      />
+                    )}
                     {step && v2 && d && (
                       <GroupSteps
                         key={step.id}
@@ -1357,6 +1434,26 @@ function Studio() {
                       />
                     )}
                     <h4>Run configuration</h4>
+                    {treeDraft && d?.name === "Score tree" && (
+                      <div className="miniBar">
+                        {(["Normal", "Recover", "Partial"] as const).map(
+                          (label, i) => (
+                            <Button
+                              size="1"
+                              variant="soft"
+                              key={label}
+                              onClick={() => {
+                                const v = structuredClone(treeInput);
+                                v.data.items[0].score = [1, -1, -2][i];
+                                setInput(pretty(v));
+                              }}
+                            >
+                              {label}
+                            </Button>
+                          ),
+                        )}
+                      </div>
+                    )}
                     {(!v2 || tag === "Subject" || isPanel || isFactory) && (
                       <label>
                         Agent provider

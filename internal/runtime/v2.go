@@ -184,6 +184,8 @@ passes:
 			var winner, exit string
 			if !call.Exhausted {
 				switch call.Kind {
+				case "call", "mapreduce":
+					out, failure = hierarchyCall(ctx, p, r, call)
 				case "fork", "race":
 					out, winner, failure = parallel(ctx, p, r, call)
 				case "foreach":

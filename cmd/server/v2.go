@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -31,20 +30,42 @@ func (s *server) saveRaw(ctx context.Context, raw json.RawMessage) (string, erro
 		}
 		return s.save(ctx, d)
 	}
+	raw, err := s.pin(ctx, raw)
+	if err != nil {
+		return "", err
+	}
 	p, err := ir.Compile(raw, review.Registry())
 	if err != nil {
 		return "", err
 	}
-	var obj map[string]any
-	if err := ir.Decode(raw, &obj); err != nil {
-		return "", err
-	}
-	b, err := json.Marshal(obj)
+	id, b, err := ir.Revision(raw)
 	if err != nil {
 		return "", err
 	}
-	id := fmt.Sprintf("%x", sha256.Sum256(b))
-	_, err = s.DB.ExecContext(ctx, "INSERT INTO revisions (id,name,definition) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", id, p.Name(), b)
+	var graph ir.Graph
+	if err = ir.Decode(raw, &graph); err != nil {
+		return "", err
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	const save = "INSERT INTO revisions (id,name,definition) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING"
+	for _, ref := range graph.References() {
+		child := graph.Library[ref]
+		var header struct{ Name string }
+		if err = json.Unmarshal(child, &header); err != nil {
+			return "", err
+		}
+		if _, err = tx.ExecContext(ctx, save, ref, header.Name, []byte(child)); err != nil {
+			return "", err
+		}
+	}
+	if _, err = tx.ExecContext(ctx, save, id, p.Name(), b); err != nil {
+		return "", err
+	}
+	err = tx.Commit()
 	return id, err
 }
 
@@ -59,7 +80,7 @@ func (s *server) startV2(ctx context.Context, id, revision string, raw json.RawM
 	if provider == "panel-acp" && p.EntryActivity() != "ReadPanel" {
 		return fmt.Errorf("live panel requires ReadPanel entry")
 	}
-	if _, err = p.Start(input, id, 0); err != nil {
+	if err = checkStart(p, input, id); err != nil {
 		return err
 	}
 	b, err := json.Marshal(input)

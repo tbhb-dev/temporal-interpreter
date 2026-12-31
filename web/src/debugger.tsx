@@ -13,6 +13,7 @@ export type Frame = Trace & {
   sent?: unknown;
 };
 export type Injection = {
+  fault?: import("./hierarchy").Fault;
   after?: number;
   version?: number;
   fail?: boolean;

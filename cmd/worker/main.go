@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/tbhb-dev/temporal-interpreter/internal/hierarchy"
 	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
@@ -22,6 +23,9 @@ func main() {
 	w.RegisterWorkflow(runtime.Interpret)
 	w.RegisterWorkflow(runtime.InterpretV2)
 	w.RegisterWorkflow(runtime.Scoped)
+	w.RegisterWorkflow(runtime.Partition)
+	w.RegisterActivity(hierarchy.Eval)
+	w.RegisterActivity(s.RecordPartition)
 	w.RegisterWorkflow(runtime.PullOwner)
 	w.RegisterWorkflow(runtime.PullRepair)
 	w.RegisterWorkflow(runtime.DeliverRepair)

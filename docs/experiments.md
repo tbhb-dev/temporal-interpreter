@@ -213,3 +213,26 @@ The Chrome walkthrough changed the first Fix result in CI and review from revisi
 Reconnecting Test directly to Merge bypassed Review and made its prior-result binding invalid. The server refused the edit and the draft stayed unchanged. Reconnecting the final decision in Selective checks to another compatible end worked and was undoable. Extracting two inserted scripts created a stage with a three-step body. The [fixture tests](../web/test/fixtures.test.mjs) cover conditional joins, concrete race winners, child exits and omitting patch bodies from simulated factory test outcomes.
 
 The local stack had nine older pull receipts. Their first step was never stored. Migration 007 preserves that uncertainty. New inbox rows record the first step in the same transaction as the disposition. The isolated [pipeline test](../cmd/server/pulls_test.go) checked duplicate deliveries, conflicting content and duplicate observations under different delivery IDs with real Postgres, NATS and Temporal. No new external GitHub write or model call was needed.
+
+## Score tree
+
+2026-12-30 · [Studio walkthrough](v2.md#score-tree) · [Fault injection](verification.md#partition-faults) · [Tests](../internal/runtime/hierarchy_test.go)
+
+The experiment asked whether a tree makes the parent cheaper. Both local runs consumed scores 1 through 17 with concurrency four and returned a total of 153, count 17 and mean 9. The flat graph copied each score in a `foreach` child then summarized in a parent script. The tree used eight mapper children, seven reducers and a separate scorecard call. These numbers are a single observation of different implementations. The tree also writes per-partition traces.
+
+| Local Temporal run | Parent events | Parent bytes | All events | All bytes | Elapsed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Flat | 179 | 49,228 | 366 | 101,173 | 7.13 s |
+| Tree | 65 | 18,139 | 550 | 191,060 | 7.16 s |
+
+Measured elapsed time between first and last parent history timestamps. Bytes sum the protobuf sizes of individual history events, following every child start recursively. They exclude storage overhead and PostgreSQL. The parent had 64% fewer events. Total bytes nearly doubled. Keep the flat option for small batches. The extra histories buy parent isolation. Reduce repeated payloads before scaling this design to large artifacts.
+
+| Intervention | Observed on local Temporal |
+| --- | --- |
+| First score −1 | One fallback ran. Recovered indexes 0 and 1. Count 17, sum 151. |
+| First score −2, partial enabled | Both attempts failed. Count 15, sum 150, missing indexes 0 and 1. |
+| Same −2, strict handling | Failure reached four generations. Nine partitions completed, one canceled and one never started. The parent followed `failure` to `unavailable`. |
+| Cancel during a 140-record input | All 14 started partitions recorded cancellation. No running child records remained. |
+| Publish a rounded scorecard and run both parent revisions on the same 17 scores totaling 155 | The original child truncated the mean to 911 hundredths. The new revision returned 912. Loading a parent by exact references reproduced its original digest. |
+
+The [offline planner tests](../internal/hierarchy/tree_test.go) cover empty and uneven partitions, repeated values, 1,024 inputs across 341 partitions, missing paths, failed reducers and preflight limits. The example scenario visited 11 states and 11 transitions. Chrome checks covered deep linking to a child tree, following a leaf to its Temporal history, switching visits, incompatible revision rejection and all three offline interventions. No model calls or forge mutations were part of these checks.

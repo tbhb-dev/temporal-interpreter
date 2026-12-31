@@ -55,7 +55,7 @@ Force rollover after two passes. Race it against a wake, a deadline, an approval
 
 ### Reusable child workflows
 
-[Scoped](../internal/runtime/scope.go) already runs the embedded bodies of stages, loop iterations, `try` and `foreach` items as [Temporal child workflows](https://docs.temporal.io/child-workflows). The next experiment is a call to a separately published graph. Resolve the child's immutable revision when pinning the parent. Type-check both directions, give each invocation a stable identity and show both histories from the parent trace. Specify cancellation, retry and parent-close behavior before allowing side effects.
+[Scoped](../internal/runtime/scope.go) already runs the embedded bodies of stages, loop iterations, `try` and `foreach` items as [Temporal child workflows](https://docs.temporal.io/child-workflows). [Score tree](v2.md#score-tree) adds independent, digest-pinned v2 graphs. The linker checks input and return schemas. Studio links each invocation to its Temporal history. These children can run scripts and branch. Cancellation propagates through attached children, with termination on unexpected parent close. [Two revisions](experiments.md#score-tree) produced different rounded results on identical input.
 
 Run a parent pinned to child v1, publish v2 during a wait, then resume. The old parent must still call v1. A newly pinned parent can call v2. Reject an incompatible result type before starting. Exercise cancellation and rollover during that call and compare the outcome with offline simulation. A PR that owns its own lifetime can stay independent even when another workflow happens to discover it.
 
@@ -65,9 +65,9 @@ The [Temporal example](https://docs.temporal.io/design-patterns/mapreduce-tree) 
 
 Our [Batch release](v2.md#batch-release) is a flat map followed by a reduction. [The compiler](../internal/ir/scope.go) allows at most 64 records, 1–16 concurrent children and only script, branch and end nodes within a child. Embedding a second foreach or a recursive stage fails validation. Drawing a group in Studio does not remove those constraints.
 
-Try a dedicated bounded tree operation before general recursion. Compare returning child results directly with sending a signal to the parent. Key a contribution by partition and attempt, reject stale attempts and deduplicate before counting toward completion. Define how a failed leaf wakes its parent and what cancellation does to outstanding work. Bound total descendants, depth, concurrent work and result bytes independently. A per-parent concurrency limit still permits exponential growth across levels.
+[Score tree](v2.md#score-tree) implements bounded recursion with attached child workflows. Each join consumes one completion per child in partition order. The [first comparison](experiments.md#score-tree) found a smaller parent history and a larger total history. The scheduler preflights total descendants and depth, divides concurrency across siblings and bounds child return bytes. Failure and cancellation propagate across levels.
 
-Use the same inputs for a flat and a tree reduction. Include empty, odd-sized and repeated records. Reduce sum and count so differently sized partitions have the correct weight. Measure parent history events, aggregate bytes, open children, elapsed time and cancellation lag. Force duplicate and missing completions. A missing leaf must yield an observable failure or deadline. Large partitions can travel by immutable artifact reference.
+Next, compare completion futures with explicit result signals. Key each contribution by partition and attempt, force duplicates, missing signals and stale attempts, and verify deadlines. Measure peak open workflows and cancellation lag. Try immutable artifact references for large inputs.
 
 ### 6. Give commands a business acknowledgment
 

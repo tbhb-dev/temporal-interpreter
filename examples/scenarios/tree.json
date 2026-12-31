@@ -1,0 +1,37 @@
+{
+  "expect": [
+    "ready",
+    "partial",
+    "unavailable",
+    "@canceled"
+  ],
+  "effects": {
+    "aggregate": [
+      {},
+      {
+        "fault": {
+          "path": "0.0.0.0",
+          "kind": "primary"
+        }
+      },
+      {
+        "fault": {
+          "path": "0.0.0.0",
+          "kind": "fail"
+        }
+      },
+      {
+        "fault": {
+          "path": "0.1",
+          "kind": "fail"
+        }
+      },
+      {
+        "fault": {
+          "path": "0.0.1",
+          "kind": "cancel"
+        }
+      }
+    ]
+  }
+}

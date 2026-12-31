@@ -16,6 +16,7 @@ Run from the repository root. The verifier needs no database, credentials, Tempo
 go build -o .bin/flow ./cmd/flow
 .bin/flow verify examples/scenarios/research.json examples/research.json examples/issue.json
 .bin/flow verify examples/scenarios/fix-loop.json examples/fix-loop.json examples/change.json
+.bin/flow verify examples/scenarios/tree.json examples/tree.json examples/tree-input.json
 .bin/flow verify examples/scenarios/atomic.json
 # Both commands below deliberately return 1 with a counterexample.
 .bin/flow verify examples/scenarios/withdrawal.json
@@ -25,6 +26,15 @@ go build -o .bin/flow ./cmd/flow
 ```
 
 The API accepts a JSON object containing `definition`, `input` and `scenario` at `POST /api/verify`. Independent models only need `scenario`. Malformed requests return 400. Valid reports, including violations, return 200. The CLI fails on invalid input, incomplete search or any violation. Warnings are advisory. The local API caps bodies at 256 KiB and sets a ten-second context deadline. [API tests](../cmd/server/verify_test.go) use a server with no backing services and check the separate webhook listener.
+
+## Partition faults
+
+Choose [Score tree](v2.md#score-tree) → **Verify** → **Simulate**. Select `0.0.0.0` and try **Fail primary**, **Fail partition** or **Cancel tree**. The first gives the recovery mapper a chance, the second fails both attempts and the third cancels the entire invocation. Failing an internal reducer propagates up to the parent's failure route, even in partial mode. Switch back to the canvas to see the route. **Return to path** restores the prior result.
+
+The [scenario](../examples/scenarios/tree.json) declares alternatives under `effects.aggregate`. To reproduce a single intervention on a specific visit, set `"inject":{"1":{"fault":{"path":"0.0.0.0","kind":"primary"}}}`. Paths identify positions within that step's partition plan. A path the simulation never reaches is an error. Change the partition sizes or input length and check that the selected path still means what you intended.
+
+The [simulator](../internal/hierarchy/simulate.go) evaluates the pinned Starlark children for `call` and `mapreduce`, including when forking a recorded visit. Keep the API local and use trusted definitions. The scripts have a step limit and no host functions or imports. They run in process without a memory sandbox. The simulation uses depth-first traversal, so a canceled trace can contain fewer started siblings than a live run. The generated transition graph explores declared choices at parent steps. It does not model worker scheduling, network delivery, or prove correctness of arbitrary reducers.
+
 
 ## Temporal history replay
 

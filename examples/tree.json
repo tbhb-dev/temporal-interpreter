@@ -1,0 +1,309 @@
+{
+  "version": 2,
+  "name": "Score tree",
+  "input": "Batch",
+  "types": {
+    "Row": {
+      "record": {
+        "score": "int"
+      }
+    },
+    "Batch": {
+      "record": {
+        "items": {
+          "list": "Row"
+        }
+      }
+    },
+    "Totals": {
+      "record": {
+        "total": "int",
+        "count": "int"
+      }
+    },
+    "Parts": {
+      "record": {
+        "items": {
+          "list": "Totals"
+        }
+      }
+    },
+    "Report": {
+      "record": {
+        "value": "Totals",
+        "failed": {
+          "list": "int"
+        },
+        "recovered": {
+          "list": "int"
+        }
+      }
+    },
+    "Scorecard": {
+      "record": {
+        "total": "int",
+        "count": "int",
+        "average100": "int",
+        "complete": "bool"
+      }
+    }
+  },
+  "entry": {
+    "to": "aggregate"
+  },
+  "nodes": [
+    {
+      "id": "aggregate",
+      "kind": "mapreduce",
+      "input": "Batch",
+      "returns": "Report",
+      "tree": {
+        "mapper": "36f99897cb9e39f755524cbd7d42a14b672b15e032016be7a8a399bbac3859cb",
+        "reducer": "835df858481d9e2356dbea735eba67c199c6ebbc88fad6ee6550bcd1dd52c275",
+        "recovery": "83b217c4de60fd6bcaf019453fb0e0253c76ba6d66608878c2e7cfe8882efd51",
+        "fanout": 2,
+        "leafSize": 3,
+        "concurrency": 4,
+        "maxDepth": 6,
+        "maxChildren": 127,
+        "partial": true
+      },
+      "failure": {
+        "to": "unavailable"
+      },
+      "routes": [
+        {
+          "to": "summarize"
+        }
+      ]
+    },
+    {
+      "id": "summarize",
+      "kind": "call",
+      "input": "Report",
+      "returns": "Scorecard",
+      "revision": "ef79e9b76fe466ad9ae3e02833cb0cd969c2966fda2d86a045423b301e4f13d7",
+      "routes": [
+        {
+          "to": "ready",
+          "when": "out.complete"
+        },
+        {
+          "to": "partial"
+        }
+      ]
+    },
+    {
+      "id": "ready",
+      "kind": "end",
+      "input": "Scorecard"
+    },
+    {
+      "id": "partial",
+      "kind": "end",
+      "input": "Scorecard"
+    },
+    {
+      "id": "unavailable",
+      "kind": "end",
+      "input": "Batch"
+    }
+  ],
+  "library": {
+    "36f99897cb9e39f755524cbd7d42a14b672b15e032016be7a8a399bbac3859cb": {
+      "version": 2,
+      "name": "Count scores",
+      "input": "Batch",
+      "budget": 3,
+      "types": {
+        "Row": {
+          "record": {
+            "score": "int"
+          }
+        },
+        "Batch": {
+          "record": {
+            "items": {
+              "list": "Row"
+            }
+          }
+        },
+        "Totals": {
+          "record": {
+            "total": "int",
+            "count": "int"
+          }
+        }
+      },
+      "entry": {
+        "to": "sumScores"
+      },
+      "nodes": [
+        {
+          "id": "sumScores",
+          "kind": "script",
+          "input": "Batch",
+          "returns": "Totals",
+          "code": "def run(tag, data):\n    total = 0\n    for item in data['items']:\n        if item['score'] < 0:\n            fail('negative score')\n        total += item['score']\n    return {'total': total, 'count': len(data['items'])}",
+          "routes": [
+            {
+              "to": "done"
+            }
+          ]
+        },
+        {
+          "id": "done",
+          "kind": "end",
+          "input": "Totals"
+        }
+      ]
+    },
+    "83b217c4de60fd6bcaf019453fb0e0253c76ba6d66608878c2e7cfe8882efd51": {
+      "version": 2,
+      "name": "Include adjustments",
+      "input": "Batch",
+      "budget": 3,
+      "types": {
+        "Row": {
+          "record": {
+            "score": "int"
+          }
+        },
+        "Batch": {
+          "record": {
+            "items": {
+              "list": "Row"
+            }
+          }
+        },
+        "Totals": {
+          "record": {
+            "total": "int",
+            "count": "int"
+          }
+        }
+      },
+      "entry": {
+        "to": "sumAdjusted"
+      },
+      "nodes": [
+        {
+          "id": "sumAdjusted",
+          "kind": "script",
+          "input": "Batch",
+          "returns": "Totals",
+          "code": "def run(tag, data):\n    total = 0\n    for item in data['items']:\n        if item['score'] < -1:\n            fail('invalid adjustment')\n        total += item['score']\n    return {'total': total, 'count': len(data['items'])}",
+          "routes": [
+            {
+              "to": "done"
+            }
+          ]
+        },
+        {
+          "id": "done",
+          "kind": "end",
+          "input": "Totals"
+        }
+      ]
+    },
+    "835df858481d9e2356dbea735eba67c199c6ebbc88fad6ee6550bcd1dd52c275": {
+      "version": 2,
+      "name": "Combine totals",
+      "input": "Parts",
+      "budget": 3,
+      "types": {
+        "Parts": {
+          "record": {
+            "items": {
+              "list": "Totals"
+            }
+          }
+        },
+        "Totals": {
+          "record": {
+            "total": "int",
+            "count": "int"
+          }
+        }
+      },
+      "entry": {
+        "to": "combine"
+      },
+      "nodes": [
+        {
+          "id": "combine",
+          "kind": "script",
+          "input": "Parts",
+          "returns": "Totals",
+          "code": "def run(tag, data):\n    total = 0\n    count = 0\n    for item in data['items']:\n        total += item['total']\n        count += item['count']\n    return {'total': total, 'count': count}",
+          "routes": [
+            {
+              "to": "done"
+            }
+          ]
+        },
+        {
+          "id": "done",
+          "kind": "end",
+          "input": "Totals"
+        }
+      ]
+    },
+    "ef79e9b76fe466ad9ae3e02833cb0cd969c2966fda2d86a045423b301e4f13d7": {
+      "version": 2,
+      "name": "Weighted scorecard",
+      "input": "Report",
+      "budget": 3,
+      "types": {
+        "Report": {
+          "record": {
+            "value": "Totals",
+            "failed": {
+              "list": "int"
+            },
+            "recovered": {
+              "list": "int"
+            }
+          }
+        },
+        "Totals": {
+          "record": {
+            "total": "int",
+            "count": "int"
+          }
+        },
+        "Scorecard": {
+          "record": {
+            "total": "int",
+            "count": "int",
+            "average100": "int",
+            "complete": "bool"
+          }
+        }
+      },
+      "entry": {
+        "to": "score"
+      },
+      "nodes": [
+        {
+          "id": "score",
+          "kind": "script",
+          "input": "Report",
+          "returns": "Scorecard",
+          "code": "def run(tag, data):\n    total = data['value']['total']\n    count = data['value']['count']\n    return {'total': total, 'count': count, 'average100': (100 * total // count) if count else 0, 'complete': not data['failed']}",
+          "routes": [
+            {
+              "to": "done"
+            }
+          ]
+        },
+        {
+          "id": "done",
+          "kind": "end",
+          "input": "Scorecard"
+        }
+      ]
+    }
+  },
+  "budget": 8
+}

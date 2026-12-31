@@ -7,7 +7,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 ### First
 
 - [x] [Connect Studio authoring and execution evidence](docs/studio.md). Explain decisions, bind typed values, fork visits offline, trace GitHub deliveries and preview structural edits.
-- [ ] Compare flat foreach with a [bounded MapReduce tree](docs/temporal-roadmap.md#mapreduce-tree) on identical inputs. Exercise failed leaves, duplicate results and cancellation.
+- [x] [Compare flat foreach with a bounded MapReduce tree](docs/experiments.md#score-tree) on identical inputs. Inspect failed leaves, partial recovery and cancellation across generations.
+- [ ] [Compare child completions with result signals](docs/temporal-roadmap.md#mapreduce-tree). Inject duplicate, missing and stale results. Measure peak open workflows and cancellation lag.
 - [x] [Replay older parent and child Temporal histories](docs/verification.md#temporal-history-replay) in the Go suite used by CI. Include a deliberately incompatible workflow and a versioned fix.
 - [ ] Compare a version marker with pinned worker deployments across a live upgrade while a Question is asleep.
 - [ ] Reconcile ambiguous workflow starts and interrupted ACP turns. Extend the [host restart experiment](docs/asynchronous-events.md) with lost acknowledgments, duplicate deliveries and an undelivered wake.
@@ -23,7 +24,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [ ] Test current job attempts, dismissed reviews, A → B → A and a job with no associated PR at delivery time.
 - [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Invalidate immediately, debounce expensive reads and test a missed webhook.
 - [ ] Force Continue-As-New with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
-- [ ] [Call an independently versioned child workflow](docs/temporal-roadmap.md#reusable-child-workflows) with typed inputs and outputs, pinned revisions and explicit cancellation and parent-close behavior.
+- [x] [Call an independently versioned child workflow](docs/temporal-roadmap.md#reusable-child-workflows) with typed inputs and outputs, pinned revisions and explicit cancellation and parent-close behavior.
 - [ ] Compare Temporal Updates with a durable command plus wake. Show command receipts, stale decisions and active waits in Studio.
 
 ### Agent work

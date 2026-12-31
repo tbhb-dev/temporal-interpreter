@@ -2,6 +2,7 @@ package verify
 
 import (
 	"fmt"
+	"github.com/tbhb-dev/temporal-interpreter/internal/hierarchy"
 	"slices"
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
@@ -49,6 +50,7 @@ type Event struct {
 }
 
 type Frame struct {
+	Children []hierarchy.Record `json:"children,omitempty"`
 	ir.Inspection
 	Choices           []int          `json:"choices,omitempty"`
 	Winner            string         `json:"winner,omitempty"`

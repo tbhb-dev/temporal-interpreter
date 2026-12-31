@@ -911,3 +911,131 @@ i.sleeping {
 .deliveries details {
   font-size: 12px;
 }
+
+.hierarchy {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  container-type: inline-size;
+  overflow: auto;
+}
+.treeHeading,
+.treeMetrics,
+.branchSelect,
+.treeRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.treeHeading,
+.branchSelect {
+  justify-content: space-between;
+}
+.hierarchy h3 {
+  margin: 2px 0;
+  font-size: 19px;
+}
+.treeMetrics,
+.hierarchy small,
+.twig {
+  color: #666d84;
+  font-size: 12px;
+}
+.treeMetrics {
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.treeMetrics b,
+.branchSelect b {
+  color: #483db2;
+  font-family: var(--code-font-family);
+}
+.treeColumns {
+  display: grid;
+  grid-template-columns: minmax(280px, 2fr) minmax(240px, 3fr);
+  gap: 16px;
+  flex: 1;
+  min-height: 210px;
+}
+.treeList,
+.treeDetail {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: auto;
+  padding: 18px;
+}
+.treeList {
+  padding: 12px;
+}
+.treeList .miniBar {
+  padding: 10px 6px;
+  gap: 18px;
+}
+.treeList input {
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  padding: 7px 10px;
+}
+.treeRow {
+  min-width: max-content;
+  gap: 2px;
+  border-radius: 6px;
+}
+.treeRow:hover {
+  background: #f6f6fb;
+}
+.treeRow.picked {
+  background: #eeecff;
+}
+.treeRow button {
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  padding: 5px;
+  text-align: left;
+}
+.twig {
+  width: 25px;
+  text-align: center;
+}
+.branchSelect {
+  flex: 1;
+  line-height: 1.2;
+}
+.branchSelect small {
+  display: block;
+}
+.treeDetail h4:first-child {
+  margin-top: 0;
+}
+.treeDetail a {
+  color: #5146cb;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.treeDetail [role="alert"] {
+  color: #b22741;
+}
+.injectTree,
+.pins {
+  border-block: 1px solid var(--line);
+  margin: 14px 0;
+  padding: 14px 0;
+}
+.pins select {
+  display: block;
+  width: 100%;
+}
+@container (max-width:550px) {
+  .treeColumns {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(180px, 1fr) minmax(230px, 1fr);
+    min-height: 440px;
+  }
+}
