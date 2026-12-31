@@ -60,6 +60,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Replay recorded forge observations with immediate invalidation, delayed reads and a missed webhook](docs/afakt-pull.md#invalidate-first-and-share-the-read).
 - [x] [Measure sustained invalidation and out-of-order read completion](docs/afakt-pull.md#a-busy-owner-and-two-outstanding-reads) with distinct jobs and exact replays.
 - [x] [Force Continue-As-New](docs/durability.md#rollover) with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
+- [x] [Compare Temporal history suggestions and host pass limits](docs/durability.md#how-far-past-a-history-suggestion) with different amounts of work per pass.
 - [x] [Exercise Pull and Review at the same head](docs/durability.md#pull-to-review-at-an-unchanged-head). Invalidate before reservation, coalesce causes before claim and deduplicate lost acknowledgements.
 - [x] [Recover a claimed review](docs/durability.md#recovering-a-claimed-review). Kill the worker on either side of commit and Temporal acceptance, terminate Pull and race two submissions.
 - [x] [Supersede a claimed review during recovery](docs/durability.md#when-a-review-becomes-outdated-during-recovery). Retire the delayed review without a scripted launch or fix charge. Resume Pull against the current request.

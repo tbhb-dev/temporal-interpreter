@@ -576,3 +576,9 @@ Incrementing by two instead of one left the saved loop replay at 3 but produced 
 [Four worker registries with identical activity arguments](verification.md#same-operation-key-different-delivery-limits)
 
 SDK replay accepted changing ReadReview from three attempts to one. A fresh activity with one transient failure stopped on its first attempt. The original settings recovered on the second. Replay now compares the scheduled retry limit and start-to-close and heartbeat timeouts.
+
+## 2026-12-31 · Time left in a pass after the server suggests rollover
+
+[Four history count trials](durability.md#how-far-past-a-history-suggestion)
+
+With the count suggestion set to 55, the first flagged task was at event 57. Runs ended at 71 or 89 events depending on the pass. The legacy input stayed in one run through 161 events. A one-pass bound rolled before the suggestion.

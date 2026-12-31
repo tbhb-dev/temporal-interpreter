@@ -41,6 +41,25 @@ DURABILITY_INTEGRATION=1 go test -count=1 -v -run '^Test(DeadlineAcrossWorkerLos
 
 Live tests drop their disposable database schema. Their Temporal histories and per-event objects have unique IDs and remain available for inspection under the local service retention policies.
 
+### How far past a history suggestion?
+
+[History count trial](../cmd/server/history_suggestion_test.go) on a disposable in-memory Temporal CLI 1.9.1 server (1.32.0). Lower only this server's history count suggestion to 55 events. Run the actual InterpretV2 and Question graph with scripted activities and expired deadlines. All schedules answer on the fifth ReadQuestion. The short pass reads and waits. The longer pass also finds answers, branches and sends. The measurement counts scheduled ReadQuestion operations and workflow task suggestion flags in each run history.
+
+```sh
+VISIBILITY_INTEGRATION=1 mise x aqua:temporalio/cli@1.9.1 -- go test -race -count=3 -v ./cmd/server -run '^TestHistorySuggestion$'
+```
+
+| Pass shape and input | Passes per run | Recorded event counts | First flagged task in rolling runs |
+| --- | --- | --- | --- |
+| Short, host bound 40 | 2, 2, 1 | 71, 71, 41 | 57 |
+| Longer, host bound 40 | 1, 1, 1, 1, 1 | 89, 89, 89, 89, 41 | 57 |
+| Short, legacy zero | 5 | 161 | Flag at 57, no rollover |
+| Short, host bound 1 | 1, 1, 1, 1, 1 | 41, 41, 41, 41, 41 | None |
+
+The first flagged task preceded the end of its run by 14 or 32 events depending on the work in progress. The legacy input retained the old 40-pass rule. The one-pass host bound rolled before the server suggested it. This is a quiet-boundary check. A suggestion cannot guarantee the current pass will fit in the remaining history budget.
+
+The fixture counts work and history shape. BeginV2 returns zero, Record is a no-op and the scripted activities hold only an in-memory read counter. The separate rollover tests cover stored offsets, deadlines and recovery. Event counts are observations on this binary, not a portable threshold.
+
 ## Recovering starts and review turns
 
 The first two live upgrade and rollover checks landed in `e06d43e`. With local Compose running, repeat the four boundary tests together.
