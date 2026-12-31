@@ -70,6 +70,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare approval visibility, direct queries and receipts](docs/durability.md#which-run-is-waiting-for-approval) before worker startup and across rollover.
 - [x] [Check whether stored Question evidence identifies a rejected answer](docs/durability.md#can-studio-reconstruct-a-question-receipt) and force a receipt rollback.
 - [x] [Replace a settled Question answer before and after Review consumes it](docs/durability.md#replacing-the-answer-after-review-finishes) and check dispatcher eligibility.
+- [x] [Block a replacement between state update and wake insertion](docs/durability.md#a-new-answer-beside-an-old-wake) and compare two locking reads.
 - [ ] Show command receipts, stale decisions and active waits in Studio.
 
 ### Agent work

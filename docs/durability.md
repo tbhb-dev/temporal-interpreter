@@ -571,3 +571,19 @@ The fixture maker and provider are the same, so ChooseReviewer selects the opera
 **Test-only policy.** The last column requires a counted approval, no pending candidate and consumption through the latest settled wake. The repeated approve shows why comparing text misses a new decision. The rejected replacement generated no new wake, preserving the earlier approval under this rule. Wake numbers are Question transition sequences, separate from answer versions.
 
 A product decision remains. If a review is historical, keep its receipt and decide separately whether a later answer requires a new request or stops publication. If replacements must affect pending work, a wake to a finished Review alone is insufficient. The comparison is a read, with no lock covering a later effect. This trial invokes the real stores directly and checks the dispatcher query. It runs no model, workflow worker or merge.
+
+## A new answer beside an old wake
+
+Run [TestAnswerLock](../cmd/server/answer_lock_test.go) with Compose up and `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestAnswerLock$'`.
+
+Suppose Review counted approval at wake 4. Submit a replacement saying changes. Hold a SHARE lock on the isolated schema's question_wakes table so the real AcceptAnswer transaction blocks inserting wake 6 after updating the Question. Start a locking reader. Confirm both waits with pg_blocking_pids, then release the barrier. Establish all three connections before the first pg_stat_activity sample. An earlier harness timed out trying to observe a backend opened after that sample.
+
+| Read | Pending | Answer version | Maximum wake | Would a test for no pending answer and wake 4 pass? |
+| --- | --- | ---: | ---: | --- |
+| Ordinary read during blocked insert | Yes | 1 | 4 | No |
+| SELECT FOR UPDATE with a wake subquery, begun before commit | No | 2 | 4 | Yes |
+| Separate statement after acquiring the lock | No | 2 | 6 | No |
+
+All five trials returned the mixed row. The Question transaction committed both changes together. The locking read picked up the updated row after waiting while the sibling lookup still saw its original snapshot. This breaks the [previous comparison](#replacing-the-answer-after-review-finishes) if converted directly into a single locking query.
+
+For this Read Committed fixture, locking the Question and then reading the dependent wake in another statement gave a consistent pair. Comparing an expected answer version to the locked Question itself would also have caught 1 → 2. This trial models a consumer already at 4 and leaves Review and publication untouched. Holding the lock through a local decision cannot order a subsequent external write.

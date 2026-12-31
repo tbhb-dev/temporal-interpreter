@@ -546,3 +546,9 @@ The normalized Question records were identical after a rejection and withdrawal 
 [Seven Review and Question schedules](durability.md#replacing-the-answer-after-review-finishes)
 
 When both answers arrived before consumption, Review counted changes. When it read the approval first, the same final Question left a counted approval even after a forced read. Repeating approve also advanced the wake sequence. The existing dispatcher did not select the finished Review.
+
+## 2026-12-31 · A locking read mixed two answer versions
+
+[Hold the Question wake insert and queue a reader](durability.md#a-new-answer-beside-an-old-wake)
+
+A locking query saw the replacement as settled yet returned the earlier wake. Checking only pending and the wake number would have admitted the prior approval. A new statement after lock acquisition saw both parts of the replacement.
