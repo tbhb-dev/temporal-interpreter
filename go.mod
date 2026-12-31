@@ -14,6 +14,8 @@ require (
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/nats-io/nats.go v1.56.0
 	github.com/pressly/goose/v3 v3.30.2
+	github.com/tbhb-dev/simhub v0.0.0
+	github.com/tbhb-dev/simllm v0.0.0
 	go.starlark.net v0.0.0-20261221180255-43101ead1d42
 	go.temporal.io/api v1.64.4
 	go.temporal.io/sdk v1.53.0
@@ -67,3 +69,7 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/ini.v1 v1.67.3 // indirect
 )
+
+replace github.com/tbhb-dev/simhub => ./simhub
+
+replace github.com/tbhb-dev/simllm => ./simllm

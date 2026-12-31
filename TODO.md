@@ -19,6 +19,13 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Measure object reads and retained copies](docs/durability.md#four-readers-and-a-shared-patch), compare SDK storage and define when shared evidence can be collected.
 - [ ] Test a read-only cleanup report with two chains sharing a digest, a late consumer and an orphaned upload.
 
+### Offline simulators
+
+- [x] [Replay GitHub faults](docs/simulators.md#what-the-pull-owner-did) with separate repository, read and delivery state. Shrink a stale-green trace and exercise the real pull owner.
+- [x] [Drive all three harnesses](docs/simulators.md#what-the-clients-did) through headless and ACP text turns using scripted local model APIs.
+- [ ] Run a real sandboxed tool turn per harness, cut the stream during the response and check retry behavior and side effects.
+- [ ] Drive a simulated PR through a sandboxed repair and lose the write acknowledgement. Reconcile the remote state before retrying and assert one published change.
+
 ### Long-lived pulls
 
 - [x] [Route typed CI and review events](docs/afakt-pull.md#routing-individual-pull-events) into a shared repair decision in Studio with stale and in-progress fixtures.

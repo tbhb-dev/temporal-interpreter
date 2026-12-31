@@ -1,0 +1,21 @@
+{
+  "models": [
+    {
+      "slug": "sim-codex",
+      "display_name": "Offline fixture",
+      "visibility": "list",
+      "priority": 1,
+      "supported_in_api": true,
+      "supported_reasoning_levels": [],
+      "shell_type": "shell_command",
+      "base_instructions": "Use the local fixture.",
+      "supports_reasoning_summaries": false,
+      "support_verbosity": false,
+      "truncation_policy": {
+        "mode": "tokens",
+        "limit": 8192
+      },
+      "experimental_supported_tools": []
+    }
+  ]
+}

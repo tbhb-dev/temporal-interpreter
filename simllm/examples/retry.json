@@ -1,0 +1,13 @@
+[
+  {
+    "contains": "retry-demo",
+    "replies": [
+      {"status": 429, "retry_after": 1},
+      {"chunks": ["OFFLINE_", "SIM_OK"]}
+    ]
+  },
+  {
+    "repeat_last": true,
+    "replies": [{"text": "background request"}]
+  }
+]

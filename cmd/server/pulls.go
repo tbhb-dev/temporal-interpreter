@@ -46,6 +46,10 @@ func githubLookup(ctx context.Context, o pull.Observation) ([]pull.Snapshot, err
 	if err != nil {
 		return nil, err
 	}
+	return lookupPulls(ctx, g, owner, repo, o)
+}
+
+func lookupPulls(ctx context.Context, g *github.Client, owner, repo string, o pull.Observation) ([]pull.Snapshot, error) {
 	var prs []*github.PullRequest
 	if o.Number > 0 {
 		p, _, err := g.PullRequests.Get(ctx, owner, repo, o.Number)

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>GitHub simulator · Timeline</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <svg class="mark" viewBox="0 0 34 34" aria-hidden="true">
+          <rect width="34" height="34" rx="9" fill="#193c39" />
+          <path
+            d="M8 24h7a7 7 0 0 0 7-7V9M10 10v4a5 5 0 0 0 5 5h11"
+            stroke="#adf1c4"
+            fill="none"
+            stroke-width="2.1"
+          />
+          <g fill="#adf1c4">
+            <circle cx="8" cy="24" r="2.4" />
+            <circle cx="10" cy="10" r="2.4" />
+            <circle cx="22" cy="9" r="2.4" />
+            <circle cx="26" cy="19" r="2.4" />
+          </g>
+        </svg>
+        <strong>GitHub simulator</strong><span class="slash">/</span
+        ><code id="repo"></code> <span class="spacer"></span
+        ><button id="edit">{ } &nbsp;Scenario</button
+        ><button id="save">↓ &nbsp;Export</button>
+      </div>
+    </header>
+    <main>
+      <div class="title">
+        <div>
+          <small>SCENARIO LAB</small>
+          <h1>Event timeline</h1>
+        </div>
+        <div class="actions">
+          <label>Seed <input id="seed" type="number" value="5" min="0" /></label
+          ><button id="generate">Generate</button
+          ><button id="reset">Reset example</button>
+        </div>
+      </div>
+      <div id="error" role="alert" hidden></div>
+      <div class="grid">
+        <section class="panel track">
+          <div class="row controls">
+            <button id="back" aria-label="Previous step">◀</button
+            ><button id="play" class="dark">▶ &nbsp;Play</button
+            ><button id="next" aria-label="Next step">▶</button>
+            <span class="spacer"></span><code id="position"></code>
+          </div>
+          <input
+            type="range"
+            id="scrub"
+            min="0"
+            value="0"
+            aria-label="Timeline step"
+          />
+          <div class="row label">
+            <small>STEPS</small><span class="spacer"></span>Drag to reorder
+          </div>
+          <div id="steps"></div>
+          <div class="row foot">
+            <button id="add">＋ Add step</button
+            ><button id="change">Edit step</button
+            ><button id="remove" aria-label="Remove step">Remove</button>
+          </div>
+        </section>
+        <div class="detail">
+          <section class="panel">
+            <div class="row heading">
+              <h2 id="subject">Repository</h2>
+              <span class="spacer"></span><code id="clock"></code>
+            </div>
+            <div class="split">
+              <div>
+                <small>REPOSITORY</small>
+                <div id="actual"></div>
+              </div>
+              <div>
+                <small>API VIEW</small>
+                <div id="visible"></div>
+              </div>
+            </div>
+            <div class="row foot" id="reads">
+              <span id="readState"></span><span class="spacer"></span
+              ><button id="sync">Hold reads</button>
+            </div>
+          </section>
+          <section id="alert" hidden>
+            <div>
+              <strong>Stale green check</strong>
+              <p id="why"></p>
+            </div>
+            <button id="shrink">Shrink replay</button>
+          </section>
+          <section class="panel">
+            <div class="row tabs">
+              <button data-tab="hooks" class="active">Webhooks</button
+              ><button data-tab="calls">API attempts</button
+              ><button data-tab="raw">Snapshot</button>
+            </div>
+            <div id="ledger"></div>
+          </section>
+          <section class="panel">
+            <div class="row heading">
+              <h2>Fault injection</h2>
+              <span class="spacer"></span><code id="armed"></code>
+            </div>
+            <div class="row foot">
+              <select aria-label="Delivery fault" id="delivery">
+                <option value="drop">Drop delivery</option>
+                <option value="duplicate">Duplicate delivery</option>
+                <option value="delay">Delay by 2 seconds</option>
+                <option value="clear">Clear delivery faults</option></select
+              ><button id="inject">Apply to step</button>
+            </div>
+            <div class="row foot">
+              <select aria-label="API fault" id="fault">
+                <option value="503">503 unavailable</option>
+                <option value="rate-limit">Rate limit</option>
+                <option value="timeout">Timeout</option>
+                <option value="lost-ack">Lose write response</option>
+                <option value="empty-association">
+                  Missing PR association
+                </option></select
+              ><button id="arm">Arm API fault</button>
+            </div>
+          </section>
+          <div class="row publish">
+            <span>Preview is isolated from the local REST server.</span
+            ><button id="install">Load step into API</button
+            ><button id="inspect">Inspect API</button>
+          </div>
+        </div>
+      </div>
+    </main>
+    <dialog>
+      <form id="editor">
+        <div class="row heading">
+          <h2 id="dialogTitle"></h2>
+          <span class="spacer"></span
+          ><button id="close" type="button">Close</button>
+        </div>
+        <div class="row foot" id="templates">
+          <label
+            >Insert after selection
+            <select id="op"></select
+          ></label>
+        </div>
+        <textarea
+          id="json"
+          spellcheck="false"
+          aria-label="JSON source"
+        ></textarea>
+        <p id="message" role="alert"></p>
+        <div class="row foot" id="submit">
+          <span class="spacer"></span
+          ><button class="dark">Apply changes</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="app.js"></script>
+  </body>
+</html>

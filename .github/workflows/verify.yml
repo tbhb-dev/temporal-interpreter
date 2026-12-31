@@ -15,6 +15,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Test portable simulators offline
+        run: |
+          for module in simhub simllm; do
+            (cd "$module" && GOWORK=off GOPROXY=off go test -race ./...)
+          done
       - run: go test ./...
       - run: spec/check.sh
       - run: |
