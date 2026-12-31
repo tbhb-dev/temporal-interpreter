@@ -202,3 +202,38 @@ Open pull 7 at A. Delay one failed slugify job for run 80 attempt 1 by 100 virtu
 **Why generation 3?** The inbox assigns the current generation at dispatch. The delayed job arrived for the first time after the return to A. Comparing commits alone could not distinguish the two occurrences. Reusing a still-applicable CI result for A may be intentional. Binding the original invocation to the new occurrence would need stronger evidence. With both pushes dropped the local owner never saw the intervening head. The forge generation is a simulator oracle and is absent from the API.
 
 **Why no repair?** A successful empty association lookup clears the pending timestamp and records no targets. Replaying the exact signed delivery after the fault increments the repeat count without rearming the lookup. An independent call through the same lookup then found pull 7. By contrast the existing 503 test observes a durable pending retry. A bounded recheck for empty results must also handle jobs that genuinely have no associated pull.
+
+## Can another read recover the right work?
+
+[Two test adapters](../cmd/server/pull_recheck_test.go) · [Original delivery behavior](#when-a-delayed-failure-still-starts-a-repair)
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test(AssociationRecheck|ReasonRecheck)$'
+```
+
+### Budget two more association lookups
+
+Deliver the same failing job twice. In an isolated schema add a counter to the delivery. Run two scanner goroutines before each dispatch. Each tries one conditional update that increments the counter and rearms a settled job with an empty target list. A pending row, a nonempty result or two consumed rechecks stops the update. The test makes three passes without sleeping. It checks the combined affected row count, the actual HTTP calls and the repair rows. There is no production scheduler or migration.
+
+| Initial empty responses | Association GETs | Inbox entries | Prepared repairs | Pulls found by a later probe |
+| --- | ---: | ---: | ---: | ---: |
+| None | 1 | 1 | 1 | 1 |
+| One | 2 | 1 | 1 | 1 |
+| Two | 3 | 1 | 1 | 1 |
+| Three | 3 | 0 | 0 | 1 |
+| Unrelated commit | 3 | 0 | 0 | 0 |
+
+Every case counted one repeat. Only one scanner could rearm each pass. The independent final probe is excluded from the GET count and never sent to the owner. With three empty replies a real association appeared on the very next read after exhaustion. The budget limits cost and cannot establish that no pull exists. This experiment bounds attempts per delivery ID. A new delivery ID for the same observation could spend another budget.
+
+### Check the reason before dispatch
+
+A separate fixture wraps the existing signed delivery lookup. For an old failed job it fetches that job by ID and checks membership in the latest job list for its run. For a request for changes it finds the specific review on the pull and checks commit and state. These fixtures fit on one page. An obsolete reason returns no targets. The regular inbox and Temporal worker receive only the surviving reasons.
+
+| Change before old event arrives | Additional GETs | Prepared with current reads | Prepared with reads held before change |
+| --- | ---: | ---: | ---: |
+| Attempt 2 passed | 2 | 0 | 1 |
+| Review dismissed | 1 | 0 | 1 |
+
+With no change, both positive controls prepared one repair. The held cases delivered and processed the newer webhook before releasing the old one. Reads stayed frozen through dispatch and synced afterward. The extra reads still returned the old evidence and the owner prepared work. All six cases finished dispatch with no pending deliveries. A lookup error would follow the existing retry path. This test does not cover a change between lookup and reservation.
+
+**Do not combine these adapters blindly.** An intentionally filtered old job and an empty commit association both leave a settled delivery with zero targets. A scanner using that field alone would rearm both. Distinguish the reason for an empty result before attaching a retry policy. The test also suggests checking what a signed newer observation can invalidate while REST reads lag, and what happens if that observation never arrives.

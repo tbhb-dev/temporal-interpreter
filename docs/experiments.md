@@ -383,3 +383,9 @@ After observing a duplicate, dismissing either copy left one active approval and
 [Signed webhook schedules and routes](simulators.md#when-a-delayed-failure-still-starts-a-repair)
 
 The current pull owner prepared a fixture repair for a delayed failure after a successful rerun and for a delayed request for changes after dismissal. It archived a failure on A while at B and started work after a return to A. A transient empty association lookup lost the observation even after an identical redelivery. The next comparison is to recheck the reason and recover missing associations without treating every unrelated job as permanent work.
+
+## 2026-12-31 · Two kinds of empty dispatch
+
+[Bounded recovery and reason checks](simulators.md#can-another-read-recover-the-right-work)
+
+Two extra lookups recovered up to two transient empty associations without duplicate repairs. The third empty response exhausted the budget one read before discovery. Revalidating the job attempt or review filtered stale reasons with current reads, but prepared both stale repairs when reads lagged behind newer webhooks. An obsolete reason and an unknown association produced the same empty target list.

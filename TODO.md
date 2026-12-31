@@ -39,7 +39,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] Run a [reviewed delivery](docs/afakt-pull.md#reviewed-delivery) from an operator grant. Preserve one commit across both reviews and surface a blocked write as a durable Question.
 - [ ] Reconcile a missing publication acknowledgment against the forge. Verify the workflow identity, run attempt and required jobs before considering a merge. Keep merge authority independent of graph edits.
 - [x] [Test current job attempts, dismissed reviews, A → B → A and a job with no associated PR at delivery time](docs/simulators.md#when-a-delayed-failure-still-starts-a-repair).
-- [ ] Compare bounded association rechecks with redelivery. Revalidate delayed job and review reasons before reserving a repair.
+- [x] [Compare bounded association rechecks with redelivery](docs/simulators.md#can-another-read-recover-the-right-work). Revalidate delayed job and review reasons before reserving a repair.
+- [ ] Compare signed invalidations with lagging reads, missed deliveries and independent run identities.
 - [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Invalidate immediately, debounce expensive reads and test a missed webhook.
 - [x] [Force Continue-As-New](docs/durability.md#rollover) with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
 - [x] [Exercise Pull and Review at the same head](docs/durability.md#pull-to-review-at-an-unchanged-head). Invalidate before reservation, coalesce causes before claim and deduplicate lost acknowledgements.

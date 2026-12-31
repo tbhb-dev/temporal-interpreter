@@ -16,6 +16,7 @@ import (
 )
 
 type simPull struct {
+	gh    *github.Client
 	ctx   context.Context
 	s     *server
 	h     *simhub.Hub
@@ -119,7 +120,7 @@ func newSimPull(t *testing.T) simPull {
 			}
 		}
 	}
-	return simPull{ctx, s, h, drive, wait, func() {
+	return simPull{gh, ctx, s, h, drive, wait, func() {
 		drive(simhub.Step{Op: "close", Number: 7})
 		id := pull.Observation{Repository: repo}.Owner(7)
 		if err := s.temporal.GetWorkflow(ctx, id, "").Get(ctx, nil); err != nil {
