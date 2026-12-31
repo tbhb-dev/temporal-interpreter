@@ -44,7 +44,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Exercise Pull and Review at the same head](docs/durability.md#pull-to-review-at-an-unchanged-head). Invalidate before reservation, coalesce causes before claim and deduplicate lost acknowledgements.
 - [x] [Recover a claimed review](docs/durability.md#recovering-a-claimed-review). Kill the worker on either side of commit and Temporal acceptance, terminate Pull and race two submissions.
 - [x] [Supersede a claimed review during recovery](docs/durability.md#when-a-review-becomes-outdated-during-recovery). Retire the delayed review without a scripted launch or fix charge. Resume Pull against the current request.
-- [ ] Lose the verdict wake and the Pull owner after Review commits. Discover the unfinished pull from records and consume the verdict once without launching another reviewer.
+- [x] [Lose the verdict wake and both Pull owners](docs/durability.md#recovering-a-verdict-after-a-lost-wake). Discover the unfinished pull from records and consume the verdict once even after a delayed scan reopens Pull.
+- [ ] Race a delayed scan against a new request. Ensure a wake for R8 cannot authorize R9 or duplicate its reviewer, and measure how many extra executions stale scans create.
 - [x] [Call an independently versioned child workflow](docs/temporal-roadmap.md#reusable-child-workflows) with typed inputs and outputs, pinned revisions and explicit cancellation and parent-close behavior.
 - [x] [Withdraw a release during publication](docs/durability.md#independent-work-after-parent-loss). Recover a lost start reply without concurrent duplicates, reconcile a late write and recover a crash before the first start.
 - [x] [Drop a release during a build](docs/durability.md#independent-work-after-parent-loss). Delay stop confirmation and crash Release while cancellation is outstanding. Identify who still owns cleanup.

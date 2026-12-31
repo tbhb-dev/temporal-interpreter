@@ -4,8 +4,9 @@
  "nodes":[
   {"id":"read","kind":"activity","activity":"ReadPull","input":"Key","routes":[
    {"when":"out.action == 'claim'","to":"open"},{"when":"out.action == 'reserve'","to":"reserve"},
-   {"when":"out.action == 'approved'","to":"done"},{"to":"sleep"}]},
+   {"when":"out.action == 'approved'","to":"approve"},{"to":"sleep"}]},
   {"id":"open","kind":"activity","activity":"ClaimReview","input":"State","routes":[{"to":"sleep"}]},
+  {"id":"approve","kind":"activity","activity":"RecordApproval","input":"State","routes":[{"to":"done"}]},
   {"id":"reserve","kind":"activity","activity":"ReserveFix","input":"State","routes":[{"to":"done"}]},
   {"id":"sleep","kind":"wait","input":"State","until":"due"},
   {"id":"done","kind":"end","input":"State"}

@@ -121,7 +121,7 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test
 
 1. R7 already finished with changes requested. Pull decides to reserve a fix. Change the item to v8 before reservation, keeping head A. The operation locks the record, rejects the old snapshot and charges nothing. A fresh pass waits for readiness.
 2. Approve the prerequisites and wake twice. Close a blocker after the read, before claim. Comparing the pending request revision forces another pass even though the subject is unchanged. R8 freezes both causes and the open finding F1. Lose the claim activity reply after dispatch. A retry finds the same independent review run.
-3. In the approval case Review waits until the fixture records a reviewer disposition. In the changes case lose the receipt after reserving a fix. The retry finds the prior reservation by request ID.
+3. In the approval case Review waits until the fixture records a reviewer disposition. Pull records the approval or reserves the fix. Lose the activity reply after commit. The retry finds the prior decision by request ID.
 
 Both repetitions observed two conflicts per run, R7 preserved, one R8 with both causes and F1, zero fixes for approval and exactly one for the current request for changes. The identity unit test also checks duplicate old causes after a later request opens.
 
@@ -184,7 +184,39 @@ The old check returned `wait` on a stale request. A wake could never make R8 int
 
 The replacement uses the stored Pull definition and input, the same workflow ID, a fresh Temporal run ID and the same reviewer revision. It waits for v9 readiness before claiming R9. R8 keeps its original subject and open finding F1, with no verdict. R9 carries F1 forward. The fixture loses both the R9 claim reply and the fix reservation reply. The stored lists of scripted launches and fix reservations each contain only `[9]`.
 
-**Limits.** The test explicitly starts the replacement Pull and signals it after the verdict. Detecting a dead Pull or recovering a lost verdict wake remains separate work. The scripted launch and verdict commit in one PostgreSQL transaction. A real provider can receive a request after the database check, charge for it and lose the reply. This test cannot establish exactly-once billing. No paid agent runs, builds or GitHub writes occur. The operation contract and test graphs changed. The interpreter and Studio are unchanged.
+**Limits.** The test explicitly starts the replacement Pull and signals it after the verdict. The [lost wake experiment](#recovering-a-verdict-after-a-lost-wake) tests how to discover an unconsumed verdict after the owner dies. The scripted launch and verdict commit in one PostgreSQL transaction. A real provider can receive a request after the database check, charge for it and lose the reply. This test cannot establish exactly-once billing. No paid agent runs, builds or GitHub writes occur. The operation contract and test graphs changed. The interpreter and Studio are unchanged.
+
+## Recovering a verdict after a lost wake
+
+**Keep a verdict discoverable until Pull records what it did with it.** A successful signal can reach a workflow that dies before its first task. A completed workflow can also leave a record that looks unfinished. The first test run reproduced the second problem for approvals. Pull returned `approved` and the next scan still found work. Changes requested already had a durable fix reservation.
+
+[Crash and delivery tests](../cmd/server/verdict_wake_test.go) · [Pull operations](../cmd/server/review_request_test.go) · [Pull graph](../cmd/server/testdata/pull-review.json)
+
+Run against local Compose.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test(PendingVerdict|LostVerdictWake)$'
+```
+
+The fixture links the pull record to its stored workflow ID. A scan reads the aggregate, pinned graph and input from PostgreSQL without a caller-supplied pull ID. It checks the same conditions as `ReadPull`. The current claimed request must match the full subject and prerequisites must be ready. An approval also requires no open findings. A request remains pending until its ID appears in the corresponding approval or fix records.
+
+The graph now routes an approval through `RecordApproval`. That operation and `ReserveFix` lock the record, compare the request and revision, recheck eligibility and commit the matching decision once. A retry can return the existing result. The approval records that Pull consumed a verdict. Merge authority remains separate.
+
+### Failure sequence
+
+1. Review finishes request 8. Omit the entire verdict wake and terminate the sleeping Pull before its timer fires.
+2. Scan twice. Both calls to Signal-With-Start reach one replacement. Hold its queue idle and terminate that replacement before it reads anything.
+3. Capture a delayed scan. Run another scan and start the worker. The next replacement records its decision, loses the activity reply and retries. A new scan finds nothing pending.
+4. Deliver the delayed scan after completion. Temporal starts another execution under the same workflow ID. It returns the recorded outcome. The next scan still finds nothing pending.
+
+| Verdict | Scripted reviewer launches | Approval records | Fix reservations |
+| --- | ---: | ---: | ---: |
+| Approved | 1 | 1 | 0 |
+| Changes requested | 1 | 0 | 1 |
+
+The late execution is why the test counts decisions by request ID separately from Temporal runs. A scan made before settlement can still arrive after settlement. A separate test adds a blocker or changes the plan after an approval becomes visible and checks that the operation refuses it.
+
+**Limits.** This is a single-pull fixture with manually stepped scans and real Temporal terminations. It shares the worker bindings and services across executions. It does not poll the production GitHub owner, exercise a process outage, launch a paid reviewer, run a fix or merge a pull. The scan recovers actionable verdicts only. It cannot discover every other reason a pull might need attention.
 
 ## Child result delivery
 

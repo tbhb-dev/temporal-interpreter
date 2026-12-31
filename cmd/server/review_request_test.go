@@ -32,12 +32,13 @@ type reviewRequest struct {
 	Verdict      string
 }
 type pullRecord struct {
-	Subject  subject
-	Ready    bool
-	Requests []reviewRequest
-	Open     []string
-	Fixes    []int
-	Launches []int
+	Subject   subject
+	Ready     bool
+	Requests  []reviewRequest
+	Open      []string
+	Fixes     []int
+	Approvals []int
+	Launches  []int
 }
 
 func (p *pullRecord) current() *reviewRequest { return &p.Requests[len(p.Requests)-1] }
@@ -176,9 +177,57 @@ func registerVerdict(l *lab, pull, verdict string) {
 	})
 }
 
+func (p *pullRecord) action() string {
+	r := p.current()
+	switch {
+	case !p.Ready || r.Subject != p.Subject:
+		return "wait"
+	case !r.Claimed:
+		return "claim"
+	case r.Verdict == "changes":
+		return "reserve"
+	case r.Verdict == "approved" && len(p.Open) == 0:
+		return "approved"
+	default:
+		return "wait"
+	}
+}
+
+// The single-pull fixture can derive the obligation directly from its record.
+func (p *pullRecord) pendingVerdict() bool {
+	r := p.current()
+	switch p.action() {
+	case "approved":
+		return !slices.Contains(p.Approvals, r.ID)
+	case "reserve":
+		return !slices.Contains(p.Fixes, r.ID)
+	}
+	return false
+}
+
+// The caller has locked the aggregate and checked the request and revision.
+// A scan or read may predate a change to the verdict or open findings.
+func (p *pullRecord) consumeVerdict(activity string) ir.Result {
+	r := p.current()
+	switch {
+	case activity == "ReserveFix" && p.action() == "reserve":
+		if !slices.Contains(p.Fixes, r.ID) {
+			p.Fixes = append(p.Fixes, r.ID)
+		}
+		return pullResult(r, "fix")
+	case activity == "RecordApproval" && p.action() == "approved":
+		if !slices.Contains(p.Approvals, r.ID) {
+			p.Approvals = append(p.Approvals, r.ID)
+		}
+		return pullResult(r, "approved")
+	default:
+		return ir.Result{Superseded: true}
+	}
+}
+
 type pullProbe struct {
-	conflicts        atomic.Int32
-	retried, lostFix atomic.Bool
+	conflicts             atomic.Int32
+	retried, lostDecision atomic.Bool
 }
 
 func registerPull(l *lab, revision, crash string) *pullProbe {
@@ -191,19 +240,7 @@ func registerPull(l *lab, revision, crash string) *pullProbe {
 	submitter := server{Store: l.Store, temporal: crashClient{l.temporal, target, crash}}
 	l.register("ReadPull", pullTypes, "Key", ir.RecordEffect, func(_ *runtime.Store, ctx context.Context, id string, c ir.Call) (out ir.Result, err error) {
 		err = mutatePull(ctx, l.DB, func(p *pullRecord) {
-			r := p.current()
-			action := "wait"
-			if p.Ready && r.Subject == p.Subject {
-				switch {
-				case r.Verdict == "changes":
-					action = "reserve"
-				case r.Verdict == "approved" && len(p.Open) == 0:
-					action = "approved"
-				case !r.Claimed:
-					action = "claim"
-				}
-			}
-			out = pullResult(r, action)
+			out = pullResult(p.current(), p.action())
 		})
 		return
 	})
@@ -258,14 +295,7 @@ func registerPull(l *lab, revision, crash string) *pullProbe {
 				}
 				return err
 			}
-			if r.Verdict != "changes" {
-				out.Superseded = true
-				return nil
-			}
-			if !slices.Contains(p.Fixes, r.ID) {
-				p.Fixes = append(p.Fixes, r.ID)
-			}
-			out = pullResult(r, "fix")
+			out = p.consumeVerdict(c.Activity)
 			return nil
 		})
 		if err != nil || out.Superseded {
@@ -292,12 +322,13 @@ func registerPull(l *lab, revision, crash string) *pullProbe {
 			} else {
 				probe.retried.Store(true)
 			}
-		} else if probe.lostFix.CompareAndSwap(false, true) {
-			err = errors.New("lost fix reservation reply")
+		} else if probe.lostDecision.CompareAndSwap(false, true) {
+			err = errors.New("lost verdict consumption reply")
 		}
 		return
 	}
 	l.register("ClaimReview", pullTypes, "State", ir.ExternalEffect, apply)
+	l.register("RecordApproval", pullTypes, "State", ir.RecordEffect, apply)
 	l.register("ReserveFix", pullTypes, "State", ir.RecordEffect, apply)
 	return &probe
 }
@@ -309,9 +340,8 @@ func changePull(l *lab, change func(*pullRecord)) {
 	}
 }
 
-func reviewRequestRun(l *lab, verdict, crash string) {
+func preparePull(l *lab, verdict, crash string) (runtime.RunV2, runtime.RunV2, *pullProbe) {
 	t := l.t
-	l.exec("CREATE TABLE subject_fixture (state jsonb NOT NULL)")
 	old := subject{"A", 7, 1}
 	raw, err := json.Marshal(pullRecord{Subject: old, Ready: true, Open: []string{"F1"}, Requests: []reviewRequest{
 		{ID: 7, Subject: old, Revision: 1, Claimed: true, Verdict: "changes", Causes: []string{"original"}},
@@ -319,12 +349,20 @@ func reviewRequestRun(l *lab, verdict, crash string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.exec("INSERT INTO subject_fixture VALUES ($1)", raw)
 	registerVerdict(l, l.queue, verdict)
 	reviewID := reviewKey(l.queue, 8)
 	reviewer, revision, _ := l.prepareGraph("reviewer", reviewID)
 	probe := registerPull(l, revision, crash)
 	parent := l.graph("pull-review", l.queue)
+	l.exec("CREATE TABLE subject_fixture (pull_id text PRIMARY KEY REFERENCES runs(id), state jsonb NOT NULL)")
+	l.exec("INSERT INTO subject_fixture VALUES ($1,$2)", parent.ID, raw)
+	return parent, reviewer, probe
+}
+
+func reviewRequestRun(l *lab, verdict, crash string) {
+	t := l.t
+	parent, reviewer, probe := preparePull(l, verdict, crash)
+	reviewID := reviewer.ID
 	l.start()
 	run := l.wake(parent)
 	step := waitForPhase(t, l.ctx, l.server, parent.ID, "sleeping", 0)
@@ -349,9 +387,11 @@ func reviewRequestRun(l *lab, verdict, crash string) {
 	}
 	child := l.temporal.GetWorkflow(l.ctx, reviewID, "")
 	want, decision := "approved", "approved"
-	var fixes []int
+	var fixes, approvals []int
 	if verdict == "changes" {
 		want, decision, fixes = "fix", "reserve", []int{8}
+	} else {
+		approvals = []int{8}
 	}
 	l.finish(child, decision)
 	// A buffered duplicate wake may already have finished the parent.
@@ -364,7 +404,8 @@ func reviewRequestRun(l *lab, verdict, crash string) {
 		r := p.current()
 		if len(p.Requests) != 2 || p.Requests[0].Verdict != "changes" || r.ID != 8 || r.Subject.Item != 8 || r.Subject.Head != "A" ||
 			!slices.Equal(r.Causes, []string{"item-v8", "closed-blocker"}) || !slices.Equal(r.Findings, []string{"F1"}) ||
-			!slices.Equal(p.Launches, []int{8}) || !slices.Equal(p.Fixes, fixes) || probe.conflicts.Load() != 2 || !probe.retried.Load() || probe.lostFix.Load() != (verdict == "changes") {
+			!slices.Equal(p.Launches, []int{8}) || !slices.Equal(p.Fixes, fixes) || !slices.Equal(p.Approvals, approvals) ||
+			probe.conflicts.Load() != 2 || !probe.retried.Load() || !probe.lostDecision.Load() {
 			t.Fatal(p, probe.conflicts.Load())
 		}
 		t.Logf("conflicts=%d request=%d causes=%v findings=%v fixes=%v", probe.conflicts.Load(), r.ID, r.Causes, r.Findings, p.Fixes)
@@ -530,7 +571,7 @@ func TestSupersededReviewRecovery(t *testing.T) {
 					current.Subject != (subject{"A", 9, 1}) || !slices.Equal(current.Causes, []string{"item-v9"}) ||
 					current.Verdict != "changes" || !slices.Equal(current.Findings, []string{"F1"}) ||
 					!slices.Equal(p.Launches, []int{9}) || !slices.Equal(p.Fixes, []int{9}) ||
-					!probe.retried.Load() || !probe.lostFix.Load() {
+					!probe.retried.Load() || !probe.lostDecision.Load() {
 					t.Fatal("unexpected recovery", p)
 				}
 				t.Logf("crash=%s R8=outdated R9=%s launches=%v fixes=%v", stage, current.Verdict, p.Launches, p.Fixes)
