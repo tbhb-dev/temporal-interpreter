@@ -74,7 +74,8 @@ Track evidence and reproduction steps in [Verification](docs/verification.md). K
 - [x] Extract [faultlab](faultlab/README.md) with seeded schedules, JSON reports, replay and shrinking.
 - [x] [Discover activity boundaries](docs/fault-campaign.md) and check workflow completion and simulated GitHub writes across 30 faults.
 - [x] [Repeat the review experiment with stale reads and competing writers](docs/fault-campaign.md#does-a-valid-review-prevent-another-turn-and-another-post). Separate reviewer launches from publication and test unresolved dispatch.
-- [ ] Compare destination-enforced uniqueness with explicit operator recovery after an ambiguous review dispatch.
+- [x] [Compare destination-enforced uniqueness with explicit operator recovery](docs/fault-campaign.md#can-an-operator-safely-authorize-a-resend) after an ambiguous review dispatch.
+- [ ] Preserve conflicting receipt IDs during review reconciliation. Test a second copy arriving after an apparently successful lookup.
 - [x] Validate Cedar schemas and concrete permissions, CEL routes, Starlark entry points and generated JSON Schema contracts.
 - [x] Static graph diagnostics and independent prerequisites, including exhaustion routes.
 - [x] Run finite effect contracts against the v1 evaluator. Check safety and permitted outcomes. Report incomplete searches.

@@ -359,3 +359,9 @@ The [offline planner tests](../internal/hierarchy/tree_test.go) cover empty and 
 One scripted reviewer launch produced two identical approvals after either a stale retry or two concurrent empty reads. Reserving the publication intent before sending kept both runs to one write. A later positive read resolved a lost reply. Interrupting before send instead left zero writes and two completed workflows reporting unresolved. Losing the local receipt while reads lagged also brought the duplicate back.
 
 A stored verdict with no publication needed only a POST after lookup. An already published verdict needed neither another turn nor another write while its receipt survived. A new claimed request on the same commit needed both in this fixture. Whether to permit another send after an inconclusive read remains a separate recovery decision.
+
+## 2026-12-31 · An empty current read can precede two commits
+
+[Recovery matrix and reproduction](fault-campaign.md#can-an-operator-safely-authorize-a-resend)
+
+Delay the original POST, read an empty list, authorize one resend, finish the replacement, then deliver the original. Both committed. Waiting avoided the duplicate but stranded a truly dropped request. A simulated destination checking the same intent at commit stored one approval in all three schedules. A second lost reply showed that a one-use grant limits attempts without guaranteeing one effect. Reconciliation also replaced receipt 2 with 1 when both copies became visible.

@@ -102,3 +102,46 @@ Each row starts fresh. H means a GET held at the empty snapshot. L means a POST 
 Interrupt immediately after the reservation commits. The activity retry and a separate workflow both see an empty list and an unresolved intent. Neither sends. The fixture knows no POST happened because it injected the interruption. A recovering writer cannot infer that from an empty list and an unconfirmed reservation. A stalled sender could still commit later, even after a current read. See [the expiry counterexample](experiments.md#can-a-publication-permit-expire-safely).
 
 The experiment favors suppressing duplicates while retaining visible uncertainty. It depends on all writers sharing durable state. It does not establish eventual publication or exactly-once effects. A next test could compare destination-enforced uniqueness with an explicit operator decision when the destination offers no such guarantee. Reconciliation here is started by the test. No background repair service, real GitHub write or interpreter change is involved.
+
+## Can an operator safely authorize a resend?
+
+**A single authorized resend duplicated a review even with current reads.** The first request was still in transit. The replacement committed, returned a receipt and completed its workflow. Then the original committed too. The next lookup found the first stored approval and reported success with both copies still present.
+
+[Recovery cases](../cmd/server/publication_recovery_test.go) · [Shared publisher and reservation](../cmd/server/review_dedup_test.go) · [Graph](../cmd/server/testdata/post-review.json)
+
+Run with local Compose. The second command isolates the late arrival.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test(PublicationRecovery|ReviewDedup)$'
+DURABILITY_INTEGRATION=1 go test -race -count=1 -v ./cmd/server -run '^TestPublicationRecovery$/^late$'
+```
+
+### Same evidence at the decision
+
+Start from the stored R8 approval above. Reserve, POST, lose the connection, then read an empty list on activity retry. The client has no receipt. The fixture controls what happened outside the client.
+
+- **Dropped.** Discard the request before it reaches storage.
+- **Hidden.** Commit and lose the acknowledgment. Freeze GETs at the empty snapshot until after recovery.
+- **Late.** Save the original bytes without committing. Keep GETs current. Release the original only after the recovery workflow has returned.
+
+With an ordinary destination the first workflow returns unresolved. Script an operator decision on the single pending PostgreSQL row, run recovery and deliver the decision again. Only the first answer updates the row. A retry grant is consumed atomically before sending. Waiting permits reads only. The test scripts the decision directly and exercises no UI or operator authentication.
+
+For comparison a hypothetical destination serializes all writes to this pull, including delayed arrivals. Inside that critical section it compares the intent marker against committed reviews and returns the original ID on a match. This lets the publisher resend automatically on activity retry. A normal client cannot see that state or take that lock. The test uses one immutable payload per key and one actor. It assumes markers survive, all writers participate, and the destination retains its state. It makes no claim about GitHub capabilities.
+
+### Stored reviews before and after release
+
+Each cell shows the count after the recovery choice and again after synchronizing reads or releasing the original. A fresh workflow then checks the destination. Each test independently counts HTTP submissions, committed writes, stored approvals, workflow completions, receipt IDs and launch records.
+
+| First request | Wait | Authorize one resend | Automatic retry with destination uniqueness |
+| --- | --- | --- | --- |
+| Dropped | 0 → 0, unresolved | 1 → 1 | 1 → 1 |
+| Hidden | 1 → 1 | 2 → 2 | 1 → 1 |
+| Late | 0 → 1 | 1 → 2 | 1 → 1 |
+
+Waiting used four GETs, one POST and three completed workflows. Authorizing a resend used four GETs, two POSTs and three completions. Automatic retry used three GETs, two POSTs and two completions. The destination reused one receipt in the hidden and late cases. In the dropped case only the retry reached storage. All cases used zero new reviewer launches.
+
+**Receipt drift.** With a hidden first write and an authorized resend the successful POST returned ID 2. After sync the lookup picked ID 1 and overwrote the receipt. In the late case ID 1 stayed unchanged while a second copy appeared. Neither a stable ID nor a successful completion establishes uniqueness.
+
+**Lose both replies.** Keep reads frozen and drop both acknowledgments after commit. Redeliver the consumed operator answer and start another workflow before sync. The grant stayed spent. Six GETs, two POSTs, two commits, four completions and zero new launches. The receipt stayed zero until sync, then became 1. Suppressing a third POST still left two reviews.
+
+A recovery screen could distinguish one observed match, multiple observed matches and an unknown outcome. A retry decision can knowingly accept duplicate risk. It cannot establish that the first request failed. Even a single observed match may later acquire a duplicate. The next experiment should preserve conflicting receipt evidence through reconciliation and test what a consumer can safely conclude when a late copy appears.

@@ -24,6 +24,7 @@ type reviewPublisher struct {
 	db                      *sql.DB
 	url                     string
 	reserve, stopBeforeSend bool
+	keyedRetry              bool
 	barrier                 chan struct{}
 	readers                 atomic.Int32
 }
@@ -88,7 +89,9 @@ func (p *reviewPublisher) invoke(_ *runtime.Store, ctx context.Context, _ string
 	if id == 0 {
 		if p.reserve {
 			// Autocommit before dispatch. A conflicting writer cannot infer absence.
-			row, err := p.db.ExecContext(ctx, "INSERT INTO publication(intent) VALUES($1) ON CONFLICT DO NOTHING", key)
+			row, err := p.db.ExecContext(ctx, `INSERT INTO publication(intent) VALUES($1)
+ ON CONFLICT(intent) DO UPDATE SET consumed=NOT $2
+ WHERE publication.receipt=0 AND ($2 OR (publication.decision='retry' AND NOT publication.consumed))`, key, p.keyedRetry)
 			if err != nil {
 				return ir.Result{}, err
 			}
@@ -112,7 +115,7 @@ func (p *reviewPublisher) invoke(_ *runtime.Store, ctx context.Context, _ string
 		id = posted.ID
 	}
 	if p.reserve {
-		_, err = p.db.ExecContext(ctx, `INSERT INTO publication VALUES($1,$2)
+		_, err = p.db.ExecContext(ctx, `INSERT INTO publication(intent,receipt) VALUES($1,$2)
    ON CONFLICT(intent) DO UPDATE SET receipt=excluded.receipt`, key, id)
 	}
 	return result(id), err
@@ -162,34 +165,7 @@ func TestReviewDedup(t *testing.T) {
 			if stale || tc.name == "current" {
 				apply(simhub.Step{Op: "fault", Method: "POST", Fault: "lost-ack"})
 			}
-			s := subject{campaignHead, 8, 1}
-			r := reviewRequest{ID: 8, Revision: 1, Subject: s, Claimed: true, Causes: []string{"initial"}}
-			if tc.name == "stored" || published || tc.name == "successor" {
-				r.Verdict = "approved"
-			}
-			raw, err := json.Marshal(pullRecord{Subject: s, Ready: true, Requests: []reviewRequest{r}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			l.exec("CREATE TABLE subject_fixture(state jsonb)")
-			l.exec("INSERT INTO subject_fixture VALUES($1)", raw)
-			l.exec("CREATE TABLE publication(intent text PRIMARY KEY, receipt bigint NOT NULL DEFAULT 0)")
-			types := ir.Types{"Key": {Record: ir.Fields{"id": "string"}}, "State": {Record: ir.Fields{"phase": "string", "review": "int"}}}
-			l.register("PostReview", types, "Key", ir.ExternalEffect, pub.invoke)
-			graph, rev, _ := l.prepareGraph("post-review", l.queue)
-			l.start()
-			runs := 0
-			start := func() client.WorkflowRun {
-				runs++
-				graph.ID = fmt.Sprintf("%s-%d", l.queue, runs)
-				graph.Input = ir.Value{Tag: "Key", Data: map[string]any{"id": graph.ID}}
-				data, err := json.Marshal(graph.Input)
-				if err != nil {
-					t.Fatal(err)
-				}
-				l.exec("INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", graph.ID, rev, data)
-				return l.wake(graph)
-			}
+			start := startPublisher(l, pub, tc.name == "stored" || published || tc.name == "successor")
 			var phases []string
 			finish := func(run client.WorkflowRun) {
 				var v ir.Value
@@ -274,7 +250,7 @@ func TestReviewDedup(t *testing.T) {
 			if pub.stopBeforeSend {
 				wantReceipts = 0
 			}
-			if strings.Join(trace, " ") != tc.trace || writes != tc.writes || len(reviews) != writes || launches != tc.launches || verdicts != tc.verdicts || done != runs || receipts != wantReceipts {
+			if strings.Join(trace, " ") != tc.trace || writes != tc.writes || len(reviews) != writes || launches != tc.launches || verdicts != tc.verdicts || done != len(phases) || receipts != wantReceipts {
 				t.Fatal("unexpected evidence")
 			}
 			for i, review := range reviews {
@@ -305,5 +281,37 @@ func TestReviewDedup(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func startPublisher(l *lab, pub *reviewPublisher, stored bool) func() client.WorkflowRun {
+	t := l.t
+	s := subject{campaignHead, 8, 1}
+	r := reviewRequest{ID: 8, Revision: 1, Subject: s, Claimed: true, Causes: []string{"initial"}}
+	if stored {
+		r.Verdict = "approved"
+	}
+	raw, err := json.Marshal(pullRecord{Subject: s, Ready: true, Requests: []reviewRequest{r}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.exec("CREATE TABLE subject_fixture(state jsonb)")
+	l.exec("INSERT INTO subject_fixture VALUES($1)", raw)
+	l.exec("CREATE TABLE publication(intent text PRIMARY KEY, receipt bigint NOT NULL DEFAULT 0, decision text, consumed boolean NOT NULL DEFAULT false)")
+	types := ir.Types{"Key": {Record: ir.Fields{"id": "string"}}, "State": {Record: ir.Fields{"phase": "string", "review": "int"}}}
+	l.register("PostReview", types, "Key", ir.ExternalEffect, pub.invoke)
+	graph, rev, _ := l.prepareGraph("post-review", l.queue)
+	l.start()
+	runs := 0
+	return func() client.WorkflowRun {
+		runs++
+		graph.ID = fmt.Sprintf("%s-%d", l.queue, runs)
+		graph.Input = ir.Value{Tag: "Key", Data: map[string]any{"id": graph.ID}}
+		data, err := json.Marshal(graph.Input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.exec("INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", graph.ID, rev, data)
+		return l.wake(graph)
 	}
 }
