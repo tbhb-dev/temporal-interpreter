@@ -51,6 +51,53 @@ Observed `165 130 78`. Of 165 schedules, 130 allowed an unseen late write withou
 
 Expiry reduces stale dispatches. It cannot establish absence at the destination. Even an extra read at 10 catches a commit at 8 and misses one at 11. For a hard guarantee, test whether the destination can atomically reject an obsolete generation at commit, including when withdrawal finds nothing to remove. Otherwise keep uncertain writes visible to reconciliation after withdrawal. The draft still needs to say who checks them and when that responsibility ends.
 
+### When can two reasons share a pull review?
+
+In the afakt draft at [323327fd9b](https://github.com/tbhb-dev/afakt/blob/323327fd9b237a88ae7f0bbc67f91007efb36cb7/docs/src/content/docs/knowledge/engineering/architecture/work-management/pulls.md#L64), closing a blocker without merging it requires a fresh judgment about whether the pull works alone. The head, item and plan can all stay the same. Can we fold this into an existing request until the reviewer begins?
+
+Try one pending request prompted by an item change. The worker reads its inputs, claims the work, sends the inputs and records the agent ID. [RecordAgent follows CreateAgent](https://github.com/tbhb-dev/afakt/blob/323327fd9b237a88ae7f0bbc67f91007efb36cb7/docs/src/content/docs/knowledge/engineering/architecture/work-management/workflows/review/activities.md#L28-L29). Insert one blocker closure into each of the five gaps before, between and after those steps.
+
+**Counterexample.** Send the inputs, close the blocker, then record the agent. If the request stays editable until that last step, it now includes a question the reviewer never received. A lost start reply makes this interval longer.
+
+Compare two proposed rules with Python 3. The first freezes at agent recording. The second compares the inputs and freezes them in one claim transaction before dispatch. Expect each cause to reach the reviewer, force a reread or require a successor request.
+
+```sh
+python3 - <<'PY'
+def run(events, freeze):
+    needed = {"item"}
+    frozen = None
+    for event in events:
+        if event == "read":
+            seen = needed.copy()
+        elif event == "claim":
+            if freeze == "claim" and seen != needed:
+                return "reread"
+            if freeze == "claim":
+                frozen = seen
+        elif event == "send":
+            delivered = seen
+        elif event == "record":
+            if freeze == "record":
+                frozen = seen
+        elif event == "blocker":
+            if frozen is not None:
+                return "successor"
+            needed.add("blocker")
+    return "missing" if delivered != needed else "covered"
+
+steps = ["read", "claim", "send", "record"]
+orders = [steps[:i] + ["blocker"] + steps[i:] for i in range(5)]
+for freeze in ("record", "claim"):
+    results = [run(order, freeze) for order in orders]
+    print(freeze, results)
+    assert results.count("missing") == (3 if freeze == "record" else 0)
+PY
+```
+
+Observed three missed causes with late recording and none with a checked claim. This model stops at the decision to reread or open a successor. It assumes serialized updates to one request and proves nothing about actual delivery, retry or progress.
+
+In a real implementation, compare a durable revision covering inputs, eligibility and causes. Keep the claim immutable through retries, including a return to [Choosing after an invalid verdict](https://github.com/tbhb-dev/afakt/blob/323327fd9b237a88ae7f0bbc67f91007efb36cb7/docs/src/content/docs/knowledge/engineering/architecture/work-management/workflows/review/index.md#L51-L55). A duplicate delivery of an existing cause should find its original request even after the claim. A distinct cause can update a pending successor. Recheck the current request when consuming a verdict.
+
 ## 2026-12-30 · First walking skeleton
 
 This repository is independent of afakt. The question is whether a typed, executable graph is a good way to describe factory behavior. There is no dependency on afakt's architecture, deployment model, tooling or source tree. The graphs here are experiments. No proposed change to afakt follows automatically.
