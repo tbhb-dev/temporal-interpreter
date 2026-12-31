@@ -255,3 +255,17 @@ Run `go test -race -count=5 -v ./cmd/server -run '^TestReviewDeliveryOrder$'`. [
 In each of the first two pairs, actor, commit, IDs and verdicts were identical. The current decisions were opposite. Even reading both reviews in full ID order cannot resolve the ambiguity if the consumer discards request identity. In the last two cases, a missing current match became conclusive only after refreshing the list.
 
 This models delivery order directly at the simulator's commit boundary. The marker is a trusted fixture label and R9 is independently known to be current. The trial does not authenticate free text, choose a policy for earlier objections or model GitHub's merge rules. Keyed replay limits repeated writes within one request. It supplies no ordering between requests.
+
+## What if the same request carries opposite verdicts?
+
+Run `go test -race -count=5 -v ./cmd/server -run '^TestReviewKey$'`. [The fixture](../cmd/server/review_key_test.go) forces both serial orders for one approval and one request for changes. Each writer acts for the same reviewer on R8.1, with the same subject and commit. Assume one allowed decision per request for this comparison. Use the simulated keyed destination and vary how it handles the second submission.
+
+| Key and check | Committed R8 reviews | Reply to the second writer |
+| --- | ---: | --- |
+| Request including verdict | 2 | 201, its own verdict |
+| Request alone | 1 | 200, the opposite verdict and first ID |
+| Request with stored verdict comparison | 1 | 409, no review ID |
+
+In every row, an exact retry of the first submission returned its original ID and verdict. An R9 submission with the opposite verdict created a fresh review. In the middle row, a caller looking only at HTTP success and a positive ID could claim its own verdict had been published. Checking the returned state detects the discrepancy.
+
+Separate the choice of which submissions compete from the comparison of their content. A conflict check in the same critical section preserved one decision and surfaced disagreement. Here only the event field varies and the comparison map lives for the test. The experiment covers both serial orders with no crash or dismissal. It neither demonstrates a durable destination contract nor establishes that a later change of mind should be forbidden. That policy determines when to open a new request.

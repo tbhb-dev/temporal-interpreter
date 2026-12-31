@@ -638,3 +638,9 @@ R8 committed and lost its reply. Resolving the current request on retry launched
 [Reverse the order of two distinct same-head requests](fault-campaign.md#does-a-higher-review-id-identify-the-current-request)
 
 The same reviewer could have changes at ID 1 and approval at ID 2 with either verdict current. Replaying R8 added no third review. Matching the current request distinguished the histories and returned unknown when only R8 was visible.
+
+## 2026-12-31 · One write can still return the wrong verdict
+
+[Compare opposite verdicts under three destination rules](fault-campaign.md#what-if-the-same-request-carries-opposite-verdicts)
+
+Including verdict in the key allowed both writes. Using only request identity returned HTTP 200 with the other writer's verdict. Comparing the stored decision before replay returned conflict, preserved exact retries and allowed a new request.
