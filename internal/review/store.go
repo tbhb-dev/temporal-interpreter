@@ -144,24 +144,33 @@ func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner, 
 			return question.Result{Superseded: true}, nil
 		}
 		if isPatch && !launched {
-			if !r.CanRun(c.Activity) || r.Factory.Pending != "" {
+			if !r.CanRun(c.Activity) || c.Token == "" {
 				return result, fmt.Errorf("factory effect not eligible")
 			}
-			r.Factory.Pending = c.Token
-			if err = save(ctx, tx, id, r, false); err != nil {
-				return result, err
+			if r.Factory.Pending != "" {
+				if r.Factory.Pending != c.Token || (c.Activity != "BuildPatch" && c.Activity != "FixPatch") {
+					return result, fmt.Errorf("factory effect already reserved")
+				}
+				// Commit a typed failure before the first attempt can publish
+				// late output. Never issue another prompt for this reservation.
+				patchError = fmt.Errorf("interrupted turn has no durable patch")
+			} else {
+				r.Factory.Pending = c.Token
+				if err = save(ctx, tx, id, r, false); err != nil {
+					return result, err
+				}
+				if err = tx.Commit(); err != nil {
+					return result, err
+				}
+				turn, cancel := context.WithTimeout(ctx, 270*time.Second)
+				candidate, patchError = patch(turn, r)
+				cancel()
+				if ctx.Err() != nil {
+					return result, ctx.Err()
+				}
+				launched = true
+				continue
 			}
-			if err = tx.Commit(); err != nil {
-				return result, err
-			}
-			turn, cancel := context.WithTimeout(ctx, 270*time.Second)
-			candidate, patchError = patch(turn, r)
-			cancel()
-			if ctx.Err() != nil {
-				return result, ctx.Err()
-			}
-			launched = true
-			continue
 		}
 		if c.Activity == "Judge" && !launched {
 			if r.Policy != "" || r.Stage != "Judging" || !r.independent(r.Reviewer) || r.Reviewer == "operator" || r.Current != r.Input.Version {
@@ -268,7 +277,17 @@ func vote(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (qu
 	}
 	if saved, ok := r.Votes[seat]; ok {
 		if saved.Verdict == "pending" {
-			return result, fmt.Errorf("seat already reserved")
+			if fmt.Sprint(c.Input.Data["seq"]) != fmt.Sprint(r.Seq) {
+				return result, fmt.Errorf("stale panel reservation")
+			}
+			// A duplicate delivery cannot tell whether the first prompt ran.
+			// Settle once and let the join apply its usual quorum policy.
+			saved = Reply{Verdict: "unavailable", Note: "Interrupted turn has no durable verdict"}
+			r.Votes[seat] = saved
+			if err = save(ctx, tx, id, r, false); err != nil {
+				return result, err
+			}
+			return question.Result{Value: saved.value()}, tx.Commit()
 		}
 		return question.Result{Value: saved.value()}, nil
 	}
@@ -314,7 +333,7 @@ func vote(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (qu
 		if err != nil {
 			return result, err
 		}
-		if r.Votes[seat].Verdict != "pending" {
+		if r.Votes[seat].Verdict != "pending" || (r.Stage != "Outdated" && fmt.Sprint(c.Input.Data["seq"]) != fmt.Sprint(r.Seq)) {
 			return result, fmt.Errorf("seat already settled")
 		}
 	}

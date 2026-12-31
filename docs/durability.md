@@ -71,7 +71,26 @@ The review row now carries the pending invocation token before the provider can 
 | Output seen before commit | 1 | Operator Question |
 | Result committed before reply | 1 | Saved verdict |
 
-A reservation alone cannot distinguish the first two cases. This deliberately costs an occasional manual decision. The fixture runs the ACP protocol against a local transcript. No subscription or live provider is involved. Multi-seat and builder operations have separate reservation logic and still need their own recovery checks. No in-flight native session is resumed.
+A reservation alone cannot distinguish the first two cases. This deliberately costs an occasional manual decision. The fixture runs the ACP protocol against a local transcript. No subscription or live provider is involved. No in-flight native session is resumed.
+
+### Panel and builder recovery
+
+```sh
+DURABILITY_INTEGRATION=1 go test -count=1 -v ./internal/runtime ./cmd/server \
+  -run '^Test(JudgeCrashRecovery|FactoryAndPanelCrashRecovery|TurnHeartbeatLoss)$'
+```
+
+The [subprocess matrix](../internal/runtime/turn_recovery_test.go) now stops each of five operations at all four boundaries above. All 20 cases passed. Two redeliveries per case produced zero extra ACP prompts. Both committed votes and committed candidate digests survived a lost reply.
+
+| Operation | Reservation exists, no result | How the graph responds |
+| --- | --- | --- |
+| Judge | Hand off to the operator | Retire the stale pass and read again |
+| PanelVote or ReviewPatch | Persist an unavailable vote for the seat | Join the ballot and apply its existing independence rules |
+| BuildPatch or FixPatch | Commit a failed operation for the same token, clear pending and preserve earlier rounds | Take the Asking route without inventing a patch |
+
+The [heartbeat test](../cmd/server/turn_timeout_test.go) ran two complete fixture graphs on the local Temporal service. We stalled one builder and one required reviewer after reservation. Each missed its 15-second heartbeat. Temporal dispatched attempt two for each. Both graphs created an operator Question. Only then did we release the first attempts with a patch and an approval. Neither landed. The database retained zero candidates for the interrupted build and an unavailable Claude vote for the other factory. Temporal also refused both stale activity completions. The two target operations recorded two launches total across four deliveries. The test took 31 seconds.
+
+These five v2 activities permit one infrastructure redelivery. A crash before reservation may still launch the first prompt on redelivery. A crash after reservation can leave paid work unusable. Two failed deliveries can exhaust recovery. An existing scheduled activity keeps the retry policy recorded when it was scheduled. The separate PR delivery child retains its own claims and one-attempt policy.
 
 ## Child result delivery
 
@@ -119,14 +138,14 @@ First pass, 2026-12-31 05:14 UTC. Local commits `e06d43e`, `71ca826` and `1481a1
 Continue with isolated checks. The first pass used this checkout because the runbook path was absent and the peer launcher clones the remote, which lacks the local implementation. Recheck that assumption before sending work to a peer.
 
 1. In `9e26c34` the short deadline, missed wake, pull rollover, existing pull pipeline and replay checks passed. A separate 4h20m deadline test is in progress. Check `.local/durable-soak.log` after 2026-12-31 09:44:43 UTC (04:44 Eastern). Queue `durable1798694682709306000` went offline at 05:24:46 UTC. Do not start another long test. Verify the final assertions before recording a pass.
-2. Cancellation at the start boundary passed. Check whether an interrupted panel or builder reservation can be recovered without launching a second paid turn. Keep effects local and use only counted fixtures.
+2. Start cancellation passed in `53b1a4c`. The interrupted builder, fix, panel, review and Judge checks also passed using only counted fixtures.
 3. Repeat the integrated checks after a gap, compare observations with this log and document any variance. Use additional time for the artifact payload-size comparison and an inventory of remaining gaps.
 
-Run the eleven existing integration checks in a single invocation on a local Mac with Compose. The factory uses an isolated Git checkout and the host's sandbox-exec. Preserve the output in an ignored log and extract the evidence here. Exclude opt-in provider tests.
+Run the thirteen existing integration checks in a single invocation on a local Mac with Compose. The factory uses an isolated Git checkout and the host's sandbox-exec. Preserve the output in an ignored log and extract the evidence here. Exclude opt-in provider tests.
 
 ```sh
 DURABILITY_INTEGRATION=1 go test -count=1 -v \
-  -run '^Test(QuestionUpgrade|QuestionRollover|DeadlineAcrossWorkerLoss|PullRollover|StartRecovery|CancelStart|JudgeCrashRecovery|ContributionTransport|FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover)$' \
+  -run '^Test(QuestionUpgrade|QuestionRollover|DeadlineAcrossWorkerLoss|PullRollover|StartRecovery|CancelStart|JudgeCrashRecovery|FactoryAndPanelCrashRecovery|TurnHeartbeatLoss|ContributionTransport|FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover)$' \
   ./cmd/server ./internal/runtime
 ```
 

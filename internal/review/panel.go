@@ -23,7 +23,7 @@ func registerPanel(reg ir.Registry, base ir.Types) {
 	types["Ballot"] = ir.Decl{Record: ir.Fields{"codex": "Vote", "claude": "Vote", "agy": "Vote"}}
 	registerFactory(reg, types)
 	reg.Activities["ReadPanel"] = ir.Contract{Types: types, Input: "PanelSubject", Output: "Review", InfraAttempts: 3, TimeoutSeconds: 10}
-	reg.Activities["PanelVote"] = ir.Contract{Types: types, Input: "Review", Output: "Vote", InfraAttempts: 1, TimeoutSeconds: 300, ForkResult: "Ballot"}
+	reg.Activities["PanelVote"] = ir.Contract{Types: types, Input: "Review", Output: "Vote", InfraAttempts: 2, TimeoutSeconds: 300, ForkResult: "Ballot"}
 	reg.Activities["TallyPanel"] = ir.Contract{Types: types, Input: "Ballot", Output: "Review", InfraAttempts: 3, TimeoutSeconds: 10}
 }
 

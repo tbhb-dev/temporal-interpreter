@@ -12,7 +12,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Replay older parent and child Temporal histories](docs/verification.md#temporal-history-replay) in the Go suite used by CI. Include a deliberately incompatible workflow and a versioned fix.
 - [x] [Compare a version marker with pinned worker deployments](docs/durability.md#live-upgrades) across a live upgrade while a Question is asleep.
 - [x] [Recover committed v2 starts and single-reviewer turns](docs/durability.md#recovering-starts-and-review-turns) after host loss or uncertain replies.
-- [ ] Extend crash recovery to paid panel and builder reservations.
+- [x] [Recover interrupted panel and builder reservations](docs/durability.md#panel-and-builder-recovery) without launching another agent.
 - [x] Cancel a pending start before or after Temporal accepts it and fence delayed submissions.
 - [x] Recover a missing wake after a command commit and observe a timer firing during worker loss.
 - [x] [Move patch and test bodies out of Temporal histories](docs/durability.md#rustfs-patch-evidence) with opt-in typed RustFS references. Measure history size and replay cost. Test corruption and retention across rollover.

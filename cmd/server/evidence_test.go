@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -18,13 +19,7 @@ import (
 
 func TestFactoryEvidenceHistory(t *testing.T) {
 	ctx, s, key := durabilityHost(t)
-	repo := t.TempDir()
-	t.Setenv("TEST_REPO", repo)
-	for _, args := range [][]string{{"init", "-q"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "--no-gpg-sign", "--allow-empty", "-m", "base"}} {
-		if out, err := exec.CommandContext(ctx, "git", append([]string{"-C", repo, "-c", "core.hooksPath=/dev/null"}, args...)...).CombinedOutput(); err != nil {
-			t.Fatal(err, string(out))
-		}
-	}
+	fixtureRepo(t, ctx)
 	w := worker.New(s.temporal, key, worker.Options{})
 	w.RegisterWorkflow(runtime.InterpretV2)
 	w.RegisterActivity(s.BeginV2)
@@ -104,5 +99,16 @@ func TestFactoryEvidenceHistory(t *testing.T) {
 	}
 	if size[1] >= size[0] {
 		t.Fatal("expected reduced fixture history", size)
+	}
+}
+
+func fixtureRepo(t *testing.T, ctx context.Context) {
+	t.Helper()
+	repo := t.TempDir()
+	t.Setenv("TEST_REPO", repo)
+	for _, args := range [][]string{{"init", "-q"}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "--no-gpg-sign", "--allow-empty", "-m", "base"}} {
+		if out, err := exec.CommandContext(ctx, "git", append([]string{"-C", repo, "-c", "core.hooksPath=/dev/null"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
 	}
 }

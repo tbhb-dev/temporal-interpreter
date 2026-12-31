@@ -65,7 +65,7 @@ func registerFactory(reg ir.Registry, panel ir.Types) {
 		case "ReadFactory":
 			c.Input = "FactoryIssue"
 		case "BuildPatch", "FixPatch", "ReviewPatch":
-			c.InfraAttempts, c.TimeoutSeconds = 1, 300
+			c.InfraAttempts, c.TimeoutSeconds = 2, 300
 			if op == "ReviewPatch" {
 				c.Output, c.ForkResult = "Vote", "Ballot"
 			}

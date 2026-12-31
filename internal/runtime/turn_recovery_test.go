@@ -17,6 +17,7 @@ import (
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
 	"github.com/tbhb-dev/temporal-interpreter/internal/identity"
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
+	"github.com/tbhb-dev/temporal-interpreter/internal/question"
 	"github.com/tbhb-dev/temporal-interpreter/internal/review"
 )
 
@@ -44,6 +45,50 @@ func (p promptCounter) Write(data []byte) (int, error) {
 }
 
 func TestJudgeCrashRecovery(t *testing.T) {
+	testTurnCrash(t, "Judge")
+}
+
+func TestFactoryAndPanelCrashRecovery(t *testing.T) {
+	for _, op := range []string{"PanelVote", "ReviewPatch", "BuildPatch", "FixPatch"} {
+		t.Run(op, func(t *testing.T) { testTurnCrash(t, op) })
+	}
+}
+
+func turnFixture(t *testing.T, op string) review.Record {
+	t.Helper()
+	input := ir.Value{Tag: "Subject", Data: map[string]any{"subject": "durability", "version": 7, "maker": "builder"}}
+	if op == "PanelVote" {
+		input.Tag = "PanelSubject"
+		input.Data["policy"] = "unanimous"
+	} else if op != "Judge" {
+		input = ir.Value{Tag: "FactoryIssue", Data: map[string]any{"number": 1}}
+	}
+	r, err := review.New(input, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if op == "Judge" {
+		if err = r.Apply("ChooseReviewer", review.Reply{}, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r.Factory != nil {
+		if err = r.ApplyPatch("FetchIssue", review.Evidence{Title: "fixture"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if op != "BuildPatch" {
+			a := review.Evidence{Round: review.Round{Patch: "first", Digest: "d1", Source: "fixture", Tests: "checked", Passed: op == "ReviewPatch"}}
+			for _, step := range []string{"BuildPatch", "TestPatch"} {
+				if err = r.ApplyPatch(step, a, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	return r
+}
+
+func testTurnCrash(t *testing.T, op string) {
 	if os.Getenv("DURABILITY_INTEGRATION") != "1" {
 		t.Skip("requires local PostgreSQL")
 	}
@@ -62,17 +107,11 @@ func TestJudgeCrashRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	r, err := review.New(ir.Value{Tag: "Subject", Data: map[string]any{"subject": "durability", "version": 7, "maker": "builder"}}, "fixture")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = r.Apply("ChooseReviewer", review.Reply{}, 0); err != nil {
-		t.Fatal(err)
-	}
-	c := ir.Call{Token: "op-1", Activity: "Judge", Invocation: engine.Invocation{Input: r.Snapshot()}}
+	r := turnFixture(t, op)
+	c := ir.Call{Token: "op-1", Activity: op, Invocation: engine.Invocation{ID: "claude", Input: r.Snapshot()}}
 	if child {
 		stage := os.Getenv("DURABILITY_TURN_FAULT")
-		_, err = review.Execute(ctx, db, stage, c, func(_ context.Context, _ review.Record) (review.Reply, error) {
+		prompt := func() string {
 			if stage == "reserved" {
 				os.Exit(72)
 			}
@@ -89,8 +128,13 @@ func TestJudgeCrashRecovery(t *testing.T) {
 			if stage == "output" {
 				os.Exit(72)
 			}
-			return review.Reply{Verdict: value}, nil
-		}, nil)
+			return value
+		}
+		_, err = review.Execute(ctx, db, stage, c, func(context.Context, review.Record) (review.Reply, error) {
+			return review.Reply{Verdict: prompt()}, nil
+		}, func(context.Context, review.Record) (review.Evidence, error) {
+			return review.Evidence{Round: review.Round{Patch: prompt(), Digest: "d2", Source: "fixture"}}, nil
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -120,19 +164,29 @@ func TestJudgeCrashRecovery(t *testing.T) {
 		if _, err = db.Exec("INSERT INTO reviews(run_id,state) VALUES($1,$2)", stage, raw); err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestJudgeCrashRecovery$")
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+strings.ReplaceAll(t.Name(), "/", "$/^")+"$")
 		cmd.Env = append(os.Environ(), "DURABILITY_TURN_CHILD="+schema, "DURABILITY_TURN_FAULT="+stage)
 		out, err := cmd.CombinedOutput()
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) || exit.ExitCode() != 72 {
 			t.Fatalf("%s: %v %s", stage, err, out)
 		}
-		result, err := review.Execute(ctx, db, stage, c, func(context.Context, review.Record) (review.Reply, error) {
-			t.Fatal("redelivery started another prompt")
-			return review.Reply{}, nil
-		}, nil)
-		if err != nil {
-			t.Fatal(err)
+		recoverTurn := func() question.Result {
+			result, err := review.Execute(ctx, db, stage, c, func(context.Context, review.Record) (review.Reply, error) {
+				t.Fatal("redelivery started another prompt")
+				return review.Reply{}, nil
+			}, func(context.Context, review.Record) (review.Evidence, error) {
+				t.Fatal("redelivery started another builder")
+				return review.Evidence{}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return result
+		}
+		result := recoverTurn()
+		if again := recoverTurn(); again.Superseded != result.Superseded || again.Value.Data["verdict"] != result.Value.Data["verdict"] || again.Value.Data["stage"] != result.Value.Data["stage"] {
+			t.Fatal("unstable redelivery", result, again)
 		}
 		var prompts int
 		var escalated bool
@@ -143,9 +197,28 @@ func TestJudgeCrashRecovery(t *testing.T) {
 		if stage == "reserved" {
 			expected = 0
 		}
-		if prompts != expected || escalated != (stage != "committed") || result.Superseded != escalated || !escalated && result.Value.Data["verdict"] != "approve" {
-			t.Fatal(stage, prompts, escalated, result)
+		if prompts != expected {
+			t.Fatal(stage, prompts)
 		}
-		t.Log(stage, prompts, escalated)
+		committed := stage == "committed"
+		switch op {
+		case "Judge":
+			if escalated == committed || result.Superseded != escalated || committed && result.Value.Data["verdict"] != "approve" {
+				t.Fatal(stage, escalated, result)
+			}
+		case "BuildPatch", "FixPatch":
+			if committed && (result.Value.Data["stage"] != "Testing" || result.Value.Data["digest"] != "d2") || !committed && result.Value.Data["stage"] != "Asking" {
+				t.Fatal(stage, result)
+			}
+		case "PanelVote", "ReviewPatch":
+			want := "unavailable"
+			if committed {
+				want = "approve"
+			}
+			if result.Value.Data["verdict"] != want {
+				t.Fatal(stage, result)
+			}
+		}
+		t.Log(stage, prompts, result.Value.Data["stage"], result.Value.Data["verdict"], escalated)
 	}
 }

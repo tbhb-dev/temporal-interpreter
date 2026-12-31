@@ -93,9 +93,9 @@ func TestFactoryBrokerFailureAsks(t *testing.T) {
 	if err = r.ApplyPatch("FetchIssue", Evidence{Attempts: 3}, errors.New("unavailable")); err != nil || r.Stage != "Asking" || r.Factory.FetchAttempts != 3 || r.CanRun("BuildPatch") {
 		t.Fatal(err, r)
 	}
-	for _, op := range []string{"FetchIssue", "BuildPatch", "FixPatch", "ReviewPatch"} {
-		if Registry().Activities[op].InfraAttempts != 1 {
-			t.Fatalf("unexpected Temporal retry for %s", op)
+	for op, attempts := range map[string]int{"FetchIssue": 1, "TestPatch": 1, "BuildPatch": 2, "FixPatch": 2, "ReviewPatch": 2, "PanelVote": 2} {
+		if Registry().Activities[op].InfraAttempts != attempts {
+			t.Fatalf("unexpected Temporal delivery limit for %s", op)
 		}
 	}
 }
