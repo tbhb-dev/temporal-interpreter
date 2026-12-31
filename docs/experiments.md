@@ -594,3 +594,9 @@ With a host limit of one pass and sixteen available slots, all 64 children compl
 [Measure a smaller normalization definition](durability.md#does-a-script-child-need-the-entire-parent)
 
 Keeping the normalization body and all type declarations saved 85,632 bytes across 64 starts and preserved the doubled scores. A parent-only registered activity prevented the script child from compiling on a worker lacking the operation. The smaller definition has a distinct revision.
+
+## 2026-12-31 · A smaller start can produce a larger history
+
+[Replay a script with a missing or changed definition](durability.md#where-does-the-pinned-definition-live)
+
+Passing a revision cut the start input from 2,167 to 195 bytes. A worker preload required the original definition at replay. An Activity result preserved replay and made the history larger than inline delivery. Both reference paths rejected a changed script before fresh execution.

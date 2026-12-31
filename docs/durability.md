@@ -92,6 +92,22 @@ The smaller graph saved 85,632 argument bytes. Unlike the live run above, this t
 
 The original Batch graph has a withdrawal interrupt. The compiler rejects a registered activity alongside that interrupt, so the catalog comparison adds a preflight only to the smaller parent. [Scoped](../internal/runtime/scope.go) compiles the supplied graph before selecting the child body. Even a parent operation the child never invokes must resolve. Shipping a smaller definition can remove that dependency for this isolated script. It also changes the graph revision. A real adapter would need to preserve the parent revision and verify the child definition against it. This test neither executes a reduced parent as a replacement for Batch nor implements a general graph transformation.
 
+### Where does the pinned definition live?
+
+Run `VISIBILITY_INTEGRATION=1 mise x aqua:temporalio/cli@1.9.1 -- go test -race -count=3 -v ./cmd/server -run '^TestScopedReference$'` with [the reference fixture](../cmd/server/scoped_reference_test.go). Start a wrapper around Scoped directly on a disposable server. Pass the canonical Batch revision and a Job with score 7. Resolve the full definition from start arguments, immutable worker data or an Activity. Check the revision before compiling. All three returned 14 and replayed on matching workers.
+
+| Source | Start input bytes | Events | History bytes | Replay with source missing or changed |
+| --- | ---: | ---: | ---: | --- |
+| Inline | 2,167 | 11 | 3,780–3,792 | Passed |
+| Worker preload | 195 | 11 | 1,825 | Schedule mismatch |
+| Fetch Activity | 195 | 17 | 4,518 | Passed |
+
+Three repetitions. Sizes use protobuf serialization of the start input and the complete workflow history including that input. Worker and queue metadata vary. These are standalone runs, excluding any parent, persistence overhead and compression. Both reference variants encode an empty definition as null.
+
+Replace doubling with a compilable tripling script under the old pin, or return no definition. Fresh inline starts still used their own copy. Both reference paths refused to schedule InvokeV2. Replay of the original preload history failed at the recorded Activity schedule (TMPRL1100) because the revision guard now returned early. Replay of Fetch recovered the original definition from the recorded result. Missing means an empty response here, without a network outage or retries.
+
+The preload saved history bytes at the cost of keeping matching worker data for replay. Fetch saved start bytes while adding six events and a full definition to each history. The check trusts the supplied pin. It does not establish which revision a caller may choose.
+
 ## Recovering starts and review turns
 
 The first two live upgrade and rollover checks landed in `e06d43e`. With local Compose running, repeat the four boundary tests together.
