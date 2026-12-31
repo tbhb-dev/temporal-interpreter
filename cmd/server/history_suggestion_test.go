@@ -22,14 +22,13 @@ import (
 	"go.temporal.io/sdk/worker"
 )
 
-// Model a short pass (read, wait) and a longer one (read, find, choose,
-// send, wait). The expired timer keeps the measurement independent of wakes.
-func TestHistorySuggestion(t *testing.T) {
+func historyServer(t *testing.T) (context.Context, client.Client) {
+	t.Helper()
 	if os.Getenv("VISIBILITY_INTEGRATION") != "1" {
 		t.Skip("starts isolated Temporal CLI server")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	path, err := exec.LookPath("temporal")
 	if err != nil {
 		t.Fatal(err)
@@ -38,13 +37,20 @@ func TestHistorySuggestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
+	t.Cleanup(func() {
 		if err := server.Stop(); err != nil {
 			t.Error(err)
 		}
-	}()
+	})
 	c := server.Client()
-	defer c.Close()
+	t.Cleanup(c.Close)
+	return ctx, c
+}
+
+// Model a short pass (read, wait) and a longer one (read, find, choose,
+// send, wait). The expired timer keeps the measurement independent of wakes.
+func TestHistorySuggestion(t *testing.T) {
+	ctx, c := historyServer(t)
 	for _, tc := range []struct {
 		name  string
 		limit int

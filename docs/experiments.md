@@ -582,3 +582,9 @@ SDK replay accepted changing ReadReview from three attempts to one. A fresh acti
 [Four history count trials](durability.md#how-far-past-a-history-suggestion)
 
 With the count suggestion set to 55, the first flagged task was at event 57. Runs ended at 71 or 89 events depending on the pass. The legacy input stayed in one run through 161 events. A one-pass bound rolled before the suggestion.
+
+## 2026-12-31 · One pass can keep starting children
+
+[One, sixteen and sixty-four attached children](durability.md#a-suggestion-inside-one-fan-out)
+
+With a host limit of one pass and sixteen available slots, all 64 children completed in one parent run. The parent issued 48 starts after the first rollover suggestion. Copies of the definition made up 40,832 of the 46,838 child argument bytes.

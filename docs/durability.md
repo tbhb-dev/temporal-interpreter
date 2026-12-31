@@ -60,6 +60,23 @@ The first flagged task preceded the end of its run by 14 or 32 events depending 
 
 The fixture counts work and history shape. BeginV2 returns zero, Record is a no-op and the scripted activities hold only an in-memory read counter. The separate rollover tests cover stored offsets, deadlines and recovery. Event counts are observations on this binary, not a portable threshold.
 
+### A suggestion inside one fan-out
+
+Run [TestFanoutHistory](../cmd/server/fanout_history_test.go) on the same temporary server configuration with `VISIBILITY_INTEGRATION=1 mise x aqua:temporalio/cli@1.9.1 -- go test -race -count=3 -v ./cmd/server -run '^TestFanoutHistory$'`.
+
+Keep the Batch example's normalization foreach and end immediately after the join. Set the host bound to one pass. Send scores 0 through N−1 to real Scoped children on the local worker. Count parent history events and sum their encoded protobuf sizes. Count child start arguments separately by summing payload data bytes, including the scope name. Check that each child carries one exact copy of the compact parent definition and that every output is doubled in input order.
+
+| Items / concurrency | Parent events | First flagged task | Starts after flag | Definition / argument bytes | Parent event bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 / 1 | 44 | None | 0 | 637 / 732 | 7,045 |
+| 16 / 1 | 179 | 56 | 11 | 10,192 / 11,718 | 38,362–38,379 |
+| 16 / 16 | 89–95 | 60–69 | 0 | 10,208 / 11,702 | 29,228–29,853 |
+| 64 / 16 | 251–272 | 64–69 | 48 | 40,832 / 46,838 | 102,737–104,917 |
+
+Three runs per row. The single pass completed all children and ended without rolling over. At width 16 all sixteen starts could precede the suggestion. At 64 items the parent still scheduled 48 after it. Different batching changed event counts, while 87% of child argument bytes in the last row were copies of the graph.
+
+This counts parent initiation events, including their payloads. Do not add the argument column to the parent total. These measurements exclude child histories, storage overhead and compression. The low threshold is a suggestion, and this trial deliberately never approaches a hard service limit.
+
 ## Recovering starts and review turns
 
 The first two live upgrade and rollover checks landed in `e06d43e`. With local Compose running, repeat the four boundary tests together.
