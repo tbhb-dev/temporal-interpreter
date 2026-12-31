@@ -1,0 +1,10 @@
+{
+ "version":2,"name":"Independent publication","budget":3,"input":"Key","entry":{"to":"reconcile"},
+ "types":{"Key":{"record":{"id":"string"}},"State":{"record":{"phase":"Phase","due":"int"}},"Phase":{"enum":["ensure","stop","waiting","withdrawn","dropped"]}},
+ "nodes":[
+  {"id":"reconcile","kind":"activity","activity":"ReconcileDestination","input":"Key","routes":[
+   {"when":"out.phase == 'waiting'","to":"sleep"},{"to":"done"}]},
+  {"id":"sleep","kind":"wait","input":"State","until":"due"},
+  {"id":"done","kind":"end","input":"State"}
+ ]
+}

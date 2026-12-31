@@ -1,0 +1,12 @@
+{
+ "version":2,"name":"Release recovery","budget":4,"input":"Key","entry":{"to":"read"},
+ "types":{"Key":{"record":{"id":"string"}},"State":{"record":{"phase":"Phase","due":"int"}},"Phase":{"enum":["ensure","stop","waiting","withdrawn","dropped"]}},
+ "nodes":[
+  {"id":"read","kind":"activity","activity":"ReadRelease","input":"Key","routes":[
+   {"when":"out.phase == 'ensure'","to":"ensure"},{"when":"out.phase == 'stop'","to":"stop"},{"to":"done"}]},
+  {"id":"ensure","kind":"activity","activity":"EnsurePublication","input":"State","routes":[{"to":"sleep"}]},
+  {"id":"stop","kind":"activity","activity":"StopBuild","input":"State","routes":[{"to":"sleep"}]},
+  {"id":"sleep","kind":"wait","input":"State","until":"due"},
+  {"id":"done","kind":"end","input":"State"}
+ ]
+}

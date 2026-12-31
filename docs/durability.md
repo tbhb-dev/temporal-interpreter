@@ -96,6 +96,21 @@ The [heartbeat test](../cmd/server/turn_timeout_test.go) ran two complete fixtur
 
 These five v2 activities permit one infrastructure redelivery. A crash before reservation may still launch the first prompt on redelivery. A crash after reservation can leave paid work unusable. Two failed deliveries can exhaust recovery. An existing scheduled activity keeps the retry policy recorded when it was scheduled. The separate PR delivery child retains its own claims and one-attempt policy.
 
+## Independent work after parent loss
+
+[Release graph](../cmd/server/testdata/release.json) · [Publication graph](../cmd/server/testdata/publication.json) · [Fault injection](../cmd/server/release_boundary_test.go)
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=1 -v ./cmd/server -run '^TestReleaseOwnership$'` against local Compose. The [isolated host](../cmd/server/operations_test.go) binds operations to the real v2 interpreter on a fresh Temporal queue. The tests use a disposable PostgreSQL schema and normal event recording. The build system and destination are fixture records. No real release is touched.
+
+| Interruption | Recovery observed |
+| --- | --- |
+| Lose a successful start reply, terminate Release and withdraw | The retry and replacement found the same independent Publication by ID. Four start or wake calls reached one execution. A clean read left the unknown write outstanding. Its late arrival triggered one removal. |
+| Stop after committing withdrawal before the first start | A single sweep of unsettled records started Release. It found the missing Publication and had it remove the release. |
+| Drop while a build runs, terminate Release before confirmation | The proposed settlement rule kept the record visible. Two stop requests targeted the same build. Release finished only after the fixture confirmed termination. |
+
+Both workflows use typed registered calls, guarded routes, wait and end. The host starts Publication independently via Signal-With-Start. There is no Temporal parent link to transfer. We terminated a workflow and seeded a crash state, without killing a server process. The fixture models one destination, one in-flight write and a known build key. It omits real permit enforcement, defect creation, operator overrides and concurrent publishers. It cannot establish what an external registry guarantees.
+
+
 ## Child result delivery
 
 Run `DURABILITY_INTEGRATION=1 go test -count=1 -v ./internal/runtime -run '^TestContributionTransport$'`. The [comparison](../internal/runtime/contribution_test.go) isolates one join with two attached leaves from Score tree. Both modes use the same six records, mapped in activities and reduced in partition order. The signal version targets an exact parent run and waits for signal acceptance before child close. The parent can then drain buffered contributions, filtering by path and attempt. Both transports wait for child cleanup.
