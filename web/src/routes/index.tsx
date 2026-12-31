@@ -15,6 +15,10 @@ const CodeMirror = lazy(() => import("@uiw/react-codemirror"));
 import { json } from "@codemirror/lang-json";
 import change from "../../../examples/change.json";
 import issue from "../../../examples/issue.json";
+import { GroupSteps, WireTools, type Plan } from "../structure";
+import { Deliveries } from "../deliveries";
+import { Evidence } from "../evidence";
+import { capture, type ForkSeed } from "../fixtures";
 import { Verify } from "../verify";
 import { subscribe } from "../events";
 import { ReviewPanel, type Review } from "../review";
@@ -125,6 +129,8 @@ type Run = {
     generation: number;
     closed: boolean;
     inbox: {
+      delivery: string;
+      first_step?: number;
       seq: number;
       kind: string;
       disposition: string | null;
@@ -188,7 +194,12 @@ function parseEditor(label: string, source: string) {
   }
 }
 function Studio() {
-  const [text, write] = useState(""),
+  const [text, replace] = useState(""),
+    [past, back] = useState<string[]>([]),
+    [future, ahead] = useState<string[]>([]),
+    [plan, preview] = useState<Plan>(),
+    [cursor, move] = useState<number>(),
+    [seed, seedFrom] = useState<ForkSeed & { input: string }>(),
     [drafts, setDrafts] = useState<Record<string, string>>({}),
     [provider, setProvider] = useState("fixture");
   const [streams, setStreams] = useState<Record<string, string>>({});
@@ -206,6 +217,43 @@ function Studio() {
   >([]);
   const [prompt, steer] = useState(""),
     [pending, busy] = useState(false);
+  function write(value: string) {
+    if (value === text) return;
+    back((old) => [...old.slice(-39), text]);
+    ahead([]);
+    replace(value);
+    preview(undefined);
+  }
+  function undo(redo: boolean) {
+    const stack = redo ? future : past;
+    if (!stack.length) return;
+    if (redo) {
+      back([...past, text]);
+      ahead(future.slice(0, -1));
+    } else {
+      ahead([...future, text]);
+      back(past.slice(0, -1));
+    }
+    replace(stack.at(-1)!);
+    select("");
+    preview(undefined);
+    tell("");
+  }
+  const [applying, lock] = useState(false);
+  async function applyPlan() {
+    if (!plan) return;
+    lock(true);
+    tell("");
+    try {
+      await api("validate", plan.definition);
+      write(pretty(plan.definition));
+      select(plan.focus);
+    } catch (e) {
+      error(e as Error);
+    } finally {
+      lock(false);
+    }
+  }
   function error(e: Error) {
     tell(e.message);
   }
@@ -213,26 +261,36 @@ function Studio() {
     inspectEdge(undefined);
     setSelection(id);
   }
-  function choose(key: string) {
+  function choose(key: string, step?: number) {
     setID(key);
     const url = new URL(window.location.href);
-    url.hash = key ? "run/" + encodeURIComponent(key) : "";
+    url.hash = key
+      ? "run/" + encodeURIComponent(key) + (step ? "/step/" + step : "")
+      : "";
     window.history.replaceState(window.history.state, "", url);
   }
   function load(d: unknown) {
     setProvider("fixture");
     choose("");
-    write(pretty(d));
+    replace(pretty(d));
+    back([]);
+    ahead([]);
+    preview(undefined);
+    move(undefined);
+    seedFrom(undefined);
+    viewAs("Canvas");
     select(project(d).entry);
     tell("");
   }
   useEffect(() => {
     Promise.all([api("example"), api("revisions")])
       .then(([x, rows]) => {
-        const link = window.location.hash.match(/^#run\/([a-zA-Z0-9_-]+)$/);
+        const link = window.location.hash.match(
+          /^#run\/([a-zA-Z0-9_-]+)(?:\/step\/([1-9][0-9]*))?$/,
+        );
         if (link) {
-          write(pretty(x.definition));
-          open(link[1]);
+          replace(pretty(x.definition));
+          open(link[1], link[2] ? Number(link[2]) : undefined);
         } else load(x.definition);
         history(rows);
       })
@@ -282,6 +340,30 @@ function Studio() {
   const active = id && run?.id === id ? run : undefined;
   const events = active?.events ?? [];
   const last = events.at(-1);
+  const visits = Array.from(
+    new Map(events.map((e) => [e.call.step, e])).values(),
+  );
+  const at =
+    cursor === undefined
+      ? visits.length - 1
+      : visits.findIndex((e) => e.call.step === cursor);
+  const current = visits[at];
+  useEffect(() => {
+    if (active && cursor !== undefined && at < 0) {
+      choose(active.id);
+      move(undefined);
+      tell("That step is unavailable. Showing the latest visit.");
+    }
+  }, [active, cursor, at]);
+  const visible =
+    cursor === undefined ? events : events.filter((e) => e.call.step <= cursor);
+  function seek(step?: number) {
+    choose(id, step);
+    move(step);
+    select("");
+    tell("");
+  }
+
   let d: Definition | undefined;
   try {
     const v = project(active?.definition ?? JSON.parse(text));
@@ -389,10 +471,13 @@ function Studio() {
   function setInput(value: string) {
     setDrafts((old) => ({ ...old, [contract]: value }));
   }
-  const selected = selection || last?.call.id || d?.entry || "";
+  const selected = selection || current?.call.id || d?.entry || "";
   const step = d?.nodes.find((n) => n.id === selected);
-  function open(key: string) {
-    choose(key);
+  function open(key: string, step?: number) {
+    move(step);
+    seedFrom(undefined);
+    preview(undefined);
+    choose(key, step);
     select("");
     tell("");
     viewAs("Canvas");
@@ -478,6 +563,29 @@ function Studio() {
       }),
     );
   }
+  function forkHistory() {
+    if (!d || !active || !current) return;
+    try {
+      let start = 0,
+        end = visits.length;
+      if (active.pull) {
+        for (let i = 0; i < visits.length; i++) {
+          if (visits[i].call.id !== d.entry) continue;
+          if (i <= at) start = i;
+          else {
+            end = i;
+            break;
+          }
+        }
+      }
+      const initial = active.pull ? visits[start].call.input : active.input;
+      const data = capture(d, visits.slice(start, end), at - start);
+      seedFrom({ ...data, input: pretty(initial) });
+      viewAs("Verify");
+    } catch (e) {
+      error(e as Error);
+    }
+  }
   const waiting = active?.status === "waiting";
   async function command(kind: string, value: unknown) {
     try {
@@ -493,7 +601,7 @@ function Studio() {
       : undefined;
 
   return (
-    <main>
+    <main inert={applying}>
       <header>
         <div className="brand">
           <span>
@@ -513,10 +621,20 @@ function Studio() {
         <aside className="library">
           <h4>Workspace</h4>
           <button
-            className={"row " + (!id ? "current" : "")}
+            className={"row " + (!id && view !== "Deliveries" ? "current" : "")}
             onClick={() => open("")}
           >
             <DashboardIcon /> Workflow editor
+          </button>
+          <button
+            className={"row " + (view === "Deliveries" ? "current" : "")}
+            onClick={() => {
+              viewAs("Deliveries");
+              preview(undefined);
+            }}
+          >
+            <LayersIcon />
+            GitHub deliveries
           </button>
           <select
             aria-label="Load example"
@@ -601,74 +719,157 @@ function Studio() {
           ))}
           {!runs.length && <p>No executions yet.</p>}
         </aside>
-        <section className={view === "Verify" ? "verifySection" : ""}>
-          <div className="toolbar">
-            <SegmentedControl.Root value={view} onValueChange={viewAs}>
-              <SegmentedControl.Item value="Canvas">
-                <DashboardIcon /> Canvas
-              </SegmentedControl.Item>
-              <SegmentedControl.Item value="JSON">
-                <CodeIcon /> JSON
-              </SegmentedControl.Item>
-              {!id && (
-                <SegmentedControl.Item value="Verify">
-                  <CheckCircledIcon /> Verify
+        <section
+          className={
+            view === "Verify" || view === "Deliveries" ? "verifySection" : ""
+          }
+        >
+          {view === "Deliveries" ? (
+            <div className="toolbar">
+              <b>GitHub deliveries</b>
+              <Button
+                size="1"
+                className="actions"
+                variant="soft"
+                onClick={() => viewAs("Canvas")}
+              >
+                Return to canvas
+              </Button>
+            </div>
+          ) : (
+            <div className="toolbar">
+              <SegmentedControl.Root
+                value={view}
+                onValueChange={(v) => {
+                  viewAs(v);
+                  seedFrom(undefined);
+                  preview(undefined);
+                }}
+              >
+                <SegmentedControl.Item value="Canvas">
+                  <DashboardIcon /> Canvas
                 </SegmentedControl.Item>
-              )}
-            </SegmentedControl.Root>
-            {view !== "Verify" ? (
-              <div className="actions">
-                {id ? (
-                  <>
-                    <Badge color={waiting ? "amber" : "iris"}>
-                      {active?.status ?? "loading"}
-                    </Badge>
-                    <Button variant="soft" onClick={() => open("")}>
-                      Back to editor
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button
-                      disabled={pending}
-                      variant="ghost"
-                      onClick={() => act("validate")}
-                    >
-                      <CheckCircledIcon /> Validate
-                    </Button>
-                    <Button
-                      disabled={pending}
-                      variant="outline"
-                      onClick={() => act("save")}
-                    >
-                      Save
-                    </Button>
-                    <Button disabled={pending} onClick={() => act("run")}>
-                      <PlayIcon />{" "}
-                      {selectedProvider === "factory-acp"
-                        ? "Run live factory"
-                        : selectedProvider === "panel-acp"
-                          ? "Run live panel"
-                          : "Run"}
-                    </Button>
-                  </>
+                <SegmentedControl.Item value="JSON">
+                  <CodeIcon /> JSON
+                </SegmentedControl.Item>
+                {(!id || view === "Verify") && (
+                  <SegmentedControl.Item value="Verify">
+                    <CheckCircledIcon /> Verify
+                  </SegmentedControl.Item>
                 )}
-              </div>
-            ) : (
-              <span className="actions">Offline · virtual time</span>
-            )}
-          </div>
-          {notice && (
+              </SegmentedControl.Root>
+              {view !== "Verify" ? (
+                <div className="actions">
+                  {id ? (
+                    <>
+                      <Badge color={waiting ? "amber" : "iris"}>
+                        {active?.status ?? "loading"}
+                      </Badge>
+                      <Button variant="soft" onClick={() => open("")}>
+                        Back to editor
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      {view === "Canvas" && (
+                        <div className="miniBar">
+                          <Button
+                            size="1"
+                            variant="ghost"
+                            disabled={!past.length || pending}
+                            onClick={() => undo(false)}
+                          >
+                            Undo
+                          </Button>
+                          <Button
+                            size="1"
+                            variant="ghost"
+                            disabled={!future.length || pending}
+                            onClick={() => undo(true)}
+                          >
+                            Redo
+                          </Button>
+                        </div>
+                      )}
+                      <Button
+                        disabled={pending}
+                        variant="ghost"
+                        onClick={() => act("validate")}
+                      >
+                        <CheckCircledIcon /> Validate
+                      </Button>
+                      <Button
+                        disabled={pending}
+                        variant="outline"
+                        onClick={() => act("save")}
+                      >
+                        Save
+                      </Button>
+                      <Button disabled={pending} onClick={() => act("run")}>
+                        <PlayIcon />{" "}
+                        {selectedProvider === "factory-acp"
+                          ? "Run live factory"
+                          : selectedProvider === "panel-acp"
+                            ? "Run live panel"
+                            : "Run"}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <span className="actions">
+                  Offline ·{" "}
+                  {id ? (
+                    <Button
+                      variant="soft"
+                      size="1"
+                      onClick={() => {
+                        seedFrom(undefined);
+                        viewAs("Canvas");
+                      }}
+                    >
+                      Return to run
+                    </Button>
+                  ) : (
+                    "virtual time"
+                  )}
+                </span>
+              )}
+            </div>
+          )}
+          {notice && view !== "Deliveries" && (
             <button className="notice" onClick={() => tell("")}>
               {notice} ×
             </button>
           )}
-          {view === "Verify" ? (
+          {plan && !id && (
+            <div className="proposal">
+              <b>{plan.title}</b>
+              <span>{plan.description}</span>
+              <div className="miniBar">
+                <Button size="1" disabled={pending} onClick={applyPlan}>
+                  Validate and apply
+                </Button>
+                <Button
+                  size="1"
+                  variant="soft"
+                  disabled={pending}
+                  onClick={() => preview(undefined)}
+                >
+                  Dismiss
+                </Button>
+              </div>
+            </div>
+          )}
+          {view === "Deliveries" ? (
+            <Deliveries open={open} />
+          ) : view === "Verify" ? (
             d ? (
               <Verify
-                key={text + input}
-                draft={text}
-                input={input}
+                key={active ? id : text + input}
+                seed={seed}
+                draft={active ? pretty(active.definition) : text}
+                input={seed?.input ?? input}
                 post={api}
               />
             ) : (
@@ -692,17 +893,120 @@ function Studio() {
                     key={id || d.name}
                     def={d}
                     selected={selected}
-                    events={events}
-                    votes={active?.review?.votes}
-                    select={select}
+                    events={visible}
+                    follow={cursor !== undefined ? true : undefined}
+                    votes={
+                      cursor === undefined ? active?.review?.votes : undefined
+                    }
+                    select={(node) => {
+                      if (active) {
+                        const hit =
+                          visible.filter((e) => e.call.id === node).at(-1) ??
+                          events.find((e) => e.call.id === node);
+                        if (hit) seek(hit.call.step);
+                      }
+                      select(node);
+                    }}
                     edge={edge}
                     inspect={chooseEdge}
-                    edit={id || v2 ? undefined : (next) => write(pretty(next))}
+                    edit={
+                      id
+                        ? undefined
+                        : (source, key, target) => {
+                            const n = d.nodes.find((x) => x.id === source)!;
+                            const rows = n.routes ?? [];
+                            const i = key
+                              ? Number(key.split("/")[1])
+                              : rows.length
+                                ? rows.length - 1
+                                : 0;
+                            if (
+                              !Number.isInteger(i) ||
+                              i < 0 ||
+                              i > rows.length ||
+                              ["fork", "race", "loop"].includes(n.kind)
+                            ) {
+                              tell("Choose an ordinary route to reconnect");
+                              return;
+                            }
+                            const routes = rows.slice();
+                            routes[i] = { ...rows[i], to: target };
+                            preview({
+                              title: "Connect",
+                              description:
+                                source +
+                                " → " +
+                                target +
+                                (rows[i]
+                                  ? " · Replaces " +
+                                    rows[i].to +
+                                    " and keeps its condition and binding."
+                                  : ""),
+                              definition: {
+                                ...raw,
+                                nodes: raw.nodes.map((x: Step) =>
+                                  x.id === source ? { ...x, routes } : x,
+                                ),
+                              },
+                              focus: source,
+                            });
+                          }
+                    }
                   />
                 ) : (
                   <p>Open JSON to finish the definition.</p>
                 )}
               </div>
+              {current && view === "Canvas" && (
+                <div className="scrubber">
+                  <div className="miniBar">
+                    <Button
+                      variant="soft"
+                      size="1"
+                      disabled={at <= 0}
+                      onClick={() => seek(visits[at - 1].call.step)}
+                    >
+                      Previous
+                    </Button>
+                    <select
+                      aria-label="Execution visit"
+                      value={current.call.step}
+                      onChange={(e) => seek(+e.target.value)}
+                    >
+                      {visits.map((t) => (
+                        <option value={t.call.step} key={t.call.step}>
+                          #{t.call.step} · {t.call.id} · visit {t.call.visit} ·{" "}
+                          {t.exit ?? t.phase}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      variant="soft"
+                      size="1"
+                      disabled={at >= visits.length - 1}
+                      onClick={() => seek(visits[at + 1].call.step)}
+                    >
+                      Next
+                    </Button>
+                    <Button variant="ghost" size="1" onClick={() => seek()}>
+                      Latest
+                    </Button>
+                  </div>
+                  <div className="visitTrack">
+                    {visits.map((t, i) => (
+                      <button
+                        key={t.call.step}
+                        title={"Step " + t.call.step + " · " + t.call.id}
+                        aria-current={i === at ? "step" : undefined}
+                        onClick={() => seek(t.call.step)}
+                        className={i === at ? "now" : i < at ? "passed" : ""}
+                      >
+                        {t.call.id}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <footer>
                 IR v{d?.version} <span>·</span> {d?.nodes.length} nodes{" "}
                 <span>·</span> {d?.budget} step limit
@@ -715,18 +1019,80 @@ function Studio() {
             </>
           )}
         </section>
-        {view !== "Verify" && (
-          <aside className="details">
+        {view !== "Verify" && view !== "Deliveries" && (
+          <aside
+            className="details"
+            key={id + "-" + selected + "-" + edge?.key}
+          >
+            {active && current && d && view === "Canvas" && (
+              <>
+                {v2 && (
+                  <div className="forkRun">
+                    {d.nodes.some((n) => n.activity === "ReadQuestion") ||
+                    visits.some((t) =>
+                      [
+                        "superseded",
+                        "resumed",
+                        "interrupted",
+                        "canceled",
+                      ].includes(t.phase),
+                    ) ? (
+                      <p>
+                        This history needs a wake or interruption scenario. Use
+                        Verify in the editor.
+                      </p>
+                    ) : (
+                      <>
+                        <Button size="1" variant="soft" onClick={forkHistory}>
+                          Fork simulation from here
+                        </Button>
+                        <p>
+                          Offline · reuses fixture values.{" "}
+                          {active.review && "Activity state is simulated. "}{" "}
+                          Review before exporting.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
+                {!edge &&
+                  d.nodes
+                    .filter(
+                      (n) => n.id === current.call.id && selected === n.id,
+                    )
+                    .map((n) => (
+                      <Evidence
+                        key={n.id}
+                        node={n}
+                        t={current}
+                        root={active.pull ? undefined : active.input}
+                        visits={visits}
+                        seek={seek}
+                        inspect={chooseEdge}
+                      />
+                    ))}
+              </>
+            )}
             {edge && d ? (
-              <EdgeInspector
-                def={d}
-                edge={edge}
-                trace={events
-                  .filter((e) => e.call.id === edge.source && !!e.next)
-                  .at(-1)}
-                select={chooseEdge}
-                write={id ? undefined : updateNode}
-              />
+              <>
+                {!id && v2 && (
+                  <WireTools edge={edge} def={d} raw={raw} propose={preview} />
+                )}
+                <EdgeInspector
+                  def={d}
+                  edge={edge}
+                  raw={raw}
+                  propose={preview}
+                  root={active?.pull ? undefined : active?.input}
+                  visits={visits}
+                  seek={seek}
+                  trace={visible
+                    .filter((e) => e.call.id === edge.source)
+                    .at(-1)}
+                  select={chooseEdge}
+                  write={id ? undefined : updateNode}
+                />
+              </>
             ) : (
               <>
                 {id ? (
@@ -805,6 +1171,17 @@ function Studio() {
                         <h4>Recent deliveries</h4>
                         {active.pull.inbox.map((item) => (
                           <p key={item.seq}>
+                            <code>{item.delivery}</code>
+                            {item.first_step && (
+                              <Button
+                                variant="ghost"
+                                size="1"
+                                onClick={() => seek(item.first_step)}
+                              >
+                                Step {item.first_step}
+                              </Button>
+                            )}
+                            <br />
                             <b>{item.reason ?? item.kind}</b> →{" "}
                             {item.disposition ?? "pending"}
                             <br />
@@ -821,138 +1198,164 @@ function Studio() {
                         ))}
                       </>
                     )}
-                    {active?.review && (
-                      <ReviewPanel
-                        r={active.review}
-                        streams={streams}
-                        open={open}
-                        advance={() =>
-                          command("review", {
-                            id: crypto.randomUUID(),
-                            version: active.review!.current + 1,
-                          })
-                        }
-                      />
-                    )}
-                    {active &&
-                      d?.on &&
-                      !["failed", "completed", "canceled", "rejected"].includes(
-                        active.status,
-                      ) && (
-                        <div className="questionPanel">
-                          <h4>Workflow interrupts</h4>
-                          {Object.keys(d.on).map((event) => (
-                            <Button
-                              size="1"
-                              variant="soft"
-                              color="amber"
-                              key={event}
-                              onClick={() => command("interrupt", { event })}
-                            >
-                              {event}
-                            </Button>
-                          ))}
-                        </div>
-                      )}
-                    {selecting && (
-                      <div className="questionPanel">
-                        <h4>Waiting for an event</h4>
-                        <p>Timeout after {selecting.timeoutSeconds}s</p>
-                        {selecting.signals?.map((event) => (
-                          <Button
-                            size="1"
-                            key={event}
-                            onClick={() =>
-                              command("selection", {
-                                step: last?.call.step,
-                                event,
+                    {cursor !== undefined && at < visits.length - 1 ? (
+                      <Button size="1" variant="soft" onClick={() => seek()}>
+                        Latest visit and live controls
+                      </Button>
+                    ) : (
+                      <>
+                        {active?.review && (
+                          <ReviewPanel
+                            r={active.review}
+                            streams={streams}
+                            open={open}
+                            advance={() =>
+                              command("review", {
+                                id: crypto.randomUUID(),
+                                version: active.review!.current + 1,
                               })
                             }
+                          />
+                        )}
+                        {active &&
+                          d?.on &&
+                          ![
+                            "failed",
+                            "completed",
+                            "canceled",
+                            "rejected",
+                          ].includes(active.status) && (
+                            <div className="questionPanel">
+                              <h4>Workflow interrupts</h4>
+                              {Object.keys(d.on).map((event) => (
+                                <Button
+                                  size="1"
+                                  variant="soft"
+                                  color="amber"
+                                  key={event}
+                                  onClick={() =>
+                                    command("interrupt", { event })
+                                  }
+                                >
+                                  {event}
+                                </Button>
+                              ))}
+                            </div>
+                          )}
+                        {selecting && (
+                          <div className="questionPanel">
+                            <h4>Waiting for an event</h4>
+                            <p>Timeout after {selecting.timeoutSeconds}s</p>
+                            {selecting.signals?.map((event) => (
+                              <Button
+                                size="1"
+                                key={event}
+                                onClick={() =>
+                                  command("selection", {
+                                    step: last?.call.step,
+                                    event,
+                                  })
+                                }
+                              >
+                                {event}
+                              </Button>
+                            ))}
+                          </div>
+                        )}
+                        {id.startsWith("operator-") && (
+                          <Button
+                            size="1"
+                            variant="soft"
+                            onClick={() => open(id.slice(9))}
                           >
-                            {event}
+                            Return to review
                           </Button>
-                        ))}
-                      </div>
-                    )}
-                    {id.startsWith("operator-") && (
-                      <Button
-                        size="1"
-                        variant="soft"
-                        onClick={() => open(id.slice(9))}
-                      >
-                        Return to review
-                      </Button>
-                    )}
-                    {active?.question && (
-                      <QuestionPanel
-                        key={id + ":" + active.question.version}
-                        q={active.question}
-                        submit={async (e) => {
-                          await api("runs/" + id + "/question", e);
-                          inspect(await api("runs/" + id));
-                        }}
-                      />
-                    )}
-                    {waiting && (
-                      <div className="approval">
-                        <b>Approval required</b>
-                        <p>
-                          Step {last?.call.step} · {last?.call.id}
-                        </p>
-                        <Button
-                          disabled={pending}
-                          onClick={() => act("decision")}
-                        >
-                          Approve
-                        </Button>{" "}
-                        <Button
-                          variant="soft"
-                          color="red"
-                          disabled={pending}
-                          onClick={() => act("reject")}
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    )}
-                    {active &&
-                      !active.question &&
-                      !active.pull &&
-                      !["completed", "canceled", "failed", "rejected"].includes(
-                        active.status,
-                      ) && (
-                        <Button
-                          variant="ghost"
-                          color="red"
-                          onClick={() => act("cancel")}
-                        >
-                          Cancel execution
-                        </Button>
-                      )}
-                    {log && (
-                      <>
-                        <h4>Agent output</h4>
-                        <pre>{log}</pre>
+                        )}
+                        {active?.question && (
+                          <QuestionPanel
+                            key={id + ":" + active.question.version}
+                            q={active.question}
+                            submit={async (e) => {
+                              await api("runs/" + id + "/question", e);
+                              inspect(await api("runs/" + id));
+                            }}
+                          />
+                        )}
+                        {waiting && (
+                          <div className="approval">
+                            <b>Approval required</b>
+                            <p>
+                              Step {last?.call.step} · {last?.call.id}
+                            </p>
+                            <Button
+                              disabled={pending}
+                              onClick={() => act("decision")}
+                            >
+                              Approve
+                            </Button>{" "}
+                            <Button
+                              variant="soft"
+                              color="red"
+                              disabled={pending}
+                              onClick={() => act("reject")}
+                            >
+                              Reject
+                            </Button>
+                          </div>
+                        )}
+                        {active &&
+                          !active.question &&
+                          !active.pull &&
+                          ![
+                            "completed",
+                            "canceled",
+                            "failed",
+                            "rejected",
+                          ].includes(active.status) && (
+                            <Button
+                              variant="ghost"
+                              color="red"
+                              onClick={() => act("cancel")}
+                            >
+                              Cancel execution
+                            </Button>
+                          )}
+                        {log && (
+                          <>
+                            <h4>Agent output</h4>
+                            <pre>{log}</pre>
+                          </>
+                        )}
+                        {active?.status === "running" &&
+                          step?.kind === "agent" && (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                act("steer");
+                              }}
+                            >
+                              <input
+                                value={prompt}
+                                placeholder="Next ACP turn"
+                                onChange={(e) => steer(e.target.value)}
+                              />
+                              <Button>Send</Button>
+                            </form>
+                          )}
                       </>
-                    )}
-                    {active?.status === "running" && step?.kind === "agent" && (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          act("steer");
-                        }}
-                      >
-                        <input
-                          value={prompt}
-                          placeholder="Next ACP turn"
-                          onChange={(e) => steer(e.target.value)}
-                        />
-                        <Button>Send</Button>
-                      </form>
                     )}
                   </>
                 ) : (
                   <>
+                    {step && v2 && d && (
+                      <GroupSteps
+                        key={step.id}
+                        def={d}
+                        raw={raw}
+                        node={step}
+                        propose={preview}
+                      />
+                    )}
                     <h4>Run configuration</h4>
                     {(!v2 || tag === "Subject" || isPanel || isFactory) && (
                       <label>
@@ -1202,7 +1605,7 @@ function Studio() {
                     <h4>Execution trace</h4>
                     {events.map((e) => (
                       <details key={e.call.step + e.phase}>
-                        <summary onClick={() => select(e.call.id)}>
+                        <summary onClick={() => seek(e.call.step)}>
                           {e.call.step} · {e.call.id} / {e.exit ?? e.phase}
                         </summary>
                         <pre>{pretty(e)}</pre>

@@ -1,3 +1,6 @@
+import { useEffect, useState, type ComponentProps } from "react";
+import { BindingPicker, type Plan } from "./structure";
+import { Evidence } from "./evidence";
 import { Predicate } from "./condition";
 import { Badge, Button } from "@radix-ui/themes";
 import {
@@ -12,18 +15,69 @@ import {
 
 export function EdgeInspector({
   def,
+  raw,
+  propose,
+  seek,
   trace,
+  visits,
+  root,
   edge,
   select,
   write,
 }: {
   def: Definition;
+  raw: Definition;
+  propose: (p: Plan) => void;
+  seek: (step: number) => void;
   trace?: Trace;
+  visits: Trace[];
+  root?: unknown;
   edge: EdgeSelection;
   select: (s: EdgeSelection) => void;
   write?: (n: Step) => void;
 }) {
   const node = def.nodes.find((n) => n.id === edge.source);
+  const [options, show] =
+    useState<ComponentProps<typeof BindingPicker>["options"]>();
+  const source = JSON.stringify(raw);
+  const canBind =
+    write &&
+    def.version === 2 &&
+    edge.key.startsWith("routes/") &&
+    !["fork", "race"].includes(node?.kind ?? "") &&
+    !def.nodes.some(
+      (n) =>
+        ["fork", "race"].includes(n.kind) &&
+        n.routes?.some((r) => r.to === edge.source),
+    );
+  useEffect(() => {
+    show(undefined);
+    if (!canBind) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          "/api/validate?source=" +
+            encodeURIComponent(edge.source) +
+            "&route=" +
+            edge.key.split("/")[1],
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: source,
+            signal: controller.signal,
+          },
+        );
+        if (res.ok) show(await res.json());
+      } catch {
+        /* The editor reports validation and connection errors. */
+      }
+    }, 220);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [!!canBind, source, edge.source, edge.key]);
   if (!node) return null;
   const rows = exits(node);
   const row = rows.find((r) => r.key === edge.key);
@@ -70,6 +124,16 @@ export function EdgeInspector({
       <Badge>
         {node.id} / {key}
       </Badge>
+      {trace && (
+        <Evidence
+          t={trace}
+          root={root}
+          visits={visits}
+          node={node}
+          seek={seek}
+          inspect={select}
+        />
+      )}
       {race ? (
         <>
           <h4>Race</h4>
@@ -111,6 +175,13 @@ export function EdgeInspector({
         </label>
       )}
       {fixed && <p>Registered panel votes require every branch.</p>}
+      {options && (
+        <BindingPicker
+          options={options}
+          send={route.send}
+          update={(send) => change({ send })}
+        />
+      )}
       {rows.map((r, i) => (
         <button
           key={r.key}
@@ -244,7 +315,38 @@ export function EdgeInspector({
         <select
           disabled={!write || parallel || (node.kind === "loop" && index === 0)}
           value={route.to}
-          onChange={(e) => change({ to: e.target.value })}
+          onChange={(e) => {
+            const to = e.target.value;
+            const next = { ...route, to };
+            propose({
+              title: "Reconnect",
+              description:
+                node.id +
+                " → " +
+                to +
+                " · Replaces " +
+                route.to +
+                " and preserves the guard and mapping.",
+              focus: node.id,
+              definition: {
+                ...raw,
+                nodes: raw.nodes.map((n) =>
+                  n.id !== node.id
+                    ? n
+                    : key === "failure"
+                      ? { ...n, failure: next }
+                      : key === "exhausted"
+                        ? { ...n, exhausted: def.version === 1 ? to : next }
+                        : {
+                            ...n,
+                            routes: n.routes?.map((r, i) =>
+                              i === index ? next : r,
+                            ),
+                          },
+                ),
+              },
+            });
+          }}
         >
           {def.nodes.map((n) => (
             <option key={n.id}>{n.id}</option>

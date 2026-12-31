@@ -213,7 +213,7 @@ func (s *Store) CommitPull(ctx context.Context, t PullTurn, events []Event) erro
 			return err
 		}
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE pull_inbox SET disposition=$3,repair_id=nullif($4,''),reason=$5 WHERE run_id=$1 AND seq=$2`, t.ID, t.Seq, action, repair, reason); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE pull_inbox SET disposition=$3,repair_id=nullif($4,''),reason=$5,first_step=$6 WHERE run_id=$1 AND seq=$2`, t.ID, t.Seq, action, repair, reason, events[0].Call.Step); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE pull_owners SET step=$2 WHERE run_id=$1", t.ID, last.Call.Step); err != nil {

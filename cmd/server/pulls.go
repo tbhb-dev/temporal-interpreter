@@ -81,10 +81,12 @@ func (s *server) acceptPull(w http.ResponseWriter, r *http.Request, raw []byte) 
 	delivery := r.Header.Get("X-GitHub-Delivery")
 	o, err := pull.Parse(r.Header.Get("X-GitHub-Event"), delivery, raw)
 	if err != nil {
+		s.receipt(r, "invalid pull event", "")
 		http.Error(w, "invalid pull event", 400)
 		return
 	}
 	if o.Kind == "" {
+		s.receipt(r, "filtered", "")
 		w.WriteHeader(204)
 		return
 	}
@@ -96,7 +98,9 @@ func (s *server) acceptPull(w http.ResponseWriter, r *http.Request, raw []byte) 
 	digest := fmt.Sprintf("%x", sha256.Sum256(raw))
 	var prior string
 	err = s.DB.QueryRowContext(r.Context(), `INSERT INTO pull_deliveries(delivery,digest,observation) VALUES($1,$2,$3)
- ON CONFLICT(delivery) DO UPDATE SET delivery=excluded.delivery RETURNING digest`, delivery, digest, b).Scan(&prior)
+ ON CONFLICT(delivery) DO UPDATE SET
+ repeats=pull_deliveries.repeats+(pull_deliveries.digest=excluded.digest)::int,
+ conflicts=pull_deliveries.conflicts+(pull_deliveries.digest<>excluded.digest)::int RETURNING digest`, delivery, digest, b).Scan(&prior)
 	if err != nil {
 		http.Error(w, "delivery unavailable", 503)
 		return
@@ -151,7 +155,7 @@ func (s *server) dispatchPull(ctx context.Context) (bool, error) {
 		}
 		ids = append(ids, id)
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE pull_deliveries SET ready_at=NULL,error='' WHERE seq=$1", seq); err != nil {
+	if _, err = tx.ExecContext(ctx, "UPDATE pull_deliveries SET ready_at=NULL,error='',targets=$2 WHERE seq=$1", seq, ids); err != nil {
 		return false, err
 	}
 	if err = tx.Commit(); err != nil {

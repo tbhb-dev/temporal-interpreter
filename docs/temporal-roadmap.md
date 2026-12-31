@@ -59,6 +59,16 @@ Force rollover after two passes. Race it against a wake, a deadline, an approval
 
 Run a parent pinned to child v1, publish v2 during a wait, then resume. The old parent must still call v1. A newly pinned parent can call v2. Reject an incompatible result type before starting. Exercise cancellation and rollover during that call and compare the outcome with offline simulation. A PR that owns its own lifetime can stay independent even when another workflow happens to discover it.
 
+### MapReduce tree
+
+The [Temporal example](https://docs.temporal.io/design-patterns/mapreduce-tree) splits a large collection into chunks. Each internal workflow starts more workflows. The leaves execute activities and signal results up a bounded-depth tree. A parent can finish before its children close, so the example uses an abandon parent-close policy.
+
+Our [Batch release](v2.md#batch-release) is a flat map followed by a reduction. [The compiler](../internal/ir/scope.go) allows at most 64 records, 1–16 concurrent children and only script, branch and end nodes within a child. Embedding a second foreach or a recursive stage fails validation. Drawing a group in Studio does not remove those constraints.
+
+Try a dedicated bounded tree operation before general recursion. Compare returning child results directly with sending a signal to the parent. Key a contribution by partition and attempt, reject stale attempts and deduplicate before counting toward completion. Define how a failed leaf wakes its parent and what cancellation does to outstanding work. Bound total descendants, depth, concurrent work and result bytes independently. A per-parent concurrency limit still permits exponential growth across levels.
+
+Use the same inputs for a flat and a tree reduction. Include empty, odd-sized and repeated records. Reduce sum and count so differently sized partitions have the correct weight. Measure parent history events, aggregate bytes, open children, elapsed time and cancellation lag. Force duplicate and missing completions. A missing leaf must yield an observable failure or deadline. Large partitions can travel by immutable artifact reference.
+
 ### 6. Give commands a business acknowledgment
 
 [Queries, Signals and Updates](https://docs.temporal.io/encyclopedia/workflow-message-passing) · [Request and response via Updates](https://docs.temporal.io/design-patterns/request-response-via-updates) · [Visibility](https://docs.temporal.io/visibility)

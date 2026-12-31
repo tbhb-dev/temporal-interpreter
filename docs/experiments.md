@@ -203,3 +203,13 @@ The run API and HTML responded in under 100 ms while a new Chrome tab hung. In a
 Studio now shares one EventSource through a [SharedWorker](../web/src/events.worker.ts). Browsers without that API connect only while visible. The development proxy closes an interrupted downstream stream so EventSource can reconnect. Vite explicitly allows the bundled examples folder because preloaded imports sometimes arrived before Vite discovered them after a restart.
 
 To reproduce, open the same completed run in eight tabs of one browser profile. Check the run inspector and Live indicator in every tab. Close the first tab, reload the last, and start another local fixture. In the isolated retest, tab seven was ready in 506 ms. With five-second polling disabled in the test browser, all seven remaining tabs received the new run in 409 ms.
+
+### 2026-12-30 · Visit evidence and offline forks
+
+[Reproduce in Studio](studio.md). A selected wire describes the definition. A selected visit identifies one decision. An earlier true predicate and an earlier matched branch are different evidence. The first can be tested hypothetically, the second comes from recorded decisions. For older rows without those decisions the UI can still show the recorded destination and available sources.
+
+The Chrome walkthrough changed the first Fix result in CI and review from revision 1 to 2. The original execution remained eight visits. The downloaded regression produced Test → Fix → Test → Review → Merge in the Go CLI with zero violations on that path. The browser also reproduced node order for the factory, versioned review, build and race, loop exits, batch and one pull pass. This checks an offline reconstruction. It makes no claim about replaying individual model turns, external system state or child internals.
+
+Reconnecting Test directly to Merge bypassed Review and made its prior-result binding invalid. The server refused the edit and the draft stayed unchanged. Reconnecting the final decision in Selective checks to another compatible end worked and was undoable. Extracting two inserted scripts created a stage with a three-step body. The [fixture tests](../web/test/fixtures.test.mjs) cover conditional joins, concrete race winners, child exits and omitting patch bodies from simulated factory test outcomes.
+
+The local stack had nine older pull receipts. Their first step was never stored. Migration 007 preserves that uncertainty. New inbox rows record the first step in the same transaction as the disposition. The isolated [pipeline test](../cmd/server/pulls_test.go) checked duplicate deliveries, conflicting content and duplicate observations under different delivery IDs with real Postgres, NATS and Temporal. No new external GitHub write or model call was needed.

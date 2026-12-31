@@ -6,6 +6,8 @@ A standalone spike for afakt. A Go interpreter executes versioned, typed graphs 
 
 [Workflow builder field study](docs/workflow-builders.md) · [Chrome screenshot tour](docs/workflow-builders/tour.md) · [Studio UX checklist](docs/workflow-builders/ux.md)
 
+**[Try the Studio walkthrough](docs/studio.md)** to follow GitHub deliveries, inspect a particular visit, fork a recorded run offline, pin an output and extract a stage.
+
 **[Try IR v2](docs/v2.md)** in Studio under **Examples**. Try [selective checks](docs/v2.md#grouped-routes) or [loop exits](docs/v2.md#loop-exits). Build and download a tested patch in the [software factory](docs/v2.md#software-factory), run a [parallel review panel](docs/v2.md#parallel-review-panel), retire an in-flight review, join two builds and race mirrors, try a bounded batch loop or answer a durable Question. [Fork a simulation](docs/verification.md#interactive-debugger) to change an event at a breakpoint. The [type proposal](docs/types-and-dataflow.md) and [events experiment](docs/asynchronous-events.md) explain the design. V1 remains available for the agent and policy workflow.
 
 **[Open the studio](http://127.0.0.1:5173/) · [Temporal UI](http://127.0.0.1:8233/) · [IR and execution model](docs/interpreter.md) · [Experiment log and handoff](docs/experiments.md) · [Agents and security boundaries](docs/agents.md)**
@@ -13,7 +15,7 @@ A standalone spike for afakt. A Go interpreter executes versioned, typed graphs 
 ## Try it in two minutes
 
 1. Open the studio. The initial draft is [Issue research](examples/research.json) with [a synthetic issue](examples/issue.json).
-2. Switch between **Canvas** and **JSON**. Select a node to inspect its definition. Select an edge or condition row to inspect the decision order and edit a guard or destination. In v1, dragging a new connection replaces the fallback. Edit record types, scripts and visit limits in JSON. Canvas positions are transient.
+2. Switch between **Canvas** and **JSON**. Select a node to inspect its definition. Select an edge or condition row to inspect the decision order and edit a guard or destination. Reconnecting previews the change before validation. Edit record types, scripts and visit limits in JSON. Canvas positions are transient.
 3. Select **Validate**, then **Run**. Run saves a content-addressed revision. The default `fixture` agent returns canned text. On the configured Mac, `local-acp` exercises a real detached Git worktree, sandbox, ACP session and GitHub App read without invoking a model.
 4. The run waits at `review`. Expand the research event in the trace to inspect the output and RustFS key. Approve, reject, or cancel. Reopen any execution from the sidebar to see its pinned graph.
 5. Try [CI and review loop](examples/fix-loop.json) with [the change input](examples/change.json). Choose its saved revision or paste the definition in JSON. The input follows the entry type. Reset input restores the example. Edits persist per input shape until a refresh. Set `reviewPassAt` to 9 to exhaust the two fixes. The third attempt takes the escalation edge. Merge is simulated.

@@ -44,10 +44,12 @@ func (s *server) webhook() http.Handler {
 			}
 		}
 		if err = json.Unmarshal(raw, &event); err != nil {
+			s.receipt(r, "invalid issue", "")
 			http.Error(w, "bad event", 400)
 			return
 		}
 		if event.Action != "opened" || event.Repository.FullName != "tbhb-dev/temporal-interpreter-test" || event.Issue.ID <= 0 {
+			s.receipt(r, "filtered issue", "")
 			w.WriteHeader(204)
 			return
 		}
@@ -58,9 +60,11 @@ func (s *server) webhook() http.Handler {
 			err = s.start(r.Context(), id, rev, input, "fixture")
 		}
 		if err != nil {
+			s.receipt(r, "start failed", "")
 			http.Error(w, "could not start workflow", 503)
 			return
 		}
+		s.receipt(r, "issue accepted", id)
 		w.WriteHeader(202)
 	})
 	return mux

@@ -144,6 +144,21 @@ func TestPullPipeline(t *testing.T) {
 	s.sweepPulls()
 	w := start()
 	wait("2/1/1/2")
+	record := httptest.NewRecorder()
+	s.api().ServeHTTP(record, httptest.NewRequest("GET", "http://127.0.0.1:8090/api/deliveries", nil))
+	var rows []struct {
+		Delivery, Disposition string
+		Step                  int `json:"first_step"`
+		Repeats, Conflicts    int
+	}
+	if err = json.Unmarshal(record.Body.Bytes(), &rows); err != nil || len(rows) != 3 {
+		t.Fatalf("deliveries: %.300s", record.Body.String())
+	}
+	for _, row := range rows {
+		if row.Step < 1 || row.Delivery == "different-delivery" && row.Disposition != "duplicate" || row.Delivery == "one" && (row.Repeats != 1 || row.Conflicts != 1) {
+			t.Fatalf("bad receipt %+v", row)
+		}
+	}
 	w.Stop()
 	sub, err := s.listenPulls()
 	if err != nil {

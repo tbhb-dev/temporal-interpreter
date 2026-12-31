@@ -35,18 +35,21 @@ type injection struct {
 	Command   *question.Event `json:"command,omitempty"`
 }
 type effect struct {
-	Body     map[string]ir.Value `json:"body,omitempty"`
-	Fetch    string              `json:"fetch,omitempty"`
-	Passed   *bool               `json:"passed,omitempty"`
-	Reply    *review.Reply       `json:"reply,omitempty"`
-	Version  int                 `json:"version,omitempty"`
-	Signal   string              `json:"signal,omitempty"`
-	Winner   string              `json:"winner,omitempty"`
-	Visit    int                 `json:"visit,omitempty"`
-	Output   *ir.Value           `json:"output,omitempty"`
-	Branches map[string]ir.Value `json:"branches,omitempty"`
-	Fail     bool                `json:"fail,omitempty"`
-	Reject   bool                `json:"reject,omitempty"`
+	// A recorded child boundary can be replayed without fabricating the
+	// child's internal fixtures. StepExit checks both the value and exit.
+	ChildExit *string             `json:"childExit,omitempty"`
+	Body      map[string]ir.Value `json:"body,omitempty"`
+	Fetch     string              `json:"fetch,omitempty"`
+	Passed    *bool               `json:"passed,omitempty"`
+	Reply     *review.Reply       `json:"reply,omitempty"`
+	Version   int                 `json:"version,omitempty"`
+	Signal    string              `json:"signal,omitempty"`
+	Winner    string              `json:"winner,omitempty"`
+	Visit     int                 `json:"visit,omitempty"`
+	Output    *ir.Value           `json:"output,omitempty"`
+	Branches  map[string]ir.Value `json:"branches,omitempty"`
+	Fail      bool                `json:"fail,omitempty"`
+	Reject    bool                `json:"reject,omitempty"`
 }
 type passWorld struct {
 	State    *ir.State
@@ -136,6 +139,9 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 				if !slices.ContainsFunc(nodes[id].Routes, func(r ir.Route) bool { return r.To == branch }) {
 					return Report{}, fmt.Errorf("unknown branch %s", branch)
 				}
+			}
+			if o.ChildExit != nil && (k != "loop" || o.Output == nil || o.Body != nil || (!s.Simulate && s.Path == nil)) {
+				return Report{}, fmt.Errorf("recorded child exit needs a loop output and simulation or replay")
 			}
 			if !o.validFor(k) {
 				return Report{}, fmt.Errorf("wrong effect for %s", id)
@@ -487,7 +493,10 @@ func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o
 	case "script", "stage", "foreach", "loop", "try":
 		if c.Kind == "loop" {
 			sub, _ := p.Body(c.ID)
-			if o.Body != nil || sub.HasExits() {
+			if o.ChildExit != nil {
+				f.Exit = *o.ChildExit
+				f.Events = append(f.Events, "Recorded child result")
+			} else if o.Body != nil || sub.HasExits() {
 				out, err = simulateBody(sub, c.Input, o.Body, f)
 				return out, "", "", err
 			}

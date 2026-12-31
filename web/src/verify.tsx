@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button } from "@radix-ui/themes";
 import { PlayIcon, DownloadIcon } from "@radix-ui/react-icons";
+import { Evidence, Pin } from "./evidence";
+import { effectKinds, fixture, type ForkSeed, type Fixture } from "./fixtures";
 import { Graph, project, type Definition } from "./graph";
 import research from "../../examples/scenarios/research.json";
 import stale from "../../examples/scenarios/stale.json";
@@ -56,6 +58,7 @@ type Report = {
   trace: Frame[] | null;
 };
 type Scenario = {
+  effects?: Record<string, Fixture[]>;
   prefix?: number[];
   inject?: Record<string, Injection>;
   model?: string;
@@ -66,10 +69,12 @@ type Bundle = { definition?: Definition; input?: unknown; scenario: Scenario };
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 
 export function Verify({
+  seed,
   draft,
   input,
   post,
 }: {
+  seed?: ForkSeed;
   draft: string;
   input: string;
   post: (path: string, body: unknown) => Promise<Report>;
@@ -104,8 +109,8 @@ export function Verify({
         : entry === "test"
           ? "Fix loop · escalation"
           : "Custom";
-  const [preset, setPreset] = useState<string>(initial);
-  const [source, write] = useState(pretty(presets[initial]));
+  const [preset, setPreset] = useState<string>(seed ? "Recorded" : initial);
+  const [source, write] = useState(seed?.source ?? pretty(presets[initial]));
   const [imported, load] = useState<Bundle>();
   const [pending, busy] = useState(false);
   const [result, show] = useState<{ report: Report; bundle: Bundle }>();
@@ -124,6 +129,10 @@ export function Verify({
   const report = result?.report;
   const trace = report?.trace ?? [];
   const frame = trace[index];
+  const difference = seed?.expected.findIndex(
+    (id, i) => id !== trace[i]?.call.id,
+  );
+
   const timeline = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = timeline.current;
@@ -175,13 +184,20 @@ export function Verify({
           };
       const report = await post("verify", bundle);
       show({ report, bundle });
+      if (seed && preset === "Recorded")
+        seek(
+          Math.max(0, Math.min(seed.index, (report.trace?.length ?? 1) - 1)),
+        );
     } catch (e) {
       tell((e as Error).message);
     } finally {
       busy(false);
     }
   }
-  async function fork(choice: number, inj?: Injection) {
+  useEffect(() => {
+    if (seed) void run(true);
+  }, []);
+  async function fork(choice: number, inj?: Injection, pin?: Fixture) {
     if (!result || !frame) return;
     play(false);
     busy(true);
@@ -192,8 +208,16 @@ export function Verify({
       for (const [k, v] of Object.entries(s.inject ?? {}))
         if (+k < frame.call.step) inject[k] = v;
       if (inj && Object.keys(inj).length) inject[frame.call.step] = inj;
+      let effects = s.effects;
+      if (pin) {
+        const id = frame.call.id;
+        const options = effects?.[id] ?? [];
+        choice = options.length;
+        effects = { ...effects, [id]: [...options, pin] };
+      }
       const scenario = {
         ...s,
+        effects,
         inject,
         simulate: true,
         prefix: [...trace.slice(0, index).map((f) => f.choice), choice],
@@ -246,9 +270,14 @@ export function Verify({
               const key = e.target.value as keyof typeof presets;
               setPreset(key);
               load(undefined);
-              edit(pretty(presets[key]));
+              edit(
+                (key as string) === "Recorded"
+                  ? seed!.source
+                  : pretty(presets[key]),
+              );
             }}
           >
+            {seed && <option value="Recorded">Captured · {seed.origin}</option>}
             {imported && <option value="Imported">Saved regression</option>}
             {Object.keys(presets).map((k) => (
               <option key={k}>{k}</option>
@@ -257,7 +286,10 @@ export function Verify({
           <Button variant="soft" disabled={pending} onClick={() => run(true)}>
             Simulate
           </Button>
-          <Button disabled={pending} onClick={() => run(false)}>
+          <Button
+            disabled={pending || preset === "Recorded"}
+            onClick={() => run(false)}
+          >
             {pending
               ? "Checking…"
               : imported
@@ -301,6 +333,17 @@ export function Verify({
                 {report.violations === 1 ? "violation" : "violations"}
               </span>
             </div>
+            {seed && preset === "Recorded" && (
+              <p>
+                Offline reconstruction · Activity results are modeled.{" "}
+                {difference !== undefined && difference >= 0
+                  ? "Path differs from captured execution at step " +
+                    (difference + 1)
+                  : trace.length !== seed.expected.length
+                    ? "Trace length changed"
+                    : "Node order matches the captured path."}
+              </p>
+            )}
             {report.reason && <div className="failure">{report.reason}</div>}
             {report.incomplete && (
               <div className="failure">{report.incomplete}</div>
@@ -450,7 +493,14 @@ export function Verify({
                     events={trace.slice(0, index + 1)}
                     selected={frame?.call.id ?? ""}
                     select={(id) => {
-                      const i = trace.findIndex((f) => f.call.id === id);
+                      const i = trace.findIndex(
+                        (f, i) => i > index && f.call.id === id,
+                      );
+                      if (i < 0) {
+                        const start = trace.findIndex((f) => f.call.id === id);
+                        if (start >= 0) go(start);
+                        return;
+                      }
                       if (i >= 0) go(i);
                     }}
                   />
@@ -463,6 +513,40 @@ export function Verify({
       <aside className="details">
         {frame && (
           <>
+            {prior && (
+              <div className="branchDiff">
+                {(() => {
+                  const other = prior.report.trace ?? [];
+                  const i = trace.findIndex(
+                    (t, i) =>
+                      t.call.id !== other[i]?.call.id ||
+                      t.next !== other[i]?.next ||
+                      JSON.stringify(t.output) !==
+                        JSON.stringify(other[i]?.output),
+                  );
+                  return i < 0 ? (
+                    trace.length === other.length ? (
+                      "Same path and results"
+                    ) : (
+                      "Path length changed"
+                    )
+                  ) : (
+                    <button className="row" onClick={() => go(i)}>
+                      First change · step {i + 1} · {trace[i].call.id}
+                    </button>
+                  );
+                })()}
+                {prior.report.trace?.[index] && (
+                  <details>
+                    <summary>
+                      Original step {index + 1} ·{" "}
+                      {prior.report.trace[index].call.id}
+                    </summary>
+                    <pre>{pretty(prior.report.trace[index].output)}</pre>
+                  </details>
+                )}
+              </div>
+            )}
             <h4>
               {report?.violations ? "Counterexample" : "Sample path"} ·{" "}
               {frame.at}s
@@ -489,6 +573,33 @@ export function Verify({
             {frame.events?.map((e, i) => (
               <p key={i}>{e}</p>
             ))}
+            {view?.version === 2 &&
+              view.nodes
+                .filter((n) => n.id === frame.call.id)
+                .map((n) => (
+                  <div key={index + "-" + source}>
+                    <Evidence
+                      node={n}
+                      t={frame}
+                      root={result?.bundle.input}
+                      visits={trace}
+                      seek={(step) => go(step - 1)}
+                    />
+                    {effectKinds.includes(n.kind) &&
+                      !!frame.output &&
+                      !frame.call.exhausted &&
+                      (n.kind !== "race" || frame.winner) && (
+                        <Pin
+                          t={frame}
+                          pending={pending}
+                          apply={(output) => {
+                            const pin = fixture(view, frame, output);
+                            void fork(frame.choice, undefined, pin);
+                          }}
+                        />
+                      )}
+                  </div>
+                ))}
             {view?.version === 2 && (
               <Debugger
                 key={frame.call.step + "-" + index + "-" + source}

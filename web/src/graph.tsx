@@ -149,12 +149,19 @@ export function exits(n: Step) {
   return normal;
 }
 export type Trace = {
+  sources?: Record<string, number>;
   exit?: string;
   decisions?: { to: string; reason: string }[];
   winner?: string;
   route?: string;
   phase: string;
-  call: { id: string; step: number; visit: number; input: unknown };
+  call: {
+    id: string;
+    step: number;
+    visit: number;
+    exhausted?: boolean;
+    input: unknown;
+  };
   output?: unknown;
   next?: string;
   object?: string;
@@ -276,7 +283,10 @@ function CardNode({ data, selected }: NodeProps<Card>) {
                   position={
                     !data.horizontal && !i ? Position.Left : Position.Right
                   }
-                  isConnectable={false}
+                  isConnectable={
+                    key.startsWith("routes/") &&
+                    !["fork", "race", "loop"].includes(step.kind)
+                  }
                 />
               </div>
             );
@@ -337,7 +347,11 @@ export function Graph({
   events: Trace[];
   selected: string;
   select: (s: string) => void;
-  edit?: (d: Definition) => void;
+  edit?: (
+    source: string,
+    key: string | null | undefined,
+    target: string,
+  ) => void;
   edge?: EdgeSelection;
   inspect?: (e: EdgeSelection) => void;
 }) {
@@ -465,21 +479,8 @@ export function Graph({
       onNodesChange={(changes) =>
         place({ key: layout.key, nodes: changes.applyTo(nodes) })
       }
-      onConnect={({ source, target }) =>
-        edit?.({
-          ...def,
-          nodes: def.nodes.map((n) =>
-            n.id === source
-              ? {
-                  ...n,
-                  routes: [
-                    ...(n.routes ?? []).filter((r) => r.when),
-                    { to: target },
-                  ],
-                }
-              : n,
-          ),
-        })
+      onConnect={({ source, sourceHandle, target }) =>
+        edit?.(source, sourceHandle, target)
       }
     >
       {follow !== undefined && <Follow id={follow ? selected : ""} />}

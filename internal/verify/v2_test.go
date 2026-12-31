@@ -191,3 +191,16 @@ func TestFactoryFetchFaultsStopBeforeBuild(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordedLoopExit(t *testing.T) {
+	r := v2Example(t, "iteration")
+	r["scenario"] = json.RawMessage(`{"simulate":true,"effects":{"retry":[{"childExit":"break","output":{"tag":"Attempt","data":{"number":1,"stopAt":1,"skipUntil":2,"checks":0}}}]}}`)
+	report := checkV2(t, r, nil)
+	if len(report.Trace) != 2 || report.Trace[0].Exit != "break" || report.Trace[1].ID != "done" {
+		t.Fatalf("unexpected trace %+v", report.Trace)
+	}
+	r["scenario"] = bytes.ReplaceAll(r["scenario"], []byte(`"break"`), []byte(`"jump"`))
+	if bad := checkV2(t, r, nil); bad.Violations == 0 {
+		t.Fatal("accepted an undeclared child exit")
+	}
+}

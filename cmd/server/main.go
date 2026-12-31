@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -193,6 +194,20 @@ func (s *server) api() http.Handler {
 				fail(w, err)
 				return
 			}
+			if source := r.URL.Query().Get("source"); source != "" {
+				index, err := strconv.Atoi(r.URL.Query().Get("route"))
+				if err != nil {
+					fail(w, err)
+					return
+				}
+				choices, err := p.BindingOptions(source, index)
+				if err != nil {
+					fail(w, err)
+					return
+				}
+				send(w, choices)
+				return
+			}
 			send(w, map[string]bool{"valid": true})
 			return
 		}
@@ -274,6 +289,7 @@ func (s *server) api() http.Handler {
 		send(w, map[string]string{"id": id})
 	})
 	mux.HandleFunc("GET /api/revisions", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT * FROM revisions ORDER BY created DESC LIMIT 50) r"))
+	mux.HandleFunc("GET /api/deliveries", s.query(deliveryHistory))
 	mux.HandleFunc("GET /api/runs", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT runs.*,revisions.name FROM runs JOIN revisions ON revision=revisions.id ORDER BY runs.created DESC LIMIT 100) r"))
 	mux.HandleFunc("GET /api/runs/{id}", s.query(`SELECT to_json(r) FROM (
  SELECT runs.*,revisions.definition,
@@ -281,7 +297,7 @@ func (s *server) api() http.Handler {
   FROM agent_sessions a WHERE a.run_id=runs.id) AS agents,
  (SELECT to_json(p) FROM (SELECT o.number,o.head,o.generation,o.closed,o.question_id,
    coalesce((SELECT json_agg(j ORDER BY j.seq DESC) FROM (
-    SELECT i.seq,i.input->>'tag' AS kind,i.disposition,i.reason->>'tag' AS reason,i.repair_id,
+    SELECT d.delivery,i.first_step,i.seq,i.input->>'tag' AS kind,i.disposition,i.reason->>'tag' AS reason,i.repair_id,
      i.observation_id,d.observation->>'Conclusion' AS conclusion
     FROM pull_inbox i JOIN pull_deliveries d USING(seq) WHERE i.run_id=o.run_id ORDER BY i.seq DESC LIMIT 30) j),'[]') AS inbox,
    coalesce((SELECT json_agg(to_jsonb(r)||jsonb_build_object('delivery',to_jsonb(f)) ORDER BY r.generation DESC)
