@@ -504,3 +504,9 @@ Three of six observation groups admitted both outcomes with current reads. Freez
 [Six Go API probes](../authoring/locations/README.md)
 
 CUE and HCL retained earlier declarations after deleting a retry expression. Both lost later structure in this case. Two CUE paths shared one typo. The imported type was a related location. An imported Jsonnet function produced identical JSON from different branches. The path alone could not decide which line to edit. The range checks refused a stale main file and a changed CUE import.
+
+## 2026-12-31 · One guard, several source spellings
+
+[Underline score in review.score >= 3](../authoring/locations/README.md#underlining-score-inside-a-workflow-guard)
+
+All six exporters preserved the guard. Four fixture mappings located the escaped token after decoding, with template-specific assumptions for Jsonnet. Splitting the name across two literals eliminated a single edit range. HCL block decoding accepted a number as text, while checking the expression before conversion exposed its original type.

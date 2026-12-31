@@ -6,6 +6,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 ### Authoring
 
+- [x] [Locate a workflow diagnostic inside a guard string](authoring/locations/README.md#underlining-score-inside-a-workflow-guard) across literal, escaped and split spellings.
 - [x] [Trace an expanded route to its authoring source](authoring/locations/README.md) and test partial parses, imports, defaults, generated steps, Unicode and stale revisions.
 - [x] [Compare two waits in JSON, CUE and Jsonnet](authoring/README.md) with identical expansion and workflow checks.
 - [x] [Contrast workflow-specific HCL blocks and source ranges](authoring/README.md#what-workflow-specific-blocks-buy) with the same control.

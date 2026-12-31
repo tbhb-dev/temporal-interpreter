@@ -51,3 +51,24 @@ go mod download
 GOWORK=off GOPROXY=off go test -race -count=2 -v -run 'Test(IncompleteWait|RouteRanges|GeneratedOrigins|ImportedTemplate)$' .
 (cd locations && AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v .)
 ```
+
+## Underlining score inside a workflow guard
+
+[The guard test](../guard_test.go) holds the workflow string fixed at `review.score >= 3`. Assume the workflow checker reports decoded bytes [7,12) in retry. None of the configuration languages interprets that comparison. A pair of fields named review and retry isolates reuse from all other wait syntax.
+
+All six formats produced both strings literally and with escapes. The second spelling is `"re\u0076iew.\u0073core >= 3"` with braced escapes in Pkl. The first escape shifts the start. The second changes the length of the underline. Applying the decoded offsets directly inside the quotes failed on every escaped literal where we had a range.
+
+| Source | Reuse and mapping work | Plain → escaped range on line zero | Replace the guard with numeric 3 |
+| --- | --- | --- | --- |
+| JSON | Two independent literals. Select the second value in the fixed object using HCL's JSON parser | [46,51) → [61,71) | Number exported |
+| CUE | Follow retry by ReferencePath to #G, then select the literal side of the string conjunction. Its Source covered the whole declaration | [21,26) → [26,36) | Rejected by string constraint |
+| Jsonnet | Take the sole local binding's literal for this known template. The VM output alone cannot prove the binding | [18,23) → [23,33) | Number exported |
+| HCL | Go expands one attribute twice and retains its expression range | [16,21) → [21,31) | hclsimple silently converted it to "3". Evaluating the source expression separately still reported number |
+| Pkl | One typed local, no origin returned by JSON export | Unresolved | Rejected by String |
+| Dhall | One typed let, no origin returned by JSON export | Unresolved | Rejected by Text |
+
+The four mapped cases translate decoded byte boundaries to raw positions by decoding each source character, check the complete literal against the exported guard and reject a changed buffer. The test covers these spellings only. A general editor needs language-specific decoding, including any interpolation and multiline handling. An edit to a shared declaration affects both sites.
+
+**Where one underline fails.** Concatenating `"review.sc"` and `"ore >= 3"` in CUE, Jsonnet, Pkl and Dhall gave the same guard without a contiguous score token anywhere. Highlight the producing expression if known, or keep a path-only diagnostic. Precise disjoint highlights need origin tracking through the computation. Sharing a single literal avoids this particular cost. String constraints can reject the wrong type but cannot tell whether score exists.
+
+From authoring with both external exporters on PATH, run `AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v -run 'Test(GuardSource|SplitGuard)$' .`.
