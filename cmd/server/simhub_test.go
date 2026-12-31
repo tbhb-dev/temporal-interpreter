@@ -12,6 +12,7 @@ import (
 	"github.com/tbhb-dev/simhub"
 	"github.com/tbhb-dev/temporal-interpreter/internal/pull"
 	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
+	"go.temporal.io/sdk/interceptor"
 	"go.temporal.io/sdk/worker"
 )
 
@@ -28,7 +29,7 @@ type simPull struct {
 
 // Only GitHub and the repair itself are fixtures. Exercise the production
 // HTTP adapter in both directions and a disposable Temporal owner.
-func newSimPull(t *testing.T) *simPull {
+func newSimPull(t *testing.T, hooks ...interceptor.WorkerInterceptor) *simPull {
 	t.Helper()
 	ctx, s, key := durabilityHost(t)
 	repo := time.Now().UnixNano()
@@ -63,7 +64,7 @@ func newSimPull(t *testing.T) *simPull {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { sub.Unsubscribe() })
-	w := worker.New(s.temporal, key, worker.Options{})
+	w := worker.New(s.temporal, key, worker.Options{Interceptors: hooks})
 	w.RegisterWorkflow(runtime.PullOwner)
 	w.RegisterWorkflow(runtime.PullRepair)
 	w.RegisterActivity(s.NextPull)

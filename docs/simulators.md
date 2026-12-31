@@ -262,3 +262,29 @@ The regular normalized records lack the run and attempt pair and the dismissed r
 | Dismissal of 31 dropped | 1 |
 
 Every stale REST check would have admitted the old reason. Retaining signed evidence suppressed both known obsolete reasons without vetoing a different run or review. The lint case exposes a policy choice. Treating the whole attempt as replaced invalidates the old failure even though no new slugify result has arrived. It does not establish that slugify passed. Missed deliveries still allowed both stale repairs. No test here binds an acceptance check to a later reservation transaction.
+
+## Can a retired failure still reserve work?
+
+**Yes, in the overlap case.** A test transaction retired the pending reason and committed. The waiting worker still overwrote that disposition with startFix and prepared a repair. Both paths took the owner lock. The timing of the worker's read mattered.
+
+[Deterministic barrier](../cmd/server/pull_reservation_test.go) · [CommitPull](../internal/runtime/pull.go) · [Signed invalidation](#when-the-webhook-is-newer-than-the-read)
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReservationBoundary$'
+```
+
+Open at A and deliver a required failure from attempt 1. Pause the second CommitPull activity after the router selected startFix. Deliver a successful attempt 2 for the same run. Verify its accepted evidence supersedes the failure. Compare an ordinary later dispatch with an experimental update that marks the pending reason superseded. The last case pauses after the handler has already committed, before Temporal gets the result.
+
+| Timing | Rows retired | Final old disposition | Prepared repairs | Graph events | Commit retries |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Only deliver the newer job | 0 | startFix | 1 | 7 | 0 |
+| Retire before the worker starts its SELECT | 1 | superseded | 0 | 4 | 0 |
+| Retire while that SELECT waits | 1 | startFix | 1 | 7 | 0 |
+| Same overlap, reject the overwrite | 1 | superseded | 0 | 4 | 1 |
+| Retire after reservation commit | 0 | startFix | 1 | 7 | 0 |
+
+In the overlap, lock the owner in a second transaction. Release the worker and wait for PostgreSQL to identify the test transaction as a blocker. Only then mark the pending inbox row superseded and commit. The worker's joined SELECT checks that the inbox disposition is null but locks only the owner. The test changes the inbox row and leaves the owner unchanged. The later UPDATE names the run and sequence without checking that the reason is still pending.
+
+A test-only trigger rejects the overwrite with SQLSTATE 40001. The transaction rolls back its repair and three graph events together. The activity retry sees the settled row and returns without reserving work. Both non-repair paths recorded the four events for opening and processing the successful rerun. A conditional write should check its affected row count and roll back the whole decision on a lost comparison. Merely skipping the disposition update could leave the repair behind.
+
+This is a counterexample to adding a separate retirement writer without also changing the reservation contract. The shipped dispatcher does not perform that retirement. The trigger protects only this one transition in an isolated schema. It neither retracts an existing repair nor tests a paid launch. The newer delivery and retirement are separate fixture steps.

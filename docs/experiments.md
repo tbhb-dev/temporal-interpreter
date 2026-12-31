@@ -395,3 +395,9 @@ Two extra lookups recovered up to two transient empty associations without dupli
 [Eight comparisons](simulators.md#when-the-webhook-is-newer-than-the-read)
 
 A higher attempt of the same run or a dismissal naming the exact review prevented stale work despite lagging GETs. Dropping either delivery reproduced the stale repair. A higher attempt reporting only a different job exposed the distinction between invalidating an old failure and establishing a new success. The comparison ends at dispatch.
+
+## 2026-12-31 · A pending check can outlive retirement
+
+[Reservation interleavings and transaction counts](simulators.md#can-a-retired-failure-still-reserve-work)
+
+A joined read waited on the owner while the other transaction retired the inbox reason. After the lock cleared the worker still prepared one repair. Rejecting the overwrite in the same transaction as reservation rolled back the repair and three graph events. One activity retry observed retirement. An invalidation after commit could no longer retire pending work.
