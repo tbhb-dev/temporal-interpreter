@@ -1,0 +1,9 @@
+{
+ "version":2,"name":"Judge a frozen request","budget":3,"input":"Key","entry":{"to":"check"},
+ "types":{"Key":{"record":{"id":"string"}},"State":{"record":{"action":"Action","phase":"string","request":"int","revision":"int","due":"int"}},"Action":{"enum":["wait","claim","reserve","approved","fix"]}},
+ "nodes":[
+  {"id":"check","kind":"activity","activity":"CheckVerdict","input":"Key","routes":[{"when":"out.action == 'wait'","to":"sleep"},{"to":"done"}]},
+  {"id":"sleep","kind":"wait","input":"State","until":"due"},
+  {"id":"done","kind":"end","input":"State"}
+ ]
+}

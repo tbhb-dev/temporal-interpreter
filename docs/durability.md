@@ -111,6 +111,21 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=1 -v ./cmd/server -run '^Test
 Both workflows use typed registered calls, guarded routes, wait and end. The host starts Publication independently via Signal-With-Start. There is no Temporal parent link to transfer. We terminated a workflow and seeded a crash state, without killing a server process. The fixture models one destination, one in-flight write and a known build key. It omits real permit enforcement, defect creation, operator overrides and concurrent publishers. It cannot establish what an external registry guarantees.
 
 
+## Pull to Review at an unchanged head
+
+[Pull](../cmd/server/testdata/pull-review.json) · [Review](../cmd/server/testdata/reviewer.json) · [Request and transaction fixture](../cmd/server/review_request_test.go)
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test(ReviewRequestBoundary|RequestIdentity)$'`. This exercises the [claim counterexample](experiments.md#when-can-two-reasons-share-a-pull-review) with two actual interpreted workflows. The fixture stores a single pull aggregate in PostgreSQL. The transactions run without holding the lock over a Temporal call.
+
+1. R7 already finished with changes requested. Pull decides to reserve a fix. Change the item to v8 before reservation, keeping head A. The operation locks the record, rejects the old snapshot and charges nothing. A fresh pass waits for readiness.
+2. Approve the prerequisites and wake twice. Close a blocker after the read, before claim. Comparing the pending request revision forces another pass even though the subject is unchanged. R8 freezes both causes and the open finding F1. Lose the start reply. A retry finds the same independent review run.
+3. In the approval case Review waits until the fixture records a reviewer disposition. In the changes case lose the receipt after reserving a fix. The retry finds the prior reservation by request ID.
+
+Both repetitions observed two conflicts per run, R7 preserved, one R8 with both causes and F1, zero fixes for approval and exactly one for the current request for changes. The identity unit test also checks duplicate old causes after a later request opens.
+
+These are new host operations on a private test queue. The verdict and reviewer disposition are scripted. The test models one item and plan, injects wakes directly and reserves without launching a build. It does not replace the GitHub PullOwner, establish multi-record isolation or recover a process lost between claim and dispatch. A production host would need a durable way to resume undispatched claims.
+
+
 ## Child result delivery
 
 Run `DURABILITY_INTEGRATION=1 go test -count=1 -v ./internal/runtime -run '^TestContributionTransport$'`. The [comparison](../internal/runtime/contribution_test.go) isolates one join with two attached leaves from Score tree. Both modes use the same six records, mapped in activities and reduced in partition order. The signal version targets an exact parent run and waits for signal acceptance before child close. The parent can then drain buffered contributions, filtering by path and attempt. Both transports wait for child cleanup.

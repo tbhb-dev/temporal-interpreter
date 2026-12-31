@@ -41,6 +41,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [ ] Test current job attempts, dismissed reviews, A → B → A and a job with no associated PR at delivery time.
 - [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Invalidate immediately, debounce expensive reads and test a missed webhook.
 - [x] [Force Continue-As-New](docs/durability.md#rollover) with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
+- [x] [Exercise Pull and Review at the same head](docs/durability.md#pull-to-review-at-an-unchanged-head). Invalidate before reservation, coalesce causes before claim and deduplicate lost acknowledgements.
 - [x] [Call an independently versioned child workflow](docs/temporal-roadmap.md#reusable-child-workflows) with typed inputs and outputs, pinned revisions and explicit cancellation and parent-close behavior.
 - [x] [Withdraw a release during publication](docs/durability.md#independent-work-after-parent-loss). Recover a lost start reply without concurrent duplicates, reconcile a late write and recover a crash before the first start.
 - [x] [Drop a release during a build](docs/durability.md#independent-work-after-parent-loss). Delay stop confirmation and crash Release while cancellation is outstanding. Identify who still owns cleanup.

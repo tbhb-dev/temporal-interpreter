@@ -1,0 +1,13 @@
+{
+ "version":2,"name":"Pull consumes a review","budget":4,"input":"Key","entry":{"to":"read"},
+ "types":{"Key":{"record":{"id":"string"}},"State":{"record":{"action":"Action","phase":"string","request":"int","revision":"int","due":"int"}},"Action":{"enum":["wait","claim","reserve","approved","fix"]}},
+ "nodes":[
+  {"id":"read","kind":"activity","activity":"ReadPull","input":"Key","routes":[
+   {"when":"out.action == 'claim'","to":"open"},{"when":"out.action == 'reserve'","to":"reserve"},
+   {"when":"out.action == 'approved'","to":"done"},{"to":"sleep"}]},
+  {"id":"open","kind":"activity","activity":"ClaimReview","input":"State","routes":[{"to":"sleep"}]},
+  {"id":"reserve","kind":"activity","activity":"ReserveFix","input":"State","routes":[{"to":"done"}]},
+  {"id":"sleep","kind":"wait","input":"State","until":"due"},
+  {"id":"done","kind":"end","input":"State"}
+ ]
+}
