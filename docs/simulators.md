@@ -93,6 +93,30 @@ A [test-only observer](../internal/runtime/gemini_receipt_test.go) reads the out
 
 Two false leads mattered. The agy background model also received the review prompt. Cutting that call left the foreground request healthy. The fixture pins the foreground model to `gemini-4-neon`. Claude sent a summary request containing the case ID. Matching just the ID exhausted the rule and caused repeated 409s until the test deadline. Matching the beginning of the actual review message isolated the right request.
 
+### What Afakt's workload output can prove
+
+[The agy regression](../internal/runtime/simllm_darwin_test.go) tests the headless input and output formats used in Afakt checkout `28e39b25c0`. It uses the spike's isolated Mac sandbox, local Gemini endpoint, plan mode and `--no-server`. It does not run Afakt, a VM or a real review. Run it with agy 1.6.6 and Node on the Mac.
+
+```sh
+SIMLLM_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^TestAgyStreamJSONCompletion$'
+```
+
+Each pair sends the **same approval text** through the real agy binary. The control ends with Gemini `STOP`. The other stream ends cleanly after the text, without a finish reason. Both exit successfully. The last `result` events have identical `SUCCESS` status and response text, including a trailing newline. The observer removes that newline for comparison and confirms only the control. Both satisfy the success predicate in `internal/app/agent/output.go` at the checkout above.
+
+Read these draft pages under Afakt's `docs/src/content/docs/knowledge/engineering/architecture/`. They address different failure modes.
+
+| Source | What the design establishes |
+| --- | --- |
+| `workloads/launchers.md` and `agents/spec/rendering.md` | Whether the stored harness stream is complete enough to extract an answer. Even a complete copy can faithfully capture the misleading success above. |
+| `workloads/input-output.md` | The server collects a numbered output for each turn, clears the prior result markers before the next turn and distinguishes output status from process exit. Require a schema and fresh `results.json` for a draft. Older files may persist. |
+| `agents/tasks-and-conversations.md` and `agents/execution.md` | A launch can span messages. Wait for the output attached to the intended message. The agent's answer and its structured output are separate. |
+| `work-management/workflows/review/activities.md` | `CheckVerdict` validates a draft. `StoreVerdict` rechecks currency when accepting it. An outdated review can remain in history without counting. |
+
+**Proposed experiment.** Keep gateway evidence outside the guest's output. Bind a receipt to the launch, message, output number, review subject version, provider request attempt and digest of the decision it carried. Check it alongside the draft in `CheckVerdict` and preserve its immutable reference when `StoreVerdict` checks currency. Missing or mismatched evidence leaves the draft unconfirmed. Pass only identifiers and the decision to the interpreter.
+
+The open question is **which response carried the decision**. This test uses a verdict in the final answer. If a tool instead writes `results.json`, the final answer might just say “done”. A successful summary call or later turn cannot vouch for the file. Test a file-writing tool with a completed decision call, an interrupted decision followed by a successful summary, and a previous turn's valid file. Only the first should count. Completion alone never establishes reviewer eligibility or correctness.
+
+
 ## Simulated repair and uncertain publication
 
 [TestSimulatedRepair](../internal/runtime/simulated_repair_darwin_test.go) combines both simulators. It uses an in-process driver, a disposable Git repository and three real ACP clients with scripted model outputs.

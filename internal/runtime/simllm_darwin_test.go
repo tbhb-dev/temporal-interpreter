@@ -3,6 +3,7 @@ package runtime
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -292,6 +293,9 @@ args = [%q,%q]
 			}
 		}
 		args = []string{binary, "--no-server", "--mode", "plan", "-p", prompt}
+		if mode == "stream-json" {
+			args = []string{binary, "--no-server", "--mode", "plan", "--input-format", "stream-json", "--output-format", "stream-json"}
+		}
 	}
 	if isACP {
 		args = []string{node, filepath.Join(adapters, "@agentclientprotocol", pkg, "dist/index.js")}
@@ -306,6 +310,13 @@ args = [%q,%q]
 	// Like the production review sandbox, include adapter children in cancellation.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	if mode == "stream-json" {
+		body, err := json.Marshal(map[string]any{"event": "user", "message": map[string]string{"content": prompt}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd.Stdin = bytes.NewReader(append(body, '\n'))
+	}
 	cmd.Dir = work
 	cmd.Env = env
 	cmd.WaitDelay = 2 * time.Second
@@ -344,4 +355,47 @@ args = [%q,%q]
 		}
 	}
 	return strings.TrimSpace(text)
+}
+
+// Send the identical verdict in both cases. Only the provider's terminal
+// event differs. Compare the last harness result with the wire evidence.
+func TestAgyStreamJSONCompletion(t *testing.T) {
+	if os.Getenv("SIMLLM_INTEGRATION") != "1" {
+		t.Skip("requires sandboxed agy")
+	}
+	for _, fault := range []string{"", "truncate"} {
+		name := "complete"
+		if fault != "" {
+			name = fault
+		}
+		t.Run(name, func(t *testing.T) {
+			fake := providerServer(t, []simllm.Rule{
+				{Model: reviewModel, Contains: "CASE573", Replies: []simllm.Reply{{Text: earlyVerdict, Fault: fault}}},
+				{RepeatLast: true, Replies: []simllm.Reply{{Text: "aux"}}},
+			})
+			observer := &geminiObserver{next: fake}
+			output := runHarness(t, "agy", "stream-json", "Review CASE573.", observer)
+			checkAttempts(t, "agy", fault, fake.Calls(), false)
+			var status, answer string
+			for line := range strings.SplitSeq(output, "\n") {
+				var msg struct {
+					Event  string
+					Result struct{ Status, Response string }
+				}
+				if err := json.Unmarshal([]byte(line), &msg); err != nil {
+					t.Fatal(err)
+				}
+				if msg.Event == "result" {
+					status, answer = msg.Result.Status, msg.Result.Response
+				}
+			}
+			// agy appends a newline to the result.response string.
+			answer = strings.TrimSuffix(answer, "\n")
+			confirmed := observer.confirms(answer)
+			t.Logf("status=%q answer=%q confirmed=%t", status, answer, confirmed)
+			if status != "SUCCESS" || answer != earlyVerdict || confirmed != (fault == "") {
+				t.Fatal("recheck agy result semantics")
+			}
+		})
+	}
 }
