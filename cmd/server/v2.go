@@ -124,7 +124,7 @@ func (s *server) startV2(ctx context.Context, id, revision string, raw json.RawM
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	_, err = s.temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: id, TaskQueue: runtime.Queue, WorkflowIDReusePolicy: enum.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE}, runtime.InterpretV2, runtime.RunV2{ID: id, Definition: raw, Input: input})
+	_, err = s.temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: id, TaskQueue: runtime.Queue, WorkflowIDReusePolicy: enum.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE}, runtime.InterpretV2, runtime.RunV2{PassLimit: 40, ID: id, Definition: raw, Input: input})
 	if err != nil {
 		_, _ = s.DB.ExecContext(context.WithoutCancel(ctx), "UPDATE runs SET status='start_unknown',detail=$2 WHERE id=$1 AND status='starting'", id, err.Error())
 	}
@@ -150,7 +150,7 @@ func (s *server) wake(ctx context.Context, id string) error {
 		return err
 	}
 	opts := client.StartWorkflowOptions{ID: id, TaskQueue: runtime.Queue, WorkflowIDReusePolicy: enum.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE}
-	_, err = s.temporal.SignalWithStartWorkflow(ctx, id, "wake", true, opts, runtime.InterpretV2, runtime.RunV2{ID: id, Definition: raw, Input: v})
+	_, err = s.temporal.SignalWithStartWorkflow(ctx, id, "wake", true, opts, runtime.InterpretV2, runtime.RunV2{PassLimit: 40, ID: id, Definition: raw, Input: v})
 	return err
 }
 

@@ -15,6 +15,9 @@ import (
 )
 
 type RunV2 struct {
+	// Zero preserves the original 40-pass behavior for existing histories.
+	// Only the host selects this bound, never an editable graph.
+	PassLimit  int `json:",omitempty"`
 	ID         string
 	Definition json.RawMessage
 	Input      ir.Value
@@ -123,11 +126,18 @@ func InterpretV2(ctx workflow.Context, r RunV2) (result ir.Value, err error) {
 	}()
 	wake := workflow.GetSignalChannel(ctx, "wake")
 	decisions := workflow.GetSignalChannel(ctx, "decision")
+	limit := r.PassLimit
+	if limit <= 0 || limit > 40 {
+		limit = 40
+	}
 passes:
 	for pass := 0; ; pass++ {
 		for wake.ReceiveAsync(nil) {
 		}
-		if pass >= 40 {
+		// All owned children have joined and any approval or selection
+		// has resolved. Only wake hints can be discarded here. The next
+		// pass rereads the durable record with its original deadline.
+		if pass >= limit || (pass > 0 && r.PassLimit > 0 && workflow.GetInfo(ctx).GetContinueAsNewSuggested()) {
 			return result, workflow.NewContinueAsNewError(ctx, InterpretV2, r)
 		}
 		state, err := p.Start(r.Input, workflow.GetInfo(ctx).WorkflowExecution.RunID, offset)

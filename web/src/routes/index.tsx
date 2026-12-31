@@ -344,6 +344,14 @@ function Studio() {
   }, [id]);
   const active = id && run?.id === id ? run : undefined;
   const events = active?.events ?? [];
+  const chain = new Map<string, { first: number; last: number }>();
+  for (const { temporalRun, call } of events) {
+    if (temporalRun)
+      chain.set(temporalRun, {
+        first: chain.get(temporalRun)?.first ?? call.step,
+        last: call.step,
+      });
+  }
   const last = events.at(-1);
   const visits = Array.from(
     new Map(events.map((e) => [e.call.step, e])).values(),
@@ -1699,6 +1707,38 @@ function Studio() {
                 )}
                 {id && (
                   <>
+                    {chain.size > 0 && (
+                      <details open={chain.size > 1}>
+                        <summary>Temporal runs · {chain.size}</summary>
+                        {[...chain].map(([run, span], index) => (
+                          <div className="miniBar" key={run}>
+                            <Button
+                              size="1"
+                              variant={
+                                run === current?.temporalRun ? "soft" : "ghost"
+                              }
+                              onClick={() => seek(span.first)}
+                            >
+                              {index + 1} · steps {span.first}–{span.last}
+                            </Button>
+                            <a
+                              title={run}
+                              target="_blank"
+                              rel="noreferrer"
+                              href={
+                                "http://127.0.0.1:8233/namespaces/default/workflows/" +
+                                encodeURIComponent(id) +
+                                "/" +
+                                run +
+                                "/history"
+                              }
+                            >
+                              {run.slice(0, 8)} ↗
+                            </a>
+                          </div>
+                        ))}
+                      </details>
+                    )}
                     <h4>Execution trace</h4>
                     {events.map((e) => (
                       <details key={e.call.step + e.phase}>

@@ -10,7 +10,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare flat foreach with a bounded MapReduce tree](docs/experiments.md#score-tree) on identical inputs. Inspect failed leaves, partial recovery and cancellation across generations.
 - [ ] [Compare child completions with result signals](docs/temporal-roadmap.md#mapreduce-tree). Inject duplicate, missing and stale results. Measure peak open workflows and cancellation lag.
 - [x] [Replay older parent and child Temporal histories](docs/verification.md#temporal-history-replay) in the Go suite used by CI. Include a deliberately incompatible workflow and a versioned fix.
-- [ ] Compare a version marker with pinned worker deployments across a live upgrade while a Question is asleep.
+- [x] [Compare a version marker with pinned worker deployments](docs/durability.md#live-upgrades) across a live upgrade while a Question is asleep.
 - [ ] Reconcile ambiguous workflow starts and interrupted ACP turns. Extend the [host restart experiment](docs/asynchronous-events.md) with lost acknowledgments, duplicate deliveries and an undelivered wake.
 - [ ] Move patch and test bodies to immutable RustFS artifacts. Measure history size and replay cost. Test corruption and retention across rollover.
 

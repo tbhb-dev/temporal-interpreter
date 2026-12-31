@@ -154,6 +154,7 @@ export function exits(n: Step) {
   return normal;
 }
 export type Trace = {
+  temporalRun?: string;
   children?: import("./hierarchy").Partition[];
   sources?: Record<string, number>;
   exit?: string;
