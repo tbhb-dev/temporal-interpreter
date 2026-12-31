@@ -1,0 +1,19 @@
+{
+  "version":2,"name":"Independent diagnostics","input":"Plan","entry":{"to":"checks"},"budget":6,
+  "types":{
+    "Plan":{"record":{"lint":"bool","docs":"bool"}},
+    "Passed":{"record":{}},
+    "Failed":{"record":{"reason":"string"}},
+    "Finding":{"union":["Passed","Failed"]},
+    "Check":{"record":{"finding":"Finding"}},
+    "Report":{"record":{"lint":{"outcome":"Check"},"docs":{"outcome":"Check"}}}
+  },
+  "nodes":[
+    {"id":"checks","kind":"fork","mode":"all","input":"Plan","returns":"Report","routes":[
+      {"when":"input.lint","to":"lint"},{"when":"input.docs","to":"docs"}]},
+    {"id":"lint","kind":"script","input":"Plan","returns":"Check","code":"def run(tag, data):\n    return {'finding':{'tag':'Failed','data':{'reason':'unused import'}}}","routes":[{"to":"report"}]},
+    {"id":"docs","kind":"script","input":"Plan","returns":"Check","code":"def run(tag, data):\n    return {'finding':{'tag':'Passed','data':{}}}","routes":[{"to":"report"}]},
+    {"id":"report","kind":"join","input":"Report","routes":[{"to":"done"}]},
+    {"id":"done","kind":"end","input":"Report"}
+  ]
+}

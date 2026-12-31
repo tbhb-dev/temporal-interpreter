@@ -40,6 +40,29 @@ All four histories replayed with matching steps and results. The unit test also 
 **Limits.** The test substitutes asynchronous completions for script execution and simulates the external service with task tokens, a local file and a volatile inbox. The write is deliberately injected after the caller returns. It demonstrates what cancellation permits, not how often a service ignores it. The expansion handles successful replies only. It depends on an ordered inbox, an explicit stop and independent jobs. A plain fork would wait for both. An operation can implement these semantics if it owns the lifecycle. Ordinary routing alone cannot preserve the native cancellation command or the visibility of late replies. Keep the primitive for now. Failure aggregation, a crash during stop and an explicit cleanup guarantee remain open.
 
 
+### When can the next writer reuse a workspace?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./internal/runtime -run '^Test(RaceCleanup|SettledDiagnostics)$'`. The [cleanup probe](../internal/runtime/race_cleanup_test.go) fixes A as first to succeed and asks Temporal to wait for cancellation of B. It isolates the stop protocol in a test workflow. The interpreter still uses the earlier race behavior.
+
+Expect A to remain the winner. If waiting for a terminal activity suffices, a simulated detached writer should never overwrite a successor after the workflow returns. Both runs gave the same counterexamples. History contained one cancellation request per run.
+
+| Schedule after A wins | Activities started | B future | Last writer |
+| --- | ---: | --- | --- |
+| B on unpolled queue | 1 | Canceled | Successor |
+| B acknowledges cancellation, detached write after reuse | 2 | Canceled | B |
+| B reports success, detached write after reuse | 2 | Completed with B | B |
+| B acknowledges cancellation, stale release, last write, current release | 2 | Canceled | Successor |
+
+A stayed the winner throughout. The first two futures look identical even though only the second had a writer. The third delivered a late success to the open workflow. The earlier closed race rejected that completion. In the last row a query showed A and one rejected release while the execution was still running. Only a release for this run and branch allowed it to return.
+
+**Limit.** The test controls the final write to a temporary file and trusts the sender to report exit truthfully. A matching identifier correlates a release. It cannot prove exit or prevent further writes. A real workspace manager needs to confirm shutdown or fence old access. A lost release leaves reuse blocked. The fixture uses one attempt per activity and no rollover. Repeated leases would need distinct generations.
+
+#### Settling independent diagnostics
+
+The [graph](../internal/runtime/testdata/race/settled.json) opts into a typed finding inside each completed check. The [SDK test](../internal/runtime/settled_test.go) runs the actual interpreter and scripts. In both runs lint returned `Completed(Failed("unused import"))` alongside docs returning `Completed(Passed)`. Excluding lint produced `Skipped` and one invocation. Excluding both produced two skips and zero invocations. A worker error and a malformed check each failed the workflow.
+
+This covers expected diagnostic failures with the current fork. Consumers must inspect the finding before treating a completed check as passing. A flat three-way outcome that also collects infrastructure failures would change the fork contract. Keep that question separate from partial diagnostic reports, especially for required checks.
+
 ### Can a publication permit expire safely?
 
 The [withdrawal experiment](afakt-gaps.md#two-tests-for-independent-work) asks when an external write begins. Suppose a yes from `MayWrite` authorizes one publish request at tick 0. Withdrawal commits at 1. The permit expires at 5. At 6, a fully current destination read sees every commit through tick 6. Assume no other outstanding work and no further checks once the read shows absence. These are proposed rules in a model, with no real registry or Temporal worker involved.
