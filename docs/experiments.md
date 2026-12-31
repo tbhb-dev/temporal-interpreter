@@ -389,3 +389,9 @@ The current pull owner prepared a fixture repair for a delayed failure after a s
 [Bounded recovery and reason checks](simulators.md#can-another-read-recover-the-right-work)
 
 Two extra lookups recovered up to two transient empty associations without duplicate repairs. The third empty response exhausted the budget one read before discovery. Revalidating the job attempt or review filtered stale reasons with current reads, but prepared both stale repairs when reads lagged behind newer webhooks. An obsolete reason and an unknown association produced the same empty target list.
+
+## 2026-12-31 · Signed evidence during read lag
+
+[Eight comparisons](simulators.md#when-the-webhook-is-newer-than-the-read)
+
+A higher attempt of the same run or a dismissal naming the exact review prevented stale work despite lagging GETs. Dropping either delivery reproduced the stale repair. A higher attempt reporting only a different job exposed the distinction between invalidating an old failure and establishing a new success. The comparison ends at dispatch.

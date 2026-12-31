@@ -237,3 +237,28 @@ A separate fixture wraps the existing signed delivery lookup. For an old failed 
 With no change, both positive controls prepared one repair. The held cases delivered and processed the newer webhook before releasing the old one. Reads stayed frozen through dispatch and synced afterward. The extra reads still returned the old evidence and the owner prepared work. All six cases finished dispatch with no pending deliveries. A lookup error would follow the existing retry path. This test does not cover a change between lookup and reservation.
 
 **Do not combine these adapters blindly.** An intentionally filtered old job and an empty commit association both leave a settled delivery with zero targets. A scanner using that field alone would rearm both. Distinguish the reason for an empty result before attaching a retry policy. The test also suggests checking what a signed newer observation can invalidate while REST reads lag, and what happens if that observation never arrives.
+
+## When the webhook is newer than the read
+
+[Signed invalidation fixture](../cmd/server/pull_invalidation_test.go) · [REST comparison](#can-another-read-recover-the-right-work)
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=1 -v ./cmd/server -run '^TestSignedInvalidation$'
+```
+
+Delay the failure of job 31 or the submission of review 31. Freeze reads. Process the newer signed delivery through the real receiver and owner first, then release the older one. Require the REST check to still support the old repair reason. Only an accepted delivery can veto it.
+
+The regular normalized records lack the run and attempt pair and the dismissed review ID. A test hook adds those fields to each accepted delivery in an isolated schema before dispatch. It uses the receiver's HTTP 202 and stores no review prose. The additional update is separate from acceptance. We do not crash between them. The comparison uses the same repository and either a higher attempt of the same run or the dismissal of that review on that pull. Arrival order alone cannot make an event newer.
+
+| Newer fact while reads lag | Prepared repairs for the delayed event |
+| --- | ---: |
+| Attempt 2 of run 80 passed | 0 |
+| Attempt 2 of a different run passed | 1 |
+| Another job in the same attempt passed | 1 |
+| Only lint reported in attempt 2 of run 80 | 0 |
+| Newer run 80 attempt delivery dropped | 1 |
+| Review 31 dismissed | 0 |
+| Review 32 dismissed | 1 |
+| Dismissal of 31 dropped | 1 |
+
+Every stale REST check would have admitted the old reason. Retaining signed evidence suppressed both known obsolete reasons without vetoing a different run or review. The lint case exposes a policy choice. Treating the whole attempt as replaced invalidates the old failure even though no new slugify result has arrived. It does not establish that slugify passed. Missed deliveries still allowed both stale repairs. No test here binds an acceptance check to a later reservation transaction.

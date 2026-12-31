@@ -16,18 +16,19 @@ import (
 )
 
 type simPull struct {
-	gh    *github.Client
-	ctx   context.Context
-	s     *server
-	h     *simhub.Hub
-	drive func(...simhub.Step)
-	wait  func(string)
-	close func()
+	accepted func(simhub.Delivery)
+	gh       *github.Client
+	ctx      context.Context
+	s        *server
+	h        *simhub.Hub
+	drive    func(...simhub.Step)
+	wait     func(string)
+	close    func()
 }
 
 // Only GitHub and the repair itself are fixtures. Exercise the production
 // HTTP adapter in both directions and a disposable Temporal owner.
-func newSimPull(t *testing.T) simPull {
+func newSimPull(t *testing.T) *simPull {
 	t.Helper()
 	ctx, s, key := durabilityHost(t)
 	repo := time.Now().UnixNano()
@@ -72,6 +73,7 @@ func newSimPull(t *testing.T) simPull {
 		t.Fatal(err)
 	}
 	t.Cleanup(w.Stop)
+	p := &simPull{gh: gh, ctx: ctx, s: s, h: h}
 	drive := func(steps ...simhub.Step) {
 		t.Helper()
 		for _, v := range steps {
@@ -91,6 +93,9 @@ func newSimPull(t *testing.T) simPull {
 			res.Body.Close()
 			if res.StatusCode != 202 {
 				t.Fatal(res.Status)
+			}
+			if p.accepted != nil {
+				p.accepted(d)
 			}
 		}
 		for {
@@ -120,13 +125,15 @@ func newSimPull(t *testing.T) simPull {
 			}
 		}
 	}
-	return simPull{gh, ctx, s, h, drive, wait, func() {
+	p.drive, p.wait = drive, wait
+	p.close = func() {
 		drive(simhub.Step{Op: "close", Number: 7})
 		id := pull.Observation{Repository: repo}.Owner(7)
 		if err := s.temporal.GetWorkflow(ctx, id, "").Get(ctx, nil); err != nil {
 			t.Fatal(err)
 		}
-	}}
+	}
+	return p
 }
 
 func TestSimHubPull(t *testing.T) {
