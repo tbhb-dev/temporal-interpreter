@@ -588,3 +588,9 @@ With the count suggestion set to 55, the first flagged task was at event 57. Run
 [One, sixteen and sixty-four attached children](durability.md#a-suggestion-inside-one-fan-out)
 
 With a host limit of one pass and sixteen available slots, all 64 children completed in one parent run. The parent issued 48 starts after the first rollover suggestion. Copies of the definition made up 40,832 of the 46,838 child argument bytes.
+
+## 2026-12-31 · A script child compiled the parent catalog
+
+[Measure a smaller normalization definition](durability.md#does-a-script-child-need-the-entire-parent)
+
+Keeping the normalization body and all type declarations saved 85,632 bytes across 64 starts and preserved the doubled scores. A parent-only registered activity prevented the script child from compiling on a worker lacking the operation. The smaller definition has a distinct revision.

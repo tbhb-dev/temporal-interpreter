@@ -77,6 +77,21 @@ Three runs per row. The single pass completed all children and ended without rol
 
 This counts parent initiation events, including their payloads. Do not add the argument column to the parent total. These measurements exclude child histories, storage overhead and compression. The low threshold is a suggestion, and this trial deliberately never approaches a hard service limit.
 
+### Does a script child need the entire parent?
+
+Run `go test -race -count=3 -v ./internal/runtime -run '^TestScopedPayload$'`. [The fixture](../internal/runtime/scoped_payload_test.go) encodes 64 Scoped inputs with scores 0 through 63 using the SDK payload converter. The child runs in the SDK test environment. Compare the compact Batch example to a small graph retaining its types, the original normalization body and a terminal route. The child still receives a complete compilable definition.
+
+| Definition | Bytes per graph | Total argument data | Child result |
+| --- | ---: | ---: | --- |
+| Batch | 1,974 | 132,342 | All 64 scores doubled |
+| Normalization and end | 636 | 46,710 | All 64 doubled |
+| Small graph plus parent CheckBatch, matching catalog | 743 | 53,558 | All 64 doubled |
+| Same graph, child lacks CheckBatch | 743 | 53,558 | First child failed compiling the parent |
+
+The smaller graph saved 85,632 argument bytes. Unlike the live run above, this test preserves the example's width of two. The size comparison uses the same logical ID, scope name, pass limit and inputs. It excludes history metadata. The missing-catalog case encodes all 64 requests but stops executing after the first expected failure.
+
+The original Batch graph has a withdrawal interrupt. The compiler rejects a registered activity alongside that interrupt, so the catalog comparison adds a preflight only to the smaller parent. [Scoped](../internal/runtime/scope.go) compiles the supplied graph before selecting the child body. Even a parent operation the child never invokes must resolve. Shipping a smaller definition can remove that dependency for this isolated script. It also changes the graph revision. A real adapter would need to preserve the parent revision and verify the child definition against it. This test neither executes a reduced parent as a replacement for Batch nor implements a general graph transformation.
+
 ## Recovering starts and review turns
 
 The first two live upgrade and rollover checks landed in `e06d43e`. With local Compose running, repeat the four boundary tests together.
