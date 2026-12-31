@@ -486,3 +486,25 @@ The [rollover probe](../cmd/server/inbox_rollover_test.go) isolates delivery fro
 Temporal accepted the wake behind roll. The SDK warned about an unhandled signal. To the database scanner that trace looked identical to no wake at all. Retiring the row as soon as signaling succeeds would lose work. Keep it discoverable through application and include the receipt in the local effect's transaction.
 
 Here the effect is one PostgreSQL increment. Guarding it with `applied=0` made the retry harmless after a post-commit error. A local receipt cannot make a separate remote effect atomic. The scanner handles one row at an explicit barrier. This leaves continuous dispatch, competing scanners and destination-side reconciliation outside the test.
+
+## A delayed green check after dismissal
+
+[Five schedules](../cmd/server/conclusion_test.go) with local Compose up. Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestDelayedConclusion$'`.
+
+Publish a stored approval through the Temporal fixture and keep the review ID in PostgreSQL. Delay the associated green check write (revision 1). Dismiss that ID in simhub. Deliver the signed dismissal twice before the submitted event, or drop both dismissal notifications. Validate the fixture signatures and match the ID, commit, author and request marker. The submission is historical evidence. A delivered dismissal sends a negative decision (2). Optionally retain the ID as dismissed before evaluating the next read (3). Now deliver the first green write and inspect the check before a synchronized read (4).
+
+Three PostgreSQL rows model independent destinations for the same check. One accepts any write. One requires the review ID to match. The third also requires the decision revision to increase.
+
+| Dismissal evidence | Read at 3 | Green before delayed write | Green after delayed write |
+| --- | --- | --- | --- |
+| Retained | Current | None | Blind and ID only |
+| Retained | Frozen approved | None | Blind and ID only |
+| Delivered then forgotten | Frozen approved | All | All |
+| Missing | Current | None | Blind and ID only |
+| Missing | Frozen approved | All | All |
+
+Each schedule left exactly one forge review. A synchronized comparison cleared green everywhere. It did not undo the interval of false eligibility.
+
+Two separate obligations follow for this model. First, ensure an earlier check update cannot replace a later one. A dismissal retains the original review ID, so equality does not order those writes. Second, prevent a stale listing from issuing a newer success against an observed dismissal. The fixture assumes dismissal is final for that ID. If the webhook is missing too, neither local rule detects the change until another source reveals it.
+
+The destination comparison is hypothetical. The fixture supplies a trusted sequence and one fixed subject. It makes no assertion that a live Checks API supports conditional writes or orders different runs. Signature verification uses a fixture secret and the GitHub Go library. No App, production webhook listener or real merge participates.

@@ -522,3 +522,9 @@ A cap bought two ticks at the cost of two discarded reads on a stream of distinc
 [Git and simhub across nine publication schedules](simulators.md#the-review-diff-and-the-integrated-tree)
 
 Moving main to a parallel change kept the review diff while changing the integrated tree. Moving it to an ancestor of the reviewed head changed the diff while keeping the integrated tree. The simulator accepted an approval in both cases after a stale read or a late base change.
+
+## 2026-12-31 · Green after dismissal
+
+[Order check writes and retain signed dismissal evidence](durability.md#a-delayed-green-check-after-dismissal)
+
+A late write for the correct review ID overrode a newer negative conclusion. A simulated revision check rejected it. A frozen list plus a forgotten or missing dismissal manufactured a newer green decision that all three destinations accepted. A synchronized read repaired the state.

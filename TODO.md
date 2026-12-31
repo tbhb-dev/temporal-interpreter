@@ -73,6 +73,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 - [x] [Record ACP launch identity](docs/agents.md#acp-identity-and-trailers), retain host-written trailers with the builder and reviewers, and check provider independence before publishing a repair.
 - [x] [Compare reviewed diff with integrated tree after a competing merge](docs/simulators.md#the-review-diff-and-the-integrated-tree) and observe simulated approval IDs.
+- [x] [Delay a successful check update past dismissal](docs/durability.md#a-delayed-green-check-after-dismissal) and contrast review ID matching with decision ordering.
 - [ ] Publish attributed review decisions through the Reviews App. Recheck head and merge base, preserve GitHub review IDs, and reconcile review webhooks and the required `conclusion` check.
 - [x] [Persist a fixture turn, validate typed tool requests and recheck Cedar decisions at dispatch](docs/agents.md#rechecking-a-stored-tool-proposal).
 - [x] [Compare tip attribution with provider and session independence over a synthetic commit range](docs/agents.md#who-contributed-before-the-tip).
