@@ -1,6 +1,6 @@
 # Two waits, one concrete tree
 
-Keep [JSON](waits.json) as the interchange format. [CUE](waits.cue) was the most informative authoring trial for this fragment. Its shared constraint and source positions survived expansion. [Jsonnet](waits.jsonnet) made changing either deadline independent with a small function. Neither exporter established that an answer exists on a particular path.
+Keep [JSON](waits.json) as the interchange format. [CUE](waits.cue) was the most informative authoring trial for this fragment. Its shared constraint and source positions survived expansion. [Jsonnet](waits.jsonnet) made changing either deadline independent with a small function. [HCL](waits.hcl) moved defaults and route expansion into a Go adapter. None of the exporters established that an answer exists on a particular path.
 
 This is a separate test module. The fragment models two entry waits for the **same** question, review. Both listen for review.answer. The reply property names that future answer once. Only checkRevision reads it. An expired or withdrawn path goes to escalate without an answer. The fixture has no timer service, expression evaluator or new interpreter syntax. The existing runtime and its Go dependencies are unchanged.
 
@@ -42,6 +42,17 @@ retry:  #Shared & {withinMinutes: 5}
 
 Jsonnet's `review: wait(20)` matched on the first scripted edit. Prefer separate instances of a template when either wait might later change. These are deliberately constructed mutations. There were no independent agent attempts or measured correction rates.
 
+### What workflow-specific blocks buy
+
+The [HCL source](waits.hcl) declares one property, one waits group and two named terminal steps. The [adapter](blocks_test.go) uses hclsimple with a nil evaluation context. Its 67-line blocks function includes a Go schema, expansion, a 30-minute default, uniqueness checks and a map of expanded paths to original ranges. HCL handles syntax and block decoding. The host owns what these blocks mean. Both deadline edits were independent. The route edit was one insertion. All expanded values matched JSON, including invalid ones that reached the common checker.
+
+* Zero passed block decoding. The common check points to line 9, columns 35–36. Keeping the optional field as a pointer distinguishes omission from an explicit zero.
+* Both misspelled destinations map to line 5, columns 24–38. The expired read maps to line 13, columns 26–33. An unknown question points to the binding on line 1 and the use on line 12.
+* A misspelled deadline field failed CUE's closed definition at 18:22. HCL suggested the correct spelling at 9:18. JSON and Jsonnet reached the strict Go decoder, which named the bad field without a source position.
+* Inserting an empty retry before the real retry produced the original tree in Go's JSON decoder and CUE. CUE unified compatible declarations. Jsonnet rejected the duplicate on line 15. HCL decoded a list of waits. Our explicit duplicate check reported the second label at line 10, columns 8–15. If a workflow requires unique source declarations, checking the expanded tree alone cannot detect all duplicates.
+
+Use HCL for this shape only if the host is prepared to maintain the block vocabulary, normalization and source map. Its shorter document benefits from putting those decisions in Go. For a trial retaining constraints in the authoring file, try CUE with sibling instances of a shared definition first. Keep raw JSON as the control and compare the concrete tree for every change.
+
 ## Static edit costs
 
 Run `uv run --python 3.13 measure.py` with the pinned package and o200k_base vocabulary available. The [counter](measure.py) uses tiktoken 0.12.0. The first column is the whole source read once. Edit cells count complete lines removed / added, including indentation and line endings. For example a zero on the left means pure insertion. Neither measure includes instructions, generated JSON, diagnostics, files opened by an agent or reasoning. Formatting and inline validation costs differ. These figures are not billed usage.
@@ -51,8 +62,9 @@ Run `uv run --python 3.13 measure.py` with the pinned package and o200k_base voc
 | JSON | 139 | 8 / 8 | 18 / 38 | 8 / 8 | 16 / 20 | 7 / 12 | 11 / 11 |
 | CUE | 119 | 12 / 12 | 0 / 10 | 12 / 12 | 9 / 11 | 4 / 9 | 10 / 10 |
 | Jsonnet | 118 | 7 / 7 | 0 / 8 | 7 / 7 | 7 / 9 | 4 / 10 | 15 / 15 |
+| HCL | 87 | 12 / 12 | 0 / 15 | 12 / 12 | 13 / 15 | 7 / 13 | 12 / 12 |
 
-The JSON route edit also changes two commas. CUE's closed definition already allowed optional withdrawn. Full files after adding the route were 159, 129 and 126 tokens respectively. Reuse mattered more for a shared edit than for changing a number.
+The JSON route edit also changes two commas. CUE's closed definition already allowed optional withdrawn. Full files after adding the route were 159, 129, 126 and 102 tokens respectively. Reuse mattered more for a shared edit than for changing a number.
 
 ## Integration boundary
 
@@ -63,9 +75,10 @@ Go 1.27.3 on macOS arm64. Go list reported these nonstandard package and distinc
 | encoding/json | 0 | 0 | Decode and check the concrete tree |
 | cuelang.org/go/cue/cuecontext v0.18.0 | 138 | 12 | Compile one string, require concrete values, marshal and retain positions |
 | github.com/google/go-jsonnet v0.22.0 | 12 | 4 | Evaluate one snippet with an empty in-memory importer, decode output |
+| github.com/hashicorp/hcl/v2/hclsimple v2.25.0 | 31 | 8 | Decode blocks and implement the explicit transformation described above |
 
 ```sh
-for p in encoding/json cuelang.org/go/cue/cuecontext github.com/google/go-jsonnet
+for p in encoding/json cuelang.org/go/cue/cuecontext github.com/google/go-jsonnet github.com/hashicorp/hcl/v2/hclsimple
 do
   go list -deps -f '{{if .Module}}{{.Module.Path}}{{end}}' "$p" |
     awk 'NF {a[$1]=1; n++} END {print n+0, length(a)}'

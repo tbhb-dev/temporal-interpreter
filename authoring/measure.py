@@ -18,7 +18,7 @@ def tokens(text):
     return len(enc.encode_ordinary(text))
 
 
-for lang in ("json", "cue", "jsonnet"):
+for lang in ("json", "cue", "jsonnet", "hcl"):
     source = (root / f"waits.{lang}").read_text()
     print(lang, "full input", tokens(source))
     for name, changes in edits.items():

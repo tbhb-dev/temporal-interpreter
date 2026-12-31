@@ -11,6 +11,10 @@ The spike can explore ahead of the design. A passing experiment establishes what
 
 Send a short message at a meaningful handoff. The receiving thread can finish its current work and checks first. Keep independent work moving. Silence leaves the question open. Keep private context out of public evidence.
 
+### Two waits in four authoring formats
+
+[Compare the sources, original error locations, edit sizes and dependency counts](../authoring/README.md). JSON, CUE, Jsonnet and workflow-specific HCL blocks produced identical concrete values in the fixture. CUE reported two bad routes at one shared source location, but inheriting a concrete deadline broke an independent edit. HCL needed a host-owned transformation. No runtime or graph format changed.
+
 ### First question from design
 
 Can a first-success race expand into ordinary branches and registered operations? Compare the primitive and the proposed expansion on this trace.

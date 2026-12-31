@@ -2,31 +2,37 @@
   "shorter": {
     "json": ["\"withinMinutes\": 5", "\"withinMinutes\": 2"],
     "cue": ["withinMinutes: 5", "withinMinutes: 2"],
+    "hcl": ["within_minutes = 5", "within_minutes = 2"],
     "jsonnet": ["retry: wait(5)", "retry: wait(2)"]
   },
   "route": {
     "json": ["\"expired\": \"escalate\"", "\"expired\": \"escalate\",\n        \"withdrawn\": \"escalate\""],
     "cue": ["on: expired: \"escalate\"", "on: expired: \"escalate\"\n        on: withdrawn: \"escalate\""],
+    "hcl": ["on \"expired\" { to = \"escalate\" }", "on \"expired\" { to = \"escalate\" }\n  on \"withdrawn\" { to = \"escalate\" }"],
     "jsonnet": ["expired: 'escalate',", "expired: 'escalate',\n    withdrawn: 'escalate',"]
   },
   "zero": {
     "json": ["\"withinMinutes\": 5", "\"withinMinutes\": 0"],
     "cue": ["withinMinutes: 5", "withinMinutes: 0"],
+    "hcl": ["within_minutes = 5", "within_minutes = 0"],
     "jsonnet": ["retry: wait(5)", "retry: wait(0)"]
   },
   "typo": {
     "json": ["\"answered\": \"checkRevision\"", "\"answered\": \"checkRevison\""],
     "cue": ["answered: \"checkRevision\"", "answered: \"checkRevison\""],
+    "hcl": ["to = \"checkRevision\"", "to = \"checkRevison\""],
     "jsonnet": ["answered: 'checkRevision'", "answered: 'checkRevison'"]
   },
   "expired": {
     "json": ["\"escalate\": {}", "\"escalate\": {\"read\": \"reply\"}"],
     "cue": ["escalate: {}", "escalate: {read: \"reply\"}"],
+    "hcl": ["step \"escalate\" {}", "step \"escalate\" { read = \"reply\" }"],
     "jsonnet": ["escalate: {}", "escalate: { read: 'reply' }"]
   },
   "unknown": {
     "json": ["\"answerOf\": \"review\"", "\"answerOf\": \"other\""],
     "cue": ["answerOf: \"review\"", "answerOf: \"other\""],
+    "hcl": ["answer_of = \"review\"", "answer_of = \"other\""],
     "jsonnet": ["answerOf: 'review'", "answerOf: 'other'"]
   }
 }

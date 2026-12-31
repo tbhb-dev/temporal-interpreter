@@ -14,6 +14,7 @@ import (
 	"cuelang.org/go/cue/cuecontext"
 	cueerrors "cuelang.org/go/cue/errors"
 	jsonnet "github.com/google/go-jsonnet"
+	"github.com/hashicorp/hcl/v2"
 )
 
 func export(lang, source string) ([]byte, cue.Value, error) {
@@ -107,7 +108,7 @@ func TestWaits(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var control any
-			for _, lang := range []string{"json", "cue", "jsonnet"} {
+			for _, lang := range []string{"json", "cue", "jsonnet", "hcl"} {
 				source := read(t, "waits."+lang)
 				if tc.name != "base" {
 					edit := edits[tc.name][lang]
@@ -116,8 +117,16 @@ func TestWaits(t *testing.T) {
 					}
 					source = strings.ReplaceAll(source, edit[0], edit[1])
 				}
-				raw, v, err := export(lang, source)
-				if tc.name == "zero" && lang != "json" {
+				var raw []byte
+				var err error
+				var v cue.Value
+				var positions map[string]hcl.Range
+				if lang == "hcl" {
+					raw, positions, err = blocks(source)
+				} else {
+					raw, v, err = export(lang, source)
+				}
+				if tc.name == "zero" && (lang == "cue" || lang == "jsonnet") {
 					if err == nil {
 						t.Fatal(lang, "accepted zero")
 					}
@@ -139,6 +148,15 @@ func TestWaits(t *testing.T) {
 				issues, err := problems(raw)
 				if err != nil || strings.Join(issues, " ") != tc.want {
 					t.Fatal(lang, issues, err)
+				}
+				if lang == "hcl" {
+					for _, path := range issues {
+						pos := positions[path]
+						if pos.Start.Line == 0 || tc.name == "typo" && pos.Start.Line != 5 {
+							t.Fatal("missing HCL position", path, pos)
+						}
+						t.Logf("%s -> %s", path, pos.String())
+					}
 				}
 				if lang == "cue" {
 					for _, path := range append(issues, "steps.retry.withinMinutes") {
@@ -176,5 +194,50 @@ func TestIndependentDeadline(t *testing.T) {
 		if json.Unmarshal(raw, &got) != nil || json.Unmarshal([]byte(control), &want) != nil || !reflect.DeepEqual(got, want) {
 			t.Fatal(lang, string(raw))
 		}
+	}
+}
+
+func TestSourceMistakes(t *testing.T) {
+	for _, tc := range []struct{ lang, from, to, stage string }{
+		{"json", "withinMinutes", "withinMinuts", "decode"},
+		{"cue", "withinMinutes: 5", "withinMinuts: 5", "export"},
+		{"jsonnet", "withinMinutes", "withinMinuts", "decode"},
+		{"hcl", "within_minutes", "within_minuts", "export"},
+		{"json", `"retry": {`, `"retry": {}, "retry": {`, "silent"},
+		{"cue", "retry: review", "retry: {}\n    retry: review", "silent"},
+		{"jsonnet", "retry: wait(5)", "retry: {}, retry: wait(5)", "export"},
+		{"hcl", `wait "retry"`, "wait \"retry\" {}\n  wait \"retry\"", "export"},
+	} {
+		t.Run(tc.lang+"/"+tc.from, func(t *testing.T) {
+			src := read(t, "waits."+tc.lang)
+			edit := strings.Replace(src, tc.from, tc.to, 1)
+			if src == edit {
+				t.Fatal("missing edit")
+			}
+			var raw []byte
+			var err error
+			if tc.lang == "hcl" {
+				raw, _, err = blocks(edit)
+			} else {
+				raw, _, err = export(tc.lang, edit)
+			}
+			stage := "export"
+			if err == nil {
+				stage = "decode"
+				issues, decodeErr := problems(raw)
+				err = decodeErr
+				if err == nil && len(issues) == 0 {
+					stage = "silent"
+					var got, want any
+					if json.Unmarshal(raw, &got) != nil || json.Unmarshal([]byte(read(t, "waits.json")), &want) != nil || !reflect.DeepEqual(got, want) {
+						t.Fatal("unexpected tree")
+					}
+				}
+			}
+			if stage != tc.stage {
+				t.Fatal(stage, err)
+			}
+			t.Log(stage, err)
+		})
 	}
 }

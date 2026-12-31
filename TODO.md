@@ -7,7 +7,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 ### Authoring
 
 - [x] [Compare two waits in JSON, CUE and Jsonnet](authoring/README.md) with identical expansion and workflow checks.
-- [ ] Contrast workflow-specific HCL blocks and source ranges with the same control.
+- [x] [Contrast workflow-specific HCL blocks and source ranges](authoring/README.md#what-workflow-specific-blocks-buy) with the same control.
 
 ### First
 
