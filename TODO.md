@@ -38,7 +38,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] Bind the event source to NATS and a durable per-pull inbox. Race a job failure against a requested change, duplicate both deliveries and restart the owner. Require two reasons, one repair reservation and one budget charge.
 - [x] Verify the public webhook round trip with [draft PR #2](https://github.com/tbhb-dev/temporal-interpreter-test/pull/2). Its failed job woke the same owner and prepared one fixture repair.
 - [x] Run a [reviewed delivery](docs/afakt-pull.md#reviewed-delivery) from an operator grant. Preserve one commit across both reviews and surface a blocked write as a durable Question.
-- [ ] Reconcile a missing publication acknowledgment against the forge. Verify the workflow identity, run attempt and required jobs before considering a merge. Keep merge authority independent of graph edits.
+- [x] [Reconcile a simulated lost publication acknowledgment and check workflow identity, attempt and required jobs](docs/simulators.md#green-observations-after-a-lost-push). Test merge authority independently of graph edits.
 - [x] [Test current job attempts, dismissed reviews, A → B → A and a job with no associated PR at delivery time](docs/simulators.md#when-a-delayed-failure-still-starts-a-repair).
 - [x] [Compare bounded association rechecks with redelivery](docs/simulators.md#can-another-read-recover-the-right-work). Revalidate delayed job and review reasons before reserving a repair.
 - [x] [Compare signed invalidations](docs/simulators.md#when-the-webhook-is-newer-than-the-read) with lagging reads, missed deliveries and independent run identities.

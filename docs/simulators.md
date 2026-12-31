@@ -182,6 +182,27 @@ The unchecked path persisted the early approval. Requiring the receipt converted
 
 This checks how to resolve uncertainty without another write. The driver knows when to release the read view. Real recovery still needs bounded reconciliation and an escalation path for a stale or conflicting ref. The test uses simulated HTTP ref updates. Production uses a leased Git push, operator grants and attribution checks. This experiment does not change production publication, CI or merge authority. The separate pull-owner test above covers the real database, NATS and Temporal path.
 
+### Green observations after a lost push
+
+Run `go test -race -count=3 -v ./internal/runtime -run '^Test(PublicationEvidence|MergeAuthority)$'`. The [read-only decision probe](../internal/runtime/publication_gate_test.go) makes one simulated ref update from A to B. simhub commits it and drops the response. Every first read still sees A. The driver records publication as unconfirmed and never sends another write. The call log contained exactly one committed PATCH per schedule.
+
+After releasing reads, the Go GitHub client checks the exact ref, a pinned workflow ID and run ID on B, a completed successful summary, and the latest jobs for that run. Both lint and test must appear exactly once with success on B and the summary's attempt. A final read checks PR #7 is open at B on the expected branch. A separate local handler supplies the run summary so it can disagree with the jobs endpoint.
+
+| Schedule | Result across three repetitions |
+| --- | --- |
+| All current and successful | Observed green |
+| Keep reading A or expose a competing C | Unconfirmed |
+| Different workflow, earlier SHA or running summary | Rejected at run |
+| New attempt already failing or a job on A | Rejected at job identity |
+| Missing, duplicate, skipped or failed required job | Rejected at required jobs |
+| Pull closed | Rejected at final read |
+| Freeze green B and then push C | Observed green until sync, then unconfirmed |
+| Freeze green B and then fail attempt two | Observed green until sync, then rejected at job identity |
+
+The last two traces refute the assumption that agreeing reads prove currency. All the endpoints can agree on the same obsolete facts. A destination head condition could catch C while still accepting B after a rerun. Any actual merge would also need current check enforcement at the destination.
+
+**Authority.** A separate Cedar dry run evaluated a graph deny, an edit allowing everyone and deletion of the graph check. The latter two let the graph request a merge. The host's independent policy denied the workflow and allowed its fixture operator control. Identity is supplied by the host in this model. There is no merge call, operator grant, workflow discovery, base validation or approval check here. The run ID, workflow ID and job set are fixture inputs. A production policy would need trusted sources for them and a way to handle replacement runs.
+
 ## Portability check
 
 The root Go test pattern stops at nested module boundaries. CI runs the modules separately. For a stronger check, copy them out and disable dependency downloads.
