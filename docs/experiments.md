@@ -413,3 +413,9 @@ After a green rerun, the review attached to a CI repair could still require work
 [Read-only report and timeline](durability.md#read-only-evidence-report)
 
 The first of two chains closed earlier but controlled the later deadline. A third chain registered after the shared patch appeared as a candidate, read it across rollover and extended retention. A known abandoned upload passed its grace period while unknown ownership stayed protected. All four fixture bodies verified after the report.
+
+## 2026-12-31 · Waiting for a lock did not refresh the read
+
+[Seven final-check schedules](durability.md#a-late-reader-at-the-cleanup-boundary)
+
+An UPDATE checking for no readers marked an object even after blocking behind a reader transaction. A separate check after locking saw the new reference under Read Committed. With the order reversed, a foreign key protected existence but allowed a reference to a marked object. A locking selection refused the reference. These were simulated marks only.

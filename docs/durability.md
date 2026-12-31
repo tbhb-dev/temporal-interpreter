@@ -369,3 +369,27 @@ For each consumer compute its close tick plus the longest of its namespace, repl
 The orphan fixture began as an upload, was marked abandoned at tick 2, stayed in grace at 4 and appeared as an orphan at 5. A separate in-flight upload and an object of unknown ownership stayed protected in all ten reports. The test verified all four bodies after the final report. Only teardown removes the keys created exclusively for that run.
 
 The query sees only an explicit inventory and temporary reference records. It neither scans the shared bucket nor discovers all consumers. It tests explicit patch references, not SDK storage claims. The late reader demonstrates why a report is insufficient authority for deletion. A separate candidate grace period, writer coordination and recovery from a crash between storage and metadata changes still need testing.
+
+### A late reader at the cleanup boundary
+
+[PostgreSQL schedules](../cmd/server/retention_lock_test.go) · [Related repair reservation race](simulators.md#can-a-retired-failure-still-reserve-work)
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestRetentionLock$'
+```
+
+Suppose the grace period has elapsed. Model the final decision with a boolean on a fixture object, and each consumer with a foreign key to the object. A mark and a registered reader for the same object is the violation. The experiment never deletes an object. Each schedule waits for PostgreSQL to report a blocked transaction before releasing the competing lock.
+
+**Writer first.** Lock the object, insert a reader without committing, then start the collector. All five schedules commit the reader. The collector wants to mark only an unchanged object with no readers.
+
+| Collector | Mark committed | Observation |
+| --- | --- | --- |
+| Read Committed, UPDATE with NOT EXISTS | Yes | The statement started before the reader committed |
+| Read Committed, lock first, then check in a separate statement | No | The second statement saw the reader |
+| Repeatable Read, lock first, then check | Yes | The transaction still used the old snapshot |
+| Read Committed, writer increments object epoch, compare with original epoch | No | The object row itself changed |
+| Repeatable Read, same epoch change | No | Serialization failure 40001. The test rolls back |
+
+**Collector first.** Lock the object and mark it. Before committing, let the writer select an unmarked object for registration. A plain INSERT SELECT waited on the foreign key and still registered a reader. The referenced row existed. Adding FOR UPDATE to the writer's selection made it recheck the mark and register zero readers under the local default isolation.
+
+The two failures coexist with real lock waits. A mark protocol needs cooperation from both paths. In this fixture a separate check after taking the lock under Read Committed protected the collector, and a locking selection protected registration. Comparing an epoch only helps if every relevant writer advances it. A serialization failure needs a new transaction and a fresh decision. No automatic retries, object store mutations or production retention changes are part of these schedules. An unresolved external deletion would still need protection against reusing the same key.

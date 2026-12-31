@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -97,18 +98,7 @@ func TestReservationBoundary(t *testing.T) {
 				if tc.race {
 					close(resume)
 					// The worker has begun its SELECT and is waiting for this transaction.
-					ctx, cancel := context.WithTimeout(p.ctx, 6*time.Second)
-					defer cancel()
-					for {
-						var waiting bool
-						if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM pg_stat_activity a WHERE $1=ANY(pg_blocking_pids(a.pid)))`, pid).Scan(&waiting); err != nil {
-							t.Fatal(err)
-						}
-						if waiting {
-							break
-						}
-						time.Sleep(10 * time.Millisecond)
-					}
+					waitForBlockedWriter(t, p.ctx, tx, pid)
 				}
 				res, err := tx.ExecContext(p.ctx, "UPDATE pull_inbox SET disposition='superseded' WHERE observation_id='job/31' AND disposition IS NULL")
 				if err != nil {
@@ -142,5 +132,21 @@ func TestReservationBoundary(t *testing.T) {
 				p.wait("SELECT EXISTS(SELECT FROM pull_repairs WHERE status='prepared')")
 			}
 		})
+	}
+}
+
+func waitForBlockedWriter(t *testing.T, parent context.Context, tx *sql.Tx, pid int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(parent, 6*time.Second)
+	defer cancel()
+	for {
+		var waiting bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM pg_stat_activity a WHERE $1=ANY(pg_blocking_pids(a.pid)))`, pid).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

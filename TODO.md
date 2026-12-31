@@ -18,7 +18,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Move patch and test bodies out of Temporal histories](docs/durability.md#rustfs-patch-evidence) with opt-in typed RustFS references. Measure history size and replay cost. Test corruption and retention across rollover.
 - [x] [Measure object reads and retained copies](docs/durability.md#four-readers-and-a-shared-patch), compare SDK storage and define when shared evidence can be collected.
 - [x] [Test a read-only cleanup report](docs/durability.md#read-only-evidence-report) with two chains sharing a digest, a late consumer and an orphaned upload.
-- [ ] Race a late reference against a final cleanup check. Compare snapshots taken before and after writer exclusion without deleting objects.
+- [x] [Race a late reference against a final cleanup check](docs/durability.md#a-late-reader-at-the-cleanup-boundary). Compare snapshots taken before and after writer exclusion without deleting objects.
 
 ### Offline simulators
 
