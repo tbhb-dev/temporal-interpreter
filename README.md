@@ -2,7 +2,7 @@
 
 A standalone spike for afakt. A Go interpreter executes versioned, typed graphs with cycles on Temporal. The first domain is a software factory. The engine has no dependency on afakt.
 
-[Work list](TODO.md) · [Workflow verification](docs/verification.md) · [Afakt workflow gaps](docs/afakt-gaps.md)
+[Work list](TODO.md) · [Temporal roadmap](docs/temporal-roadmap.md) · [Workflow verification](docs/verification.md) · [Afakt workflow gaps](docs/afakt-gaps.md)
 
 **[Try IR v2](docs/v2.md)** in Studio under **Examples**. Try [selective checks](docs/v2.md#grouped-routes) or [loop exits](docs/v2.md#loop-exits). Build and download a tested patch in the [software factory](docs/v2.md#software-factory), run a [parallel review panel](docs/v2.md#parallel-review-panel), retire an in-flight review, join two builds and race mirrors, try a bounded batch loop or answer a durable Question. [Fork a simulation](docs/verification.md#interactive-debugger) to change an event at a breakpoint. The [type proposal](docs/types-and-dataflow.md) and [events experiment](docs/asynchronous-events.md) explain the design. V1 remains available for the agent and policy workflow.
 

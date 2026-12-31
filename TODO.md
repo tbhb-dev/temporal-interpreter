@@ -1,5 +1,33 @@
 # Interpreter work list
 
+## Next experiments
+
+The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its source, current implementation and acceptance test. The order favors interpreter compatibility and safe recovery before more live work.
+
+### First
+
+- [ ] Replay real parent and child Temporal histories from an older worker in CI. Include a deliberately incompatible worker and a versioned fix.
+- [ ] Reconcile ambiguous workflow starts and interrupted ACP turns. Extend the [host restart experiment](docs/asynchronous-events.md) with lost acknowledgments, duplicate deliveries and an undelivered wake.
+- [ ] Move patch and test bodies to immutable RustFS artifacts. Measure history size and replay cost. Test corruption and retention across rollover.
+
+### Long-lived pulls
+
+- [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Invalidate immediately, debounce expensive reads and test a missed webhook.
+- [ ] Force Continue-As-New with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
+- [ ] Compare Temporal Updates with a durable command plus wake. Show command receipts, stale decisions and active waits in Studio.
+
+### Agent work
+
+- [ ] Persist individual agent turns, validate typed tool requests, bind Cedar decisions to current evidence and verify provider identity against authorship history.
+- [ ] Fan out bounded, source-linked research against a pinned head and measure whether synthesis improves Plan.
+
+### Operations
+
+- [ ] Carry a validated Retry-After into a cancelable durable wait. Count infrastructure attempts, service requests and domain visits separately.
+- [ ] Isolate provider capacity and measure approval latency under load and host loss.
+- [ ] Track loser cleanup separately from race completion. Explore an opt-in settled join for independent checks.
+- [ ] Test idempotent compensation for reversible workspace effects, including failed cleanup.
+
 ## Verification spike
 
 Track evidence and reproduction steps in [Verification](docs/verification.md). Keep simulations offline and feed the same Go interpreter that drives Temporal.
@@ -26,12 +54,9 @@ Track evidence and reproduction steps in [Verification](docs/verification.md). K
 - [x] Fan out to the [parallel review panel](docs/v2.md#parallel-review-panel), join named votes and resolve a split through a durable Question.
 - [x] Run [sandboxed ACP reviews](docs/agents.md#tested-macos-sandbox-permissions) with Codex, Claude and agy. Recheck native sessions after adapter upgrades.
 - [x] Try [Review](docs/v2.md#versioned-review). Exercise retirement of an outstanding verdict, independent reviewers and a late agent result.
-- [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Find an enforceable freshness boundary.
 - [x] Handle record changes during Review and graph-wide terminal interrupts in Batch release.
 - [x] Add typed child stages, bounded foreach, race, select, explicit loops and failure routes.
 - [x] Step, pause, inspect CEL, inject events, fork and save a replay in Studio.
-- [ ] Exercise [asynchronous events](docs/asynchronous-events.md) across a full host restart with an outstanding agent and an undelivered wake.
-- [ ] Check real provider identity against trusted authorship history and reconcile an interrupted turn without paying for a duplicate.
 - [x] Validate [typed references and interpolation](docs/types-and-dataflow.md) in the v2 factory fix loop.
 - [x] Generate finite TLA+ models from the typed IR and declared effect contracts. Flag unsupported semantics as incomplete and fail the CI coverage check when a new node kind lacks a model. Keep the [independent interpreter spec and Go comparison](docs/verification.md#keeping-the-interpreter-and-the-spec-in-sync).
 - [x] Run [parallel checks](docs/v2.md#parallel-checks) as isolated named scripts with an exclusive typed join.
