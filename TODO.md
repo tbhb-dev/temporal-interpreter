@@ -8,6 +8,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 - [x] [Compare two waits in JSON, CUE and Jsonnet](authoring/README.md) with identical expansion and workflow checks.
 - [x] [Contrast workflow-specific HCL blocks and source ranges](authoring/README.md#what-workflow-specific-blocks-buy) with the same control.
+- [x] [Run Pkl and Dhall against the same waits](authoring/README.md#two-external-evaluators) and check exported diagnostics.
 
 ### First
 

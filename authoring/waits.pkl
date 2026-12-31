@@ -1,0 +1,21 @@
+class Routes {
+  answered: String = "checkRevision"
+  expired: String = "escalate"
+}
+
+class Wait {
+  receive: String = "review.answer"
+  withinMinutes: Int(this > 0) = 30
+  on: Routes = new {}
+}
+
+properties {
+  reply { answerOf = "review" }
+}
+
+steps {
+  review = new Wait {}
+  retry = new Wait { withinMinutes = 5 }
+  checkRevision { `read` = "reply" }
+  escalate {}
+}

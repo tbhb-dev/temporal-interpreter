@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
@@ -20,6 +21,17 @@ import (
 func export(lang, source string) ([]byte, cue.Value, error) {
 	var value cue.Value
 	switch lang {
+	case "pkl", "dhall":
+		cmd := exec.Command("dhall-to-json")
+		if lang == "pkl" {
+			cmd = exec.Command("pkl", "eval", "--no-project", "-f", "json", "-")
+		}
+		cmd.Stdin = strings.NewReader(source)
+		raw, err := cmd.Output()
+		if exit, ok := err.(*exec.ExitError); ok {
+			return nil, value, fmt.Errorf("%s: %s", exit, exit.Stderr)
+		}
+		return raw, value, err
 	case "cue":
 		value = cuecontext.New().CompileString(source, cue.Filename("waits.cue"))
 		if err := value.Validate(cue.Concrete(true)); err != nil {
@@ -100,6 +112,10 @@ func TestWaits(t *testing.T) {
 	if err := json.Unmarshal([]byte(read(t, "edits.json")), &edits); err != nil {
 		t.Fatal(err)
 	}
+	langs := []string{"json", "cue", "jsonnet", "hcl"}
+	if os.Getenv("AUTHORING_CLI") == "1" {
+		langs = append(langs, "pkl", "dhall")
+	}
 	for _, tc := range []struct{ name, want string }{
 		{"base", ""}, {"shorter", ""}, {"route", ""}, {"zero", "steps.retry.withinMinutes"},
 		{"typo", "steps.retry.on.answered steps.review.on.answered"},
@@ -108,7 +124,7 @@ func TestWaits(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var control any
-			for _, lang := range []string{"json", "cue", "jsonnet", "hcl"} {
+			for _, lang := range langs {
 				source := read(t, "waits."+lang)
 				if tc.name != "base" {
 					edit := edits[tc.name][lang]
@@ -126,9 +142,9 @@ func TestWaits(t *testing.T) {
 				} else {
 					raw, v, err = export(lang, source)
 				}
-				if tc.name == "zero" && (lang == "cue" || lang == "jsonnet") {
-					if err == nil {
-						t.Fatal(lang, "accepted zero")
+				if tc.name == "zero" && (lang == "cue" || lang == "jsonnet" || lang == "pkl") {
+					if err == nil || lang == "pkl" && !strings.Contains(err.Error(), "this > 0") {
+						t.Fatal(lang, "expected duration rejection", err)
 					}
 					t.Logf("%s rejected at export: %v", lang, err)
 					continue
@@ -185,7 +201,12 @@ func TestIndependentDeadline(t *testing.T) {
 	shared := strings.Replace(src, "review: #Wait & {", "#Shared: #Wait & {", 1)
 	shared = strings.Replace(shared, "retry: review &", "review: #Shared & {withinMinutes: 20}\n    retry: #Shared &", 1)
 	control := strings.Replace(read(t, "waits.json"), "Minutes\": 30", "Minutes\": 20", 1)
-	for lang, source := range map[string]string{"cue": shared, "jsonnet": strings.Replace(read(t, "waits.jsonnet"), "review: wait()", "review: wait(20)", 1)} {
+	cases := map[string]string{"cue": shared, "jsonnet": strings.Replace(read(t, "waits.jsonnet"), "review: wait()", "review: wait(20)", 1)}
+	if os.Getenv("AUTHORING_CLI") == "1" {
+		cases["pkl"] = strings.Replace(read(t, "waits.pkl"), "review = new Wait {}", "review = new Wait { withinMinutes = 20 }", 1)
+		cases["dhall"] = strings.Replace(read(t, "waits.dhall"), "review = wait defaultMinutes", "review = wait 20", 1)
+	}
+	for lang, source := range cases {
 		raw, _, err := export(lang, source)
 		if err != nil {
 			t.Fatal(err)
@@ -200,6 +221,10 @@ func TestIndependentDeadline(t *testing.T) {
 func TestSourceMistakes(t *testing.T) {
 	for _, tc := range []struct{ lang, from, to, stage string }{
 		{"json", "withinMinutes", "withinMinuts", "decode"},
+		{"pkl", "withinMinutes = 5", "withinMinuts = 5", "export"},
+		{"dhall", "withinMinutes", "withinMinuts", "decode"},
+		{"pkl", "retry = new Wait", "retry {}\n  retry = new Wait", "export"},
+		{"dhall", ", retry = wait 5", ", retry = {=}\n      , retry = wait 5", "silent"},
 		{"cue", "withinMinutes: 5", "withinMinuts: 5", "export"},
 		{"jsonnet", "withinMinutes", "withinMinuts", "decode"},
 		{"hcl", "within_minutes", "within_minuts", "export"},
@@ -208,6 +233,9 @@ func TestSourceMistakes(t *testing.T) {
 		{"jsonnet", "retry: wait(5)", "retry: {}, retry: wait(5)", "export"},
 		{"hcl", `wait "retry"`, "wait \"retry\" {}\n  wait \"retry\"", "export"},
 	} {
+		if (tc.lang == "pkl" || tc.lang == "dhall") && os.Getenv("AUTHORING_CLI") != "1" {
+			continue
+		}
 		t.Run(tc.lang+"/"+tc.from, func(t *testing.T) {
 			src := read(t, "waits."+tc.lang)
 			edit := strings.Replace(src, tc.from, tc.to, 1)

@@ -1,6 +1,6 @@
 # Two waits, one concrete tree
 
-Keep [JSON](waits.json) as the interchange format. [CUE](waits.cue) was the most informative authoring trial for this fragment. Its shared constraint and source positions survived expansion. [Jsonnet](waits.jsonnet) made changing either deadline independent with a small function. [HCL](waits.hcl) moved defaults and route expansion into a Go adapter. None of the exporters established that an answer exists on a particular path.
+Keep [JSON](waits.json) as the interchange format. [CUE](waits.cue) was the most informative authoring trial for this fragment. Its shared constraint and source positions survived expansion. [Jsonnet](waits.jsonnet) made changing either deadline independent with a small function. [HCL](waits.hcl) moved defaults and route expansion into a Go adapter. [Pkl](waits.pkl) put positive minutes on a class and [Dhall](waits.dhall) used a function of a natural number. None of the exporters established that an answer exists on a particular path.
 
 This is a separate test module. The fragment models two entry waits for the **same** question, review. Both listen for review.answer. The reply property names that future answer once. Only checkRevision reads it. An expired or withdrawn path goes to escalate without an answer. The fixture has no timer service, expression evaluator or new interpreter syntax. The existing runtime and its Go dependencies are unchanged.
 
@@ -53,6 +53,30 @@ The [HCL source](waits.hcl) declares one property, one waits group and two named
 
 Use HCL for this shape only if the host is prepared to maintain the block vocabulary, normalization and source map. Its shorter document benefits from putting those decisions in Go. For a trial retaining constraints in the authoring file, try CUE with sibling instances of a shared definition first. Keep raw JSON as the control and compare the concrete tree for every change.
 
+### Two external evaluators
+
+To include both command-line exporters, put Pkl 0.33.2 and dhall-to-json 1.7.12 on PATH. The harness uses the installed binaries. Check their versions before reproducing.
+
+```sh
+pkl --version
+dhall-to-json --version
+AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v ./...
+```
+
+Both produced the JSON control for both deadline edits and the new route. Both accepted the typo, the unavailable answer on expiry and the unknown question ID. The same semantic checks caught them. After conversion these adapters retained no link from the expanded path to an original line.
+
+| Probe | Pkl | Dhall |
+| --- | --- | --- |
+| Reuse | Two instances of Wait, with a typed Routes property | Apply wait to defaultMinutes or a literal |
+| Zero | The explicit positive Int constraint reported lines 8 and 18 | Natural accepted zero. The host rejected it |
+| Misspelled minutes | Unknown class property at line 18 | Inferred a different record field. Strict host decoding failed |
+| Empty retry followed by full retry | Duplicate definition at line 19 | Compatible records combined into the same tree |
+| Property read | The first source used bare read. One manual edit escaped the reserved name with backticks | Dotted record syntax worked directly |
+
+The repeated empty field probe is deliberately compatible. These results do not generalize to conflicting definitions. Dhall's inferred return type was not pinned to a separate schema. Pkl's class constraints did not cover every step. Comparing schema effort would require matching those choices across all six formats.
+
+Both Go adapters here use a subprocess per export with input on stdin. Pkl ran with project discovery disabled. Dhall used the converter directly. The separate Dhall 1.42.2 CLI also normalized the base source. Neither trial added a Go library dependency. Deployment still needs pinned executables, process management and a trusted input boundary. No imports or external reads are in these examples. Only use this harness with the checked-in fixtures.
+
 ## Static edit costs
 
 Run `uv run --python 3.13 measure.py` with the pinned package and o200k_base vocabulary available. The [counter](measure.py) uses tiktoken 0.12.0. The first column is the whole source read once. Edit cells count complete lines removed / added, including indentation and line endings. For example a zero on the left means pure insertion. Neither measure includes instructions, generated JSON, diagnostics, files opened by an agent or reasoning. Formatting and inline validation costs differ. These figures are not billed usage.
@@ -63,8 +87,10 @@ Run `uv run --python 3.13 measure.py` with the pinned package and o200k_base voc
 | CUE | 119 | 12 / 12 | 0 / 10 | 12 / 12 | 9 / 11 | 4 / 9 | 10 / 10 |
 | Jsonnet | 118 | 7 / 7 | 0 / 8 | 7 / 7 | 7 / 9 | 4 / 10 | 15 / 15 |
 | HCL | 87 | 12 / 12 | 0 / 15 | 12 / 12 | 13 / 15 | 7 / 13 | 12 / 12 |
+| Pkl | 106 | 12 / 12 | 0 / 10 | 12 / 12 | 9 / 11 | 3 / 11 | 10 / 10 |
+| Dhall | 108 | 8 / 8 | 0 / 9 | 8 / 8 | 8 / 10 | 7 / 8 | 11 / 11 |
 
-The JSON route edit also changes two commas. CUE's closed definition already allowed optional withdrawn. Full files after adding the route were 159, 129, 126 and 102 tokens respectively. Reuse mattered more for a shared edit than for changing a number.
+The JSON route edit also changes two commas. CUE's closed definition already allowed optional withdrawn. Full files after adding the route were 159, 129, 126, 102, 116 and 117 tokens respectively. Reuse mattered more for a shared edit than for changing a number.
 
 ## Integration boundary
 
