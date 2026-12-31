@@ -1,12 +1,17 @@
 # What afakt's workflows need from the interpreter
 
-Design review of afakt's planned workflows at `8eefaaed0a`, 2026-12-30, against [v1](interpreter.md), [Proposal 01](types-and-dataflow.md), [Proposal 02](asynchronous-events.md) and [the pull review](afakt-pull.md). afakt's workflow designs are drafts without code, and nothing on this page has run.
+Design review of afakt's planned workflows at `8eefaaed0a`, 2026-12-30, against [v1](interpreter.md), [Proposal 01](types-and-dataflow.md), [Proposal 02](asynchronous-events.md) and [the pull review](afakt-pull.md). afakt's workflow designs are drafts without code. The review came before [IR v2](v2.md), which already runs a Question and a Review with one pass for each wake. The gaps below describe v1 and the proposals, not v2.
 
-afakt has 17 planned workflows. By and large, they're going to run on this interpreter. Two of them are system workflows and stay outside: the [agent dispatcher][dispatcher] and the [workload workflow][workload], which start the agents and machines that graphs ask for. This page covers the other 15.
+afakt has 17 planned workflows. By and large, they're going to run on this interpreter. Five of them are system workflows and stay outside:
+
+- The [agent dispatcher][dispatcher] and the [workload workflow][workload] start the agents and machines that graphs ask for.
+- [Read][read], [write][write] and [compare][compare] keep afakt and the forge in step. They use no agent and wait for no person, and a broken graph there would cut afakt off from the forge.
+
+This page covers the other 12.
 
 ## The short answer
 
-- **None of the 15 runs on v1.** The same two things are missing first: a node that calls a registered activity, and a wait that ends with a wake or a timer and then reads the records again.
+- **None of the 12 runs on v1.** The same two things are missing first: a node that calls a registered activity, and a wait that ends with a wake or a timer and then reads the records again.
 - **Fork and join can wait.** No design asks for them. Work side by side runs in other workflows, and the parent reads from the records how it went. What's needed is "start whatever is missing", for a list whose length is only known at run time.
 - **Suggestion: bound one pass, and not the whole run.** A pass reads the records, makes the move that fits, and ends in a wait. The host repeats it. [Details below](#suggestion-one-pass-for-each-wake).
 - **Best first workflow: [question][question].** It needs no agent node, no child and no direct call to a forge. [Review][review] comes second, because seven others start it. [Pull][pull] stays the hard test for the design, but it can't really run before review and build do.
@@ -29,9 +34,6 @@ afakt has 17 planned workflows. By and large, they're going to run on this inter
 | [Publication][publication] | 24 | ● | ● | ● | ● | ● | | | | ● | ● | ● |
 | [Incident][incident] | 26 | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● |
 | [Problem][problem] | 38 | ● | ● | ● | ● | ● | ● | ○ | ● | ● | ● | |
-| [Read][read] | 13 | ● | ● | | ● | ● | | | | | ● | |
-| [Write][write] | 15 | ● | ● | ○ | ● | ● | | | | | ● | ● |
-| [Compare][compare] | 11 | ● | ● | ○ | ● | ○ | | | | | | |
 
 "Moves" counts the rows of the move table. Goal also uses some rows of the work item, which aren't in its number.
 
@@ -42,7 +44,7 @@ afakt has 17 planned workflows. By and large, they're going to run on this inter
 Every move begins with an [activity that reads the records][rules], and most of them end with one that writes. v1 has no node for that.
 
 - **Limits belong to the kind of step.** A database call gets 10 seconds for one try, a forge call 30 seconds, and a push 5 minutes with a heartbeat. An agent runs as long as its launch may, and not 5 minutes.
-- **The last failed try needs a route.** "The forge doesn't answer" and "the result is `unknown`" are ordinary moves, for example in [read][read] and [attempt][attempt-activities]. Proposal 01 says that failed attempts never publish an output, so such a failure has nowhere to go.
+- **The last failed try needs a route.** "The destination doesn't answer" and "the result is `unknown`" are ordinary moves, for example in [publication][publication] and [attempt][attempt-activities]. Proposal 01 says that failed attempts never publish an output, so such a failure has nowhere to go.
 - **"No" is a result, not a failure.** `StartAttempt` checks and writes in one transaction, and it may refuse. That leads to another move.
 - **A failed read is never an empty answer.** Without an answer, no move happens.
 
@@ -52,7 +54,7 @@ Every move begins with an [activity that reads the records][rules], and most of 
 
 - **Most time limits don't end a wait.** They tell somebody, and the wait goes on. A question stays open until somebody answers or nobody needs it any more.
 - **Some limits do lead to a move.** After a day without a person's verdict, for example, an agent gets the review.
-- **The clock often starts before the wait does.** Compare counts 10 minutes from the beginning of its last round. The time of an attempt's step begins with its first permit, and covers all tries and the check.
+- **The clock often starts before the wait does.** The time of an attempt's step begins with its first permit, and covers all tries and the check.
 
 ### Entry: begin in the state that the records show
 
@@ -60,7 +62,7 @@ A new run can't begin at one fixed node. It has to find work that's already unde
 
 ### No end: loops that no visit limit fits
 
-- A pull, an incident or an integration can live for weeks or longer. Publication [has no last try][publication-attempts] when it withdraws a release. With a try every five minutes and three transitions for each, v1's 1000 transitions last a little over a day.
+- A pull or an incident can live for weeks or longer. Publication [has no last try][publication-attempts] when it withdraws a release. With a try every five minutes and three transitions for each, v1's 1000 transitions last a little over a day.
 - The limits that do exist are different ones, such as three failures in a row. An answer from a person starts that count again, and it goes on across runs and agents. It comes from the database, so the engine doesn't need counters for it.
 
 ### Interrupt: moves from any state
@@ -108,11 +110,11 @@ Examples are a write that's under way, a pull that has to leave the merge queue,
 
 ### Permit: ask again before each try
 
-[Publication][conditions], attempt, write and incident check right before each try whether the effect is still allowed. A stop between two tries then counts. **A policy node in front can't replace that,** because Temporal repeats only the activity. If the activity asks by itself, as in publication and write, the interpreter needs nothing new.
+[Publication][conditions], attempt and incident check right before each try whether the effect is still allowed. A stop between two tries then counts. **A policy node in front can't replace that,** because Temporal repeats only the activity. If the activity asks by itself, as in publication, the interpreter needs nothing new.
 
 ## Suggestion: one pass for each wake
 
-This takes the record-driven experiment from [the pull review](afakt-pull.md) one step further, and is just as untested.
+This takes the record-driven experiment from [the pull review](afakt-pull.md) one step further, and was untested when this page was written. [Question and Review in v2](v2.md#question) now work this way.
 
 1. The host waits for a wake, a timer, or the end of something it started.
 2. It runs the graph once. The first node reads the records. The guards find the move that fits, and its activities run.
@@ -145,7 +147,7 @@ The order follows what each step makes possible. It looks only at the interprete
 | Step | What's new | What can run then |
 | --- | --- | --- |
 | 1 | Records, unions, lists and optionals from Proposal 01. A node for registered activities, with limits for each and a route for the last failure | Nothing yet |
-| 2 | The host loop with wake, timer, and entry from the records. Answers with a route for each | **Question.** Read, write and compare too, if they belong here |
+| 2 | The host loop with wake, timer, and entry from the records. Answers with a route for each | **Question** |
 | 3 | Agents as create, record and wait. Cancel, and wait until it has stopped | **Review** and build |
 | 4 | Children by record ID: start, find again, cancel, and hear of the end | **Pull,** change and goal |
 | 5 | Start whatever is missing in a list | **Work item,** release and problem |
@@ -192,7 +194,6 @@ A compiler would stop at the first six. They're for afakt to settle, not for the
 5. **Release:** a new run has no way back into `asking`.
 6. **Incident:** when the operator merges two incidents, one page cancels the reviews of the later one, and another moves its open reviews to the earlier one.
 7. **Release and history:** a workflow starts over with an empty history only while it has no child. A release can wait for its publications for days. Reading their end from the records would solve that.
-8. **Read, write and compare:** are they system workflows too? They wait for no person and use no agent, and read may handle up to 300 entries a minute, while v1 stores every step. My suggestion is yes. Nobody has decided it.
 
 ## How this list came about
 
