@@ -277,11 +277,13 @@ func (s *server) api() http.Handler {
 	mux.HandleFunc("GET /api/runs", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT runs.*,revisions.name FROM runs JOIN revisions ON revision=revisions.id ORDER BY runs.created DESC LIMIT 100) r"))
 	mux.HandleFunc("GET /api/runs/{id}", s.query(`SELECT to_json(r) FROM (
  SELECT runs.*,revisions.definition,
- (SELECT to_json(p) FROM (SELECT o.number,o.head,o.generation,o.closed,
+ (SELECT to_json(p) FROM (SELECT o.number,o.head,o.generation,o.closed,o.question_id,
    coalesce((SELECT json_agg(j ORDER BY j.seq DESC) FROM (
-    SELECT i.seq,i.input->>'tag' AS kind,i.disposition,i.reason->>'tag' AS reason,i.repair_id
-    FROM pull_inbox i WHERE i.run_id=o.run_id ORDER BY i.seq DESC LIMIT 30) j),'[]') AS inbox,
-   coalesce((SELECT json_agg(r ORDER BY r.generation DESC) FROM pull_repairs r WHERE r.run_id=o.run_id),'[]') AS repairs
+    SELECT i.seq,i.input->>'tag' AS kind,i.disposition,i.reason->>'tag' AS reason,i.repair_id,
+     i.observation_id,d.observation->>'Conclusion' AS conclusion
+    FROM pull_inbox i JOIN pull_deliveries d USING(seq) WHERE i.run_id=o.run_id ORDER BY i.seq DESC LIMIT 30) j),'[]') AS inbox,
+   coalesce((SELECT json_agg(to_jsonb(r)||jsonb_build_object('delivery',to_jsonb(f)) ORDER BY r.generation DESC)
+    FROM pull_repairs r LEFT JOIN pull_finishes f ON f.repair_id=r.id WHERE r.run_id=o.run_id),'[]') AS repairs
   FROM pull_owners o WHERE o.run_id=runs.id) p) AS pull,
  (SELECT state FROM questions WHERE run_id=runs.id) AS question,(SELECT state FROM reviews WHERE run_id=runs.id) AS review,coalesce((SELECT json_agg(payload ORDER BY step,created) FROM events WHERE run_id=runs.id),'[]') AS events
  FROM runs JOIN revisions ON revision=revisions.id WHERE runs.id=$1) r`))

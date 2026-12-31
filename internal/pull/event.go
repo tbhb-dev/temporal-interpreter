@@ -14,11 +14,11 @@ const Repository = "tbhb-dev/temporal-interpreter-test"
 const Subject = "github.pull.wake"
 
 type Observation struct {
-	Installation                       int64
-	Repository                         int64
-	Number                             int
-	Key, Kind, SHA, Job, Review, State string
-	Failed                             bool
+	Installation                                   int64
+	Repository                                     int64
+	Number                                         int
+	Key, Kind, SHA, Job, Review, State, Conclusion string
+	Failed                                         bool
 }
 
 type Snapshot struct {
@@ -102,6 +102,7 @@ func Parse(kind, delivery string, raw []byte) (Observation, error) {
 		o.Number = 0 // GitHub jobs can be associated with multiple pulls.
 		o.Job = e.Job.Name
 		o.SHA = e.Job.SHA
+		o.Conclusion = e.Job.Conclusion
 		o.Failed = e.Job.Conclusion == "failure"
 		o.Key = fmt.Sprintf("job/%d", e.Job.ID)
 	default:

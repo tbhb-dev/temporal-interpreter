@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
+	"github.com/tbhb-dev/temporal-interpreter/internal/question"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
@@ -16,11 +17,11 @@ import (
 // Every pass gets new slots. Only the durable inbox, trace offset and repair
 // reservations survive a lost worker, missed wake or Continue-As-New.
 type PullTurn struct {
-	ID, Head, Repair   string
-	Seq                int64
-	Generation, Offset int
-	Closed, Superseded bool
-	Input              ir.Value
+	ID, Head, Repair, Finish string
+	Seq                      int64
+	Generation, Offset       int
+	Closed, Superseded       bool
+	Input                    ir.Value
 }
 
 func (s *Store) NextPull(ctx context.Context, id string) (PullTurn, error) {
@@ -29,10 +30,10 @@ func (s *Store) NextPull(ctx context.Context, id string) (PullTurn, error) {
 	var status string
 	err := s.DB.QueryRowContext(ctx, `SELECT o.head,o.generation,o.step,o.closed,
  coalesce(i.seq,0),coalesce(i.generation<>o.generation,false),i.input,
- coalesce(r.id,''),coalesce(r.status,'')
+ coalesce(r.id,''),coalesce(r.status,''),coalesce(f.repair_id,'')
  FROM pull_owners o LEFT JOIN LATERAL
  (SELECT * FROM pull_inbox WHERE run_id=o.run_id AND disposition IS NULL ORDER BY seq LIMIT 1) i ON true
- LEFT JOIN pull_repairs r ON r.run_id=o.run_id AND r.generation=o.generation WHERE o.run_id=$1`, id).Scan(&t.Head, &t.Generation, &t.Offset, &t.Closed, &t.Seq, &t.Superseded, &raw, &t.Repair, &status)
+ LEFT JOIN pull_repairs r ON r.run_id=o.run_id AND r.generation=o.generation LEFT JOIN pull_finishes f ON f.repair_id=r.id AND f.status='queued' WHERE o.run_id=$1`, id).Scan(&t.Head, &t.Generation, &t.Offset, &t.Closed, &t.Seq, &t.Superseded, &raw, &t.Repair, &status, &t.Finish)
 	if err != nil {
 		return t, err
 	}
@@ -92,7 +93,8 @@ func PullOwner(ctx workflow.Context, id string, definition json.RawMessage) erro
 	ctx = pullContext(ctx)
 	var store *Store
 	wake := workflow.GetSignalChannel(ctx, "wake")
-	for pass := 0; pass < 40; pass++ {
+	var finish workflow.ChildWorkflowFuture
+	for pass := 0; pass < 40 || finish != nil; pass++ {
 		for wake.ReceiveAsync(nil) {
 		}
 		var t PullTurn
@@ -115,11 +117,26 @@ func PullOwner(ctx workflow.Context, id string, definition json.RawMessage) erro
 			}
 		case t.Closed:
 			return nil
+		case t.Finish != "" && finish == nil:
+			// An explicit operator grant starts a child. Keep processing pushes
+			// and review evidence while its agent activities are outstanding.
+			childCtx := workflow.WithChildOptions(ctx, workflow.ChildWorkflowOptions{WorkflowID: t.Finish + "-delivery"})
+			finish = workflow.ExecuteChildWorkflow(childCtx, DeliverRepair, t.Finish)
+			fallthrough
 		default:
 			sel := workflow.NewSelector(ctx)
+			if finish != nil {
+				sel.AddFuture(finish, func(f workflow.Future) {
+					err = f.Get(ctx, nil)
+					finish = nil
+				})
+			}
 			sel.AddReceive(wake, func(ch workflow.ReceiveChannel, _ bool) { ch.Receive(ctx, nil) })
 			sel.AddReceive(ctx.Done(), func(workflow.ReceiveChannel, bool) {})
 			sel.Select(ctx)
+			if err != nil {
+				return err
+			}
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -176,6 +193,9 @@ func (s *Store) CommitPull(ctx context.Context, t PullTurn, events []Event) erro
 			}
 			if spent >= 2 {
 				action = "budgetExhausted"
+				if err = askPull(ctx, tx, t.ID, gen, t.Head, "Two repair generations have already been spent. Inspect the current failure and decide how to proceed."); err != nil {
+					return err
+				}
 				repair = ""
 			} else {
 				if _, err = tx.ExecContext(ctx, "INSERT INTO pull_repairs(id,run_id,generation,head) VALUES($1,$2,$3,$4)", repair, t.ID, gen, t.Head); err != nil {
@@ -230,4 +250,13 @@ func (s *Store) PrepareRepair(ctx context.Context, id string) (string, error) {
 		err = s.DB.QueryRowContext(ctx, "SELECT status FROM pull_repairs WHERE id=$1", id).Scan(&status)
 	}
 	return status, err
+}
+
+func askPull(ctx context.Context, tx *sql.Tx, run string, gen int, head, reason string) error {
+	id := fmt.Sprintf("operator-%s-%d", run, gen)
+	if err := question.Open(ctx, tx, id, fmt.Sprintf("Repair %s at %s", run, head), reason); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE pull_owners SET question_id=$1 WHERE run_id=$2 AND generation=$3", id, run, gen)
+	return err
 }

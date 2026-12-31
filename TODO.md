@@ -16,6 +16,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Route typed CI and review events](docs/afakt-pull.md#routing-individual-pull-events) into a shared repair decision in Studio with stale and in-progress fixtures.
 - [x] Bind the event source to NATS and a durable per-pull inbox. Race a job failure against a requested change, duplicate both deliveries and restart the owner. Require two reasons, one repair reservation and one budget charge.
 - [x] Verify the public webhook round trip with [draft PR #2](https://github.com/tbhb-dev/temporal-interpreter-test/pull/2). Its failed job woke the same owner and prepared one fixture repair.
+- [x] Run a [reviewed delivery](docs/afakt-pull.md#reviewed-delivery) from an operator grant. Preserve one commit across both reviews and surface a blocked write as a durable Question.
+- [ ] Reconcile a missing publication acknowledgment against the forge. Verify the workflow identity, run attempt and required jobs before considering a merge. Keep merge authority independent of graph edits.
 - [ ] Test current job attempts, dismissed reviews, A → B → A and a job with no associated PR at delivery time.
 - [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Invalidate immediately, debounce expensive reads and test a missed webhook.
 - [ ] Force Continue-As-New with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.

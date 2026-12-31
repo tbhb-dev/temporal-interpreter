@@ -93,7 +93,7 @@ Every listener binds to loopback. The UI uses Vite's same-origin proxy to reach 
 | 4222 | NATS | PR wakes, live notifications, agent chunks and follow-up prompts |
 | 19000, 19001 | RustFS | S3 API and console, workflow-io bucket |
 
-The public receiver accepts signed deliveries only for `tbhb-dev/temporal-interpreter-test`. Opening an issue starts the fixture research example. Pull changes, completed Actions jobs and submitted or dismissed reviews drive the [pull owner](docs/afakt-pull.md#dispatching-a-pull-wake). The server pins the bundled graph for each PR. Editing a draft in the browser cannot change a public trigger. Webhooks can prepare fixture repairs only. An operator can explicitly [request a local Codex patch](docs/afakt-pull.md#one-local-repair).
+The public receiver accepts signed deliveries only for `tbhb-dev/temporal-interpreter-test`. Opening an issue starts the fixture research example. Pull changes, completed Actions jobs and submitted or dismissed reviews drive the [pull owner](docs/afakt-pull.md#dispatching-a-pull-wake). The server pins the bundled graph for each PR. Editing a draft in the browser cannot change a public trigger. Webhooks can prepare fixture repairs only. An operator can explicitly [request a local Codex patch](docs/afakt-pull.md#one-local-repair) or [grant one bounded delivery](docs/afakt-pull.md#reviewed-delivery).
 
 ## Verification
 

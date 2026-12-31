@@ -151,6 +151,16 @@ func TestPullPipeline(t *testing.T) {
 	}
 	defer sub.Unsubscribe()
 	current.Head = strings.Repeat("b", 40)
+	if _, err = db.ExecContext(ctx, "INSERT INTO pull_finishes(repair_id,status,commit_sha) SELECT id,'published',$1 FROM pull_repairs", current.Head); err != nil {
+		t.Fatal(err)
+	}
+	receipt := func(want string) {
+		t.Helper()
+		var got string
+		if err := db.QueryRowContext(ctx, "SELECT status||coalesce(ci_job,'') FROM pull_finishes").Scan(&got); err != nil || got != want {
+			t.Fatalf("receipt %s want %s: %v", got, want, err)
+		}
+	}
 	send("workflow_job", "late", strings.Replace(job, "31", "32", 1), 202)
 	drain() // real NATS subscriber signals while the worker is down
 	w = start()
@@ -160,17 +170,36 @@ func TestPullPipeline(t *testing.T) {
 	if err = db.QueryRowContext(ctx, `SELECT count(distinct reason->>'tag'),count(*) FILTER (WHERE disposition='archiveStale') FROM pull_inbox`).Scan(&reasons, &stale); err != nil || reasons != 2 || stale != 1 {
 		t.Fatalf("reasons=%d stale=%d err=%v", reasons, stale, err)
 	}
+	receipt("published")
+	completion := func(number, conclusion string) {
+		fields := strings.NewReplacer("31", number, head, current.Head, "failure", conclusion).Replace(job)
+		send("workflow_job", "receipt-"+number, fields, 202)
+		drain()
+	}
+	completion("35", "cancelled")
+	receipt("published")
+	completion("36", "success")
+	receipt("ci_successjob/36")
 	send("workflow_job", "current", strings.ReplaceAll(strings.Replace(job, "31", "33", 1), head, current.Head), 202)
 	drain()
-	wait("4/2/1/3")
+	wait("6/2/1/3")
 	current.Head = strings.Repeat("c", 40)
 	send("workflow_job", "over-budget", strings.ReplaceAll(strings.Replace(job, "31", "34", 1), head, current.Head), 202)
 	drain()
-	wait("5/2/0/3")
+	wait("7/2/0/3")
+	var questions int
+	if err = db.QueryRowContext(ctx, "SELECT count(*) FROM questions q JOIN pull_owners o ON q.run_id=o.question_id WHERE q.dirty").Scan(&questions); err != nil || questions != 1 {
+		t.Fatalf("expected one pending budget question, got %d: %v", questions, err)
+	}
 	current.Closed = true
 	send("pull_request", "closed", fmt.Sprintf(`"action":"closed","pull_request":{"number":7,"head":{"sha":"%s"}}`, current.Head), 202)
 	drain()
-	wait("6/2/0/3")
+	wait("8/2/0/3")
+	var dropped bool
+	if err = db.QueryRowContext(ctx, "SELECT (state->>'drop')::boolean FROM questions").Scan(&dropped); err != nil || !dropped {
+		t.Fatal("stale budget question remained open", err)
+	}
+	receipt("ci_successjob/36")
 	if err = c.GetWorkflow(ctx, id, "").Get(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +211,7 @@ func TestPullPipeline(t *testing.T) {
 			Repairs []any
 		}
 	}
-	if err = json.Unmarshal(rec.Body.Bytes(), &detail); err != nil || len(detail.Pull.Repairs) != 2 || len(detail.Pull.Inbox) != 6 || detail.Pull.Inbox[1].Disposition != "budgetExhausted" {
+	if err = json.Unmarshal(rec.Body.Bytes(), &detail); err != nil || len(detail.Pull.Repairs) != 2 || len(detail.Pull.Inbox) != 8 || detail.Pull.Inbox[1].Disposition != "budgetExhausted" {
 		t.Fatalf("bad run detail: %.180s", rec.Body.String())
 	}
 }

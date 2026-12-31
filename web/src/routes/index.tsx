@@ -60,6 +60,7 @@ const allProviders = [...reviewProviders, "codex", "claude", "agy"];
 export const Route = createFileRoute("/")({ component: Studio, ssr: false });
 type Run = {
   pull?: {
+    question_id?: string;
     number: number;
     head: string;
     generation: number;
@@ -70,12 +71,28 @@ type Run = {
       disposition: string | null;
       reason?: string;
       repair_id?: string;
+      observation_id: string;
+      conclusion?: string;
     }[];
     repairs: {
       id: string;
       generation: number;
       status: string;
       proposal?: { status: string; tests?: string };
+      delivery?: {
+        status: string;
+        commit_sha?: string;
+        ci_job?: string;
+        details: Record<
+          string,
+          {
+            commit: string;
+            digest: string;
+            tests: string;
+            votes: Record<string, { verdict: string; note: string }>;
+          }
+        >;
+      };
     }[];
   };
   question?: QuestionRecord;
@@ -669,15 +686,59 @@ function Studio() {
                           {active.pull.head.slice(0, 12)} · generation{" "}
                           {active.pull.generation}
                         </code>
+                        {active.pull.question_id && (
+                          <Button
+                            onClick={() => open(active.pull!.question_id!)}
+                          >
+                            Open operator Question
+                          </Button>
+                        )}
                         <h4>Repairs · {active.pull.repairs.length}/2</h4>
                         {active.pull.repairs.map((r) => (
                           <div key={r.id}>
                             <code>{r.id}</code>
                             <p>
-                              Fixture · {r.status}
-                              {r.proposal && " · Codex " + r.proposal.status}
+                              {r.delivery ? "Reservation" : "Fixture"} ·{" "}
+                              {r.status}
+                              {!r.delivery &&
+                                r.proposal &&
+                                " · Codex " + r.proposal.status}
                             </p>
                             {r.proposal?.tests && <pre>{r.proposal.tests}</pre>}
+                            {r.delivery && (
+                              <>
+                                <p>
+                                  <b>
+                                    Delivery ·{" "}
+                                    {r.delivery.status.replaceAll("_", " ")}
+                                  </b>{" "}
+                                  {r.delivery.ci_job && (
+                                    <code>{r.delivery.ci_job}</code>
+                                  )}
+                                </p>
+                                {Object.entries(r.delivery.details).map(
+                                  ([round, a]) => (
+                                    <div key={round}>
+                                      <b>Codex · round {round}</b>{" "}
+                                      <code title={a.digest}>
+                                        {a.commit.slice(0, 12)}
+                                      </code>
+                                      <pre>{a.tests}</pre>
+                                      {Object.entries(a.votes).map(
+                                        ([seat, vote]) => (
+                                          <p key={seat}>
+                                            <b>
+                                              {seat} · {vote.verdict}
+                                            </b>{" "}
+                                            {vote.note}
+                                          </p>
+                                        ),
+                                      )}
+                                    </div>
+                                  ),
+                                )}
+                              </>
+                            )}
                           </div>
                         ))}
                         <h4>Recent deliveries</h4>
@@ -686,6 +747,14 @@ function Studio() {
                             <b>{item.reason ?? item.kind}</b> →{" "}
                             {item.disposition ?? "pending"}
                             <br />
+                            {item.conclusion && (
+                              <>
+                                {" "}
+                                <code>{item.observation_id}</code> ·{" "}
+                                {item.conclusion}
+                                <br />
+                              </>
+                            )}
                             <code>{item.repair_id}</code>
                           </p>
                         ))}

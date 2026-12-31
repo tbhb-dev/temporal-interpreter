@@ -24,6 +24,8 @@ func main() {
 	w.RegisterWorkflow(runtime.Scoped)
 	w.RegisterWorkflow(runtime.PullOwner)
 	w.RegisterWorkflow(runtime.PullRepair)
+	w.RegisterWorkflow(runtime.DeliverRepair)
+	w.RegisterActivity(s.EndDelivery)
 	w.RegisterActivity(s.NextPull)
 	w.RegisterActivity(s.CommitPull)
 	w.RegisterActivity(s.PrepareRepair)

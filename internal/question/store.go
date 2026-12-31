@@ -2,11 +2,13 @@ package question
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"time"
 
+	"github.com/tbhb-dev/temporal-interpreter/examples"
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
 )
 
@@ -133,4 +135,42 @@ func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call) (Result, err
 		}
 	}
 	return result, tx.Commit()
+}
+
+// Open links a stable operator Question to the transaction that needs it.
+// Redelivery preserves any answer already recorded for this ID.
+func Open(ctx context.Context, tx *sql.Tx, id, subject, text string) error {
+	v := ir.Value{Tag: "Ask", Data: map[string]any{"assignee": "operator", "launch": false, "reserved": true, "subject": subject,
+		"text": text}}
+	q, err := New(v)
+	if err != nil {
+		return err
+	}
+	input, _ := json.Marshal(v)
+	state, _ := json.Marshal(q)
+	revision := fmt.Sprintf("%x", sha256.Sum256(examples.Question))
+	if _, err = tx.ExecContext(ctx, "INSERT INTO revisions(id,name,definition) VALUES($1,'Question',$2) ON CONFLICT DO NOTHING", revision, examples.Question); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO runs(id,revision,input) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", id, revision, input); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO questions(run_id,state) VALUES($1,$2) ON CONFLICT DO NOTHING", id, state)
+	return err
+}
+
+// Withdraw an unanswered escalation when its pull generation ends. The
+// Question workflow observes dirty in the same way as a submitted event.
+func Withdraw(ctx context.Context, tx *sql.Tx, id string) error {
+	q, err := load(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if q.Drop || q.Stage == "Withdrawn" || q.Stage == "Answered" {
+		return nil
+	}
+	if err = q.Receive(Event{Kind: "withdraw", ID: "superseded-" + id}); err != nil {
+		return err
+	}
+	return save(ctx, tx, id, q, true)
 }
