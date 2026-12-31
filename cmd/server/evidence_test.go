@@ -83,6 +83,18 @@ func TestFactoryEvidenceHistory(t *testing.T) {
 		if bytes.Contains(data, []byte("diff --git")) != (i == 0) || bytes.Contains(data, []byte("PASS 10 slugify checks")) != (i == 0) {
 			t.Fatal("unexpected evidence in history", mode)
 		}
+		// Count logical rows with patch bodies. PostgreSQL may compress
+		// physical pages, and event objects mirror the JSON event payload.
+		var rounds, effects, events int
+		err = s.DB.QueryRowContext(ctx, `SELECT
+ (SELECT count(*) FROM reviews, jsonb_array_elements(state->'factory'->'rounds') r
+  WHERE run_id=$1 AND r->>'patch' LIKE 'diff --git%'),
+ (SELECT count(*) FROM review_effects WHERE run_id=$1 AND result::text LIKE '%diff --git%'),
+ (SELECT count(*) FROM events WHERE run_id=$1 AND payload::text LIKE '%diff --git%')`, id).Scan(&rounds, &effects, &events)
+		if err != nil || rounds != 2 || (effects > 0) != (i == 0) || (events > 0) != (i == 0) {
+			t.Fatal("unexpected retained evidence", mode, rounds, effects, events, err)
+		}
+		t.Logf("%s patch bodies in rounds=%d effect rows=%d event rows=%d", mode, rounds, effects, events)
 		if i == 1 {
 			ref, ok := value.Data["patch"].(map[string]any)
 			if !ok || ref["digest"] != value.Data["digest"] || ref["schema"] != "factory.patch.v1" {

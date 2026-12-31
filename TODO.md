@@ -16,7 +16,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] Cancel a pending start before or after Temporal accepts it and fence delayed submissions.
 - [x] Recover a missing wake after a command commit and observe a timer firing during worker loss.
 - [x] [Move patch and test bodies out of Temporal histories](docs/durability.md#rustfs-patch-evidence) with opt-in typed RustFS references. Measure history size and replay cost. Test corruption and retention across rollover.
-- [ ] Measure object reads and retained copies across patch sizes. Define cleanup for evidence shared across execution chains.
+- [x] [Measure object reads and retained copies](docs/durability.md#four-readers-and-a-shared-patch), compare SDK storage and define when shared evidence can be collected.
+- [ ] Test a read-only cleanup report with two chains sharing a digest, a late consumer and an orphaned upload.
 
 ### Long-lived pulls
 

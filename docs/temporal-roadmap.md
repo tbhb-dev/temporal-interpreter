@@ -35,7 +35,7 @@ Keep logical operation identity stable across a retry or run rollover. Include s
 
 [Record](../internal/runtime/store.go) archives event copies in RustFS. [FactoryState](../internal/review/factory.go) now offers [typed references](durability.md#rustfs-patch-evidence) alongside the original inline schema. Put immutable bytes in RustFS once, then use the existing artifact type for the reference, digest, byte count, media type and schema. Resolve content in activities. Keep workflow guards on typed facts such as the digest and test result.
 
-Run the same three-seat review at several patch sizes. Measure serialized history bytes, replay time, object reads and retained copies. Reject a missing or corrupt object before review. Test a reference held across Continue-As-New and replay after completion. Retain objects for the whole consuming chain plus its replay window. Compare explicit references to the Go SDK's public-preview external storage support in a separate RustFS compatibility test. Keep the domain digest even if transport offload works.
+[Measured transport costs](durability.md#four-readers-and-a-shared-patch) and [Go SDK compatibility](durability.md#go-sdk-external-storage) now cover a tester and three review seats at several patch sizes. Measure serialized history bytes, replay time, object reads and retained copies. Reject a missing or corrupt object before review. Test a reference held across Continue-As-New and replay after completion. Retain objects for the whole consuming chain plus its replay window. A deleted SDK claim blocked completed replay in the RustFS experiment. Keep the domain digest even if transport offload works.
 
 ## Validate one long-lived pull
 

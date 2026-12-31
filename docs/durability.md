@@ -115,7 +115,7 @@ jq '.types.FactoryState.record |= (.patch = {"optional":{"artifact":"string"}} |
   examples/factory.json > .local/factory-refs.json
 go run ./cmd/flow verify examples/scenarios/factory.json .local/factory-refs.json examples/factory-input.json
 DURABILITY_INTEGRATION=1 go test -count=1 -v ./cmd/server ./internal/runtime \
-  -run '^Test(FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover)$'
+  -run '^Test(FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover|EvidenceCost|SDKStorage)$'
 ```
 
 The offline verifier explored 300 states and 299 transitions with no violations. It builds synthetic references locally. The [factory experiment](../cmd/server/evidence_test.go) ran two fixture factories on a temporary repository. Each built a failing patch, tested it, repaired it and collected three fixture votes. Both reached ready after two rounds. Both histories replayed offline.
@@ -131,22 +131,62 @@ The [activity adapter](../internal/runtime/evidence.go) uses conditional creatio
 
 The [integrity checks](../internal/runtime/evidence_test.go) rejected a missing object, equal-length corruption and an attempt to overwrite corrupt evidence. A separate 32 KB fixture crossed Continue-As-New by reference. The second run resolved the patch. Both histories replayed after removing only that temporary object, without any activity implementation. This establishes replay of completed reads. A new read still needs the object. Keep objects for the lifetime of all consuming chains and the replay window. There is no automated deletion policy yet.
 
+### Four readers and a shared patch
+
+The [transport probe](../internal/runtime/evidence_cost_test.go) sends one synthetic patch to a tester and then three concurrent reviewers. Only digests come back. The inline history contains the body five times, once in the workflow input and once per scheduled activity. The reference history contains zero bodies. The four verified reads happen in activities. Fetched bytes exclude protocol overhead.
+
+| Patch bytes | Inline history | Reference history | Bytes fetched by reference | Inline replay µs | Reference replay µs |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 3,574 | 4,399 | 256 | 104 | 141 |
+| 256 | 4,530 | 4,400 | 1,024 | 311 | 118 |
+| 1,024 | 8,390 | 4,395 | 4,096 | 99 | 173 |
+| 8,192 | 44,232 | 4,396 | 32,768 | 106 | 66 |
+| 32,768 | 167,138 | 4,719 | 131,072 | 170 | 75 |
+
+History sizes use the serialized protobuf History including its framing. Replay times are medians of five warm in-process trials after one discarded run. They exclude cloning and activity I/O. Scheduling and task batching vary. In another trial the 32 KiB reference history measured 4,414 bytes. The tiny payload cost more to reference than to inline. There is no universal threshold or consistent timing advantage here.
+
+The full two-round factory repeated at 73,071 inline versus 50,386 reference event bytes. Both retained the two patches in the review record. Inline bodies also appeared in five effect rows and twelve event rows, which have corresponding RustFS event objects. With references those counts were both zero. These are logical rows containing patch text, not physical storage estimates.
+
+### Go SDK external storage
+
+The [test driver](../internal/runtime/sdk_storage_test.go) implements the [Go SDK storage interface](https://docs.temporal.io/develop/go/data-handling/external-storage) for SDK 1.53.0. It serializes protobuf envelopes into a unique RustFS prefix and uses a 4 KiB threshold. The same four readers received a 32 KiB inline argument transparently. All returned the expected domain digest. Driver calls are distinct from the underlying S3 requests, including reads to check duplicate writes.
+
+| Transport | History bytes | Live reads | Reads on completed replay | Replay after object removal |
+| --- | ---: | ---: | ---: | --- |
+| Explicit artifact | 4,719 | 4 | 0 | Passed in the rollover test |
+| SDK claim | 5,189 | 9 | 5 | Failed during claim retrieval |
+
+The SDK made five store calls for a single distinct object. The client, activities and replay worker need access to the driver for their respective payloads. The original workflow sees an ordinary string. Keep the explicit artifact type where graph authors need a digest, schema and size or where completed histories must replay offline. The driver is a compatibility test only. The API and worker have no transport offload enabled.
+
+### Retention decision
+
+Follow [Temporal's lifecycle guidance](https://docs.temporal.io/external-storage#lifecycle-management-for-external-storage) for SDK claims. Explicit digests may be shared across unrelated chains and can survive rollover unchanged. Object age alone cannot prove that the last reader has finished.
+
+1. Treat a reference as live while any consuming chain is open, including pending starts, pending children, retries and unanswered Questions. Preserve any separate download or audit hold.
+2. After the last consuming chain closes, retain through the longest applicable namespace retention, replay or manual recovery window. A new consumer extends that deadline.
+3. Before implementing automatic cleanup, track references and in-flight uploads durably. Mark candidates, wait through a grace period, then recheck under the same exclusion used by writers. Keep objects with unknown ownership. Include an orphan pass for a crash after upload but before recording the reference.
+
+No background deletion is enabled. Only fixtures with exclusive, generated keys remove their own temporary objects. An initial cleanup experiment should report candidates without removing shared evidence.
+
 ## Overnight handoff
 
-First pass, 2026-12-31 05:14 UTC. Local commits `e06d43e`, `71ca826` and `1481a1d` cover upgrade and rollover, crash recovery and signal comparison respectively. The RustFS change follows. The Go suite, vet, race checks on the touched packages, web type check and build passed. A local Chrome check supplied two synthetic run IDs to the event view and verified grouping, jumping to step two and a matching Temporal history link. The live Question test separately verified the database trace. The running shared server and worker were left on their existing binaries. Migration 009 ran only in disposable schemas.
+First pass, 2026-12-31 05:14 UTC. Local commits `e06d43e`, `71ca826` and `1481a1d` cover upgrade and rollover, crash recovery and signal comparison respectively. The initial RustFS change landed in `90b04d7`. The Go suite, vet, race checks on the touched packages, web type check and build passed. A local Chrome check supplied two synthetic run IDs to the event view and verified grouping, jumping to step two and a matching Temporal history link. The live Question test separately verified the database trace. The running shared server and worker were left on their existing binaries. Migration 009 ran only in disposable schemas.
 
 Continue with isolated checks. The first pass used this checkout because the runbook path was absent and the peer launcher clones the remote, which lacks the local implementation. Recheck that assumption before sending work to a peer.
 
 1. In `9e26c34` the short deadline, missed wake, pull rollover, existing pull pipeline and replay checks passed. A separate 4h20m deadline test is in progress. Check `.local/durable-soak.log` after 2026-12-31 09:44:43 UTC (04:44 Eastern). Queue `durable1798694682709306000` went offline at 05:24:46 UTC. Do not start another long test. Verify the final assertions before recording a pass.
-2. Start cancellation passed in `53b1a4c`. The interrupted builder, fix, panel, review and Judge checks also passed using only counted fixtures.
-3. Repeat the integrated checks after a gap, compare observations with this log and document any variance. Use additional time for the artifact payload-size comparison and an inventory of remaining gaps.
+2. Start cancellation passed in `53b1a4c`. The interrupted builder, fix, panel, review and Judge checks passed using only counted fixtures in `b726a03`.
+3. Repeat the integrated checks after a gap, compare observations with this log and document any variance. Remaining checks worth doing with fixtures include a canceled execution while BeginV2 is in flight, overlapping sweeps on one pending start, a lost wake after an accepted approval and an interrupted recovery delivery. Keep focus on durable semantics. Avoid adding production infrastructure for hypothetical failure modes.
 
-Run the thirteen existing integration checks in a single invocation on a local Mac with Compose. The factory uses an isolated Git checkout and the host's sandbox-exec. Preserve the output in an ignored log and extract the evidence here. Exclude opt-in provider tests.
+Run the fifteen existing integration checks in a single invocation on a local Mac with Compose. The factory uses an isolated Git checkout and the host's sandbox-exec. Preserve the output in an ignored log and extract the evidence here. Exclude opt-in provider tests.
 
 ```sh
 DURABILITY_INTEGRATION=1 go test -count=1 -v \
-  -run '^Test(QuestionUpgrade|QuestionRollover|DeadlineAcrossWorkerLoss|PullRollover|StartRecovery|CancelStart|JudgeCrashRecovery|FactoryAndPanelCrashRecovery|TurnHeartbeatLoss|ContributionTransport|FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover)$' \
+  -run '^Test(QuestionUpgrade|QuestionRollover|DeadlineAcrossWorkerLoss|PullRollover|StartRecovery|CancelStart|JudgeCrashRecovery|FactoryAndPanelCrashRecovery|TurnHeartbeatLoss|ContributionTransport|FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover|EvidenceCost|SDKStorage)$' \
   ./cmd/server ./internal/runtime
 ```
 
 All eight checks passed together on 2026-12-31 at 05:14 UTC. The server package took 61.73 seconds and runtime took 18.42 seconds. The local log is `.local/durable-integrated.log`.
+
+
+The 05:37 UTC repeat in `.local/durable-expanded.log` passed 14 checks together (149.71 s server, 43.05 s runtime). The separate size and SDK comparison passed in `.local/durable-sizes.log`. The future join took 23 events this time, down from 26. Signal delivery still took 31 events. Cancellation lag increased from 248 ms to 1.43 s, with both blocked children closed. The Go suite, vet and race checks on review, runtime and server passed following the reservation changes.
