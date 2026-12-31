@@ -1,6 +1,6 @@
 # What afakt's workflows need from the interpreter
 
-Design review of afakt's planned workflows at `8eefaaed0a`, 2026-12-30, against [v1](interpreter.md), [Proposal 01](types-and-dataflow.md), [Proposal 02](asynchronous-events.md) and [the pull review](afakt-pull.md). afakt's workflow designs are drafts without code. The review came before [IR v2](v2.md), which already runs a Question and a Review with one pass for each wake. The gaps below describe v1 and the proposals, not v2.
+Design review of afakt's planned workflows at `8eefaaed0a`, 2026-12-30, against [v1](interpreter.md), [Proposal 01](types-and-dataflow.md), [Proposal 02](asynchronous-events.md) and [the pull review](afakt-pull.md). The designs are drafts. The original gap list and build order predate v2. See [what changed in v2](#what-changed-in-v2) for the follow-up.
 
 afakt has 17 planned workflows. By and large, they're going to run on this interpreter. Five of them are system workflows and stay outside:
 
@@ -15,6 +15,21 @@ This page covers the other 12.
 - **Fork and join can wait.** No design asks for them. Work side by side runs in other workflows, and the parent reads from the records how it went. What's needed is "start whatever is missing", for a list whose length is only known at run time.
 - **Suggestion: bound one pass, and not the whole run.** A pass reads the records, makes the move that fits, and ends in a wait. The host repeats it. [Details below](#suggestion-one-pass-for-each-wake).
 - **Best first workflow: [question][question].** It needs no agent node, no child and no direct call to a forge. [Review][review] comes second, because seven others start it. [Pull][pull] stays the hard test for the design, but it can't really run before review and build do.
+
+## What changed in v2
+
+Checked 2026-12-31 against [the spike at `cdddff0`](https://github.com/tbhb-dev/temporal-interpreter/tree/cdddff0b81e5fff3223fe7bf6b8e57ba12300cab). The examples exercise parts of the drafts. The last column is a design proposal.
+
+| Gap | What runs today | Where I'd put the remaining work |
+| --- | --- | --- |
+| Activity | [Registered contracts](../internal/ir/compile.go) supply types, timeout and delivery attempts. A [failure edge](../internal/ir/state.go) can route the input after the last failure. It has no output or typed error payload. | Keep success and failure routing in the core. Return a refusal or an uncertain outcome as an ordinary typed value. Move the [hard-coded heartbeat choices](../internal/runtime/v2.go) into operation contracts. |
+| Wait, entry, no end | [Question](../examples/question.json) and [Review](../examples/review.json) have a fixed entry that reads the record. A wake or absolute deadline ends the wait. The host starts a fresh bounded pass and can [roll over between passes](durability.md#rollover). Multiple wakes can coalesce. | Keep suspend and resume semantics in the core. The host owns history rollover. The graph orders the guards. The record owns the deadline and business counters. |
+| Answer | [Question](../internal/question/question_test.go) handles reminders, rejection of invalid replies and replacement. The separate `approval` node ends the run on decline. | Compose a question from operations, wait and typed routes. A decline can then lead to a fix. |
+| Interrupt | [Review](../internal/review/review_test.go) can retain an outdated verdict without counting it. A wake doesn't preempt a running activity. [Terminal interrupts](../internal/ir/interrupt.go) exclude graphs with registered activities. | Define where cancellation takes effect and what can still be observed in the core. Decide pause, drop and late-result policy per workflow. |
+| Child, list, agent | [Foreach](../internal/runtime/scope.go) joins its children and [excludes activities from its body](../internal/ir/scope.go). [Pull](../internal/runtime/pull.go) carries a reservation across rollover. [Review](../examples/review.json) waits inside Judge. None demonstrates a replacement parent finding live work by record ID. | Try idempotent start, inspect and request-stop operations keyed by record ID. Compose “start what's missing” by claiming one ready item at a time. Record each ID before waiting and observe actual termination separately. |
+| Finish, permit | The [host](../internal/runtime/v2.go) tries to record cancellation. That alone cannot guarantee that a grant ends or a queued merge is removed. | Recheck the permit inside every effect attempt. Persist cleanup obligations so another pass can finish them. Test who owns cleanup if the parent disappears. |
+
+**First test for the boundary.** Start a publication, lose the start acknowledgement and replace the release workflow. Redeliver the wake, then withdraw the release while the publication is still running. Count launches, identify which execution receives the stop and check when the release can report that work stopped. If registered operations and a wait preserve those observations across replay and rollover, this case gives us no reason to add a special child node.
 
 ## Which workflow needs what
 

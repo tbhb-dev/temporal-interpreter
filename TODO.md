@@ -27,6 +27,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Test early EOF and broken connections in ACP reviews](docs/simulators.md#review-experiment). Reproduce a plausible approval without a Gemini finish event and check a test-only completion receipt.
 - [x] [Drive a simulated PR through a sandboxed repair](docs/simulators.md#simulated-repair-and-uncertain-publication). Lose the write acknowledgement and confirm one published change after reads catch up.
 - [x] [Compare afakt's agy stream-json contract with provider completion](docs/simulators.md#what-afakts-workload-output-can-prove) using identical approval text with and without a finish event.
+- [ ] Check the reported agy prompt truncation near 191,500 bytes with simllm. Compare byte counts and digests of the synthetic user text sent and received on the foreground call. Vary UTF-8 width and check input integrity independently of output completion.
 - [ ] Bind a tool-written verdict to the exact decision call and numbered workload output. Reject evidence from a later summary or an earlier turn.
 - [ ] Bind provider completion to a live review attempt and patch digest. Reject unconfirmed verdicts despite ACP end_turn. Keep background calls and mixed retries out of the decision.
 
@@ -41,6 +42,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Invalidate immediately, debounce expensive reads and test a missed webhook.
 - [x] [Force Continue-As-New](docs/durability.md#rollover) with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
 - [x] [Call an independently versioned child workflow](docs/temporal-roadmap.md#reusable-child-workflows) with typed inputs and outputs, pinned revisions and explicit cancellation and parent-close behavior.
+- [ ] [Find running work after parent replacement](docs/afakt-gaps.md#what-changed-in-v2). Lose the start acknowledgement, redeliver the wake and require one launch and a confirmed stop by record ID.
 - [ ] Compare Temporal Updates with a durable command plus wake. Show command receipts, stale decisions and active waits in Studio.
 
 ### Agent work
@@ -91,5 +93,5 @@ Track evidence and reproduction steps in [Verification](docs/verification.md). K
 - [x] Run [parallel checks](docs/v2.md#parallel-checks) as isolated named scripts with an exclusive typed join.
 - [x] Compare v2 with an [independent transition model](spec/V2.tla). Include activity completion order, duplicate wake hints and commands arriving mid-pass.
 - [x] Deliver Question wake records to a real waiter and exercise supersession during an in-flight effect.
-- [x] Review [the 15 candidate workflows](docs/afakt-gaps.md) and identify the first shared gaps.
+- [x] Review [the 12 candidate workflows](docs/afakt-gaps.md) and identify the first shared gaps.
 - [ ] Compare a candidate Cedar policy with a trusted baseline using symbolic implication. Keep the trusted check outside editable graphs.
