@@ -644,3 +644,28 @@ The same reviewer could have changes at ID 1 and approval at ID 2 with either ve
 [Compare opposite verdicts under three destination rules](fault-campaign.md#what-if-the-same-request-carries-opposite-verdicts)
 
 Including verdict in the key allowed both writes. Using only request identity returned HTTP 200 with the other writer's verdict. Comparing the stored decision before replay returned conflict, preserved exact retries and allowed a new request.
+
+## 2026-12-31 · Did separate searches improve the plan?
+
+Run `RESEARCH_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^TestResearchRetrieval$'` with commit `07f36a7733bfb14abdbbad7b6e5676596d979ca2` in Git history. The [retrieval comparison](../internal/runtime/research_retrieval_test.go) follows the [shared excerpt trial](#does-bounded-research-improve-coverage). It asks for the runtime and README portion of a plan to move Studio and the API from ports 5173 and 8090. No ports are changed.
+
+Search the pinned README, cmd, web/src and Vite configuration with Git. Keep at most nine matching lines in Git order. Compare one search for either port with independent searches per port. Score after selection against nine source locations. Count a component only when all its required evidence survived.
+
+- Guide needs the [Studio link](https://github.com/tbhb-dev/temporal-interpreter/blob/07f36a7733bfb14abdbbad7b6e5676596d979ca2/README.md#L19) and [both port entries](https://github.com/tbhb-dev/temporal-interpreter/blob/07f36a7733bfb14abdbbad7b6e5676596d979ca2/README.md#L97-L98).
+- CLI needs the [API base URL](https://github.com/tbhb-dev/temporal-interpreter/blob/07f36a7733bfb14abdbbad7b6e5676596d979ca2/cmd/flow/main.go#L152).
+- Server needs the [listener](https://github.com/tbhb-dev/temporal-interpreter/blob/07f36a7733bfb14abdbbad7b6e5676596d979ca2/cmd/server/main.go#L68) and [both host and origin checks](https://github.com/tbhb-dev/temporal-interpreter/blob/07f36a7733bfb14abdbbad7b6e5676596d979ca2/cmd/server/main.go#L380-L384).
+- Studio needs [both its own port and the API proxy target](https://github.com/tbhb-dev/temporal-interpreter/blob/07f36a7733bfb14abdbbad7b6e5676596d979ca2/web/vite.config.ts#L8-L14).
+
+| Selection | Matches | Retained | Relevant | Complete components |
+| --- | ---: | ---: | ---: | ---: |
+| Combined | 16 | 9 | 7 | 3/4 |
+| Separate, limits 4 and 5 | 16 | 9 | 8 | 3/4 |
+| Combined excluding Go tests | 9 | 9 | 9 | 4/4 |
+| Separate excluding Go tests, 4 and 5 | 9 | 9 | 9 | 4/4 |
+| Separate excluding Go tests, 3 and 6 | 9 | 8 | 8 | 3/4 |
+| Same 3 and 6, share unused slots | 9 | 9 | 9 | 4/4 |
+| Share unused slots with tests included, 3 and 6 | 16 | 9 | 7 | 3/4 |
+
+The extra relevant line from splitting found the Studio port but still missed its proxy. Filtering to the requested scope improved both approaches. The 4/5 allocation fits the observed distribution exactly. Moving one slot to API left an unused slot there and dropped the Studio port. Filling unused slots from the remaining results in query order recovered the port. With tests included both searches filled their allocations. Sharing alone freed no space and both Studio lines were missing.
+
+This measures retrieval and deterministic grouping on one small task. A full implementation plan would also need test updates. Excluding them here follows the scoring scope. The experiment counts lines, not tokens, and leaves model synthesis and human judgment of plan quality open.

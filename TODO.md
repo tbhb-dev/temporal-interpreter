@@ -97,6 +97,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Persist a fixture turn, validate typed tool requests and recheck Cedar decisions at dispatch](docs/agents.md#rechecking-a-stored-tool-proposal).
 - [x] [Compare tip attribution with provider and session independence over a synthetic commit range](docs/agents.md#who-contributed-before-the-tip).
 - [x] [Compare single-pass and bounded source-linked extraction against a pinned head](docs/experiments.md#does-bounded-research-improve-coverage). Measure plan coverage and script cost.
+- [x] [Compare independent Git searches with a shared line budget](docs/experiments.md#2026-12-31--did-separate-searches-improve-the-plan) and score complete components.
 - [ ] Assess whether independent retrieval and synthesis improve plan quality beyond deterministic extraction.
 
 ### Operations
