@@ -37,6 +37,7 @@ type pullRecord struct {
 	Requests []reviewRequest
 	Open     []string
 	Fixes    []int
+	Launches []int
 }
 
 func (p *pullRecord) current() *reviewRequest { return &p.Requests[len(p.Requests)-1] }
@@ -107,56 +108,80 @@ func TestReviewRequestBoundary(t *testing.T) {
 	}
 }
 
-var pullTypes = ir.Types{"Key": {Record: ir.Fields{"id": "string"}}, "State": {Record: ir.Fields{"action": "Action", "phase": "string", "request": "int", "revision": "int", "due": "int"}}, "Action": {Enum: []string{"wait", "claim", "reserve", "approved", "fix"}}}
+var pullTypes = ir.Types{"Key": {Record: ir.Fields{"id": "string"}}, "State": {Record: ir.Fields{"action": "Action", "phase": "string", "request": "int", "revision": "int", "due": "int"}}, "Action": {Enum: []string{"wait", "claim", "reserve", "approved", "fix", "outdated"}}}
 
 func pullResult(r *reviewRequest, action string) ir.Result {
 	return ir.Result{Value: ir.Value{Tag: "State", Data: map[string]any{"phase": action, "action": action, "request": r.ID, "revision": r.Revision, "due": time.Now().Add(time.Minute).Unix()}}}
 }
 
-func registerVerdict(l *lab, verdict string) string {
-	// The request number is pinned by the review execution's key. A stale
-	// workflow cannot apply its reviewer's reply to a successor request.
-	const number = 8
-	reviewID := "review/" + l.queue + "/8"
+func reviewKey(pull string, number int) string {
+	return fmt.Sprintf("review/%s/%d", pull, number)
+}
+
+func (p *pullRecord) checkVerdict(r *reviewRequest, verdict string) ir.Result {
+	// Pull can reread after a conflict. This workflow is pinned to one
+	// request forever, so it must finish when that request is obsolete.
+	if r.ID != p.current().ID || r.Subject != p.Subject {
+		return pullResult(r, "outdated")
+	}
+	if !r.Claimed || !p.Ready || (verdict == "approved" && len(p.Open) > 0) {
+		return pullResult(r, "wait")
+	}
+	// A scripted launch and its reply share a transaction in this fixture.
+	if r.Verdict == "" {
+		p.Launches = append(p.Launches, r.ID)
+		r.Verdict = verdict
+	}
+	if r.Verdict == "changes" {
+		return pullResult(r, "reserve")
+	}
+	return pullResult(r, "approved")
+}
+
+func TestReviewAdmission(t *testing.T) {
+	for _, change := range []string{"same-subject", "different-plan"} {
+		t.Run(change, func(t *testing.T) {
+			s := subject{"A", 8, 1}
+			p := pullRecord{Subject: s, Ready: true, Requests: []reviewRequest{{ID: 8, Subject: s, Claimed: true}}}
+			if change == "same-subject" {
+				p.requireReview("answers")
+				p.current().Claimed = true
+			} else {
+				p.Subject.Plan++
+			}
+			got := p.checkVerdict(&p.Requests[0], "changes")
+			if got.Value.Data["action"] != "outdated" || got.Value.Data["request"] != 8 || len(p.Launches) != 0 || p.Requests[0].Verdict != "" {
+				t.Fatalf("old review returned %v, launches=%v", got, p.Launches)
+			}
+		})
+	}
+}
+
+func registerVerdict(l *lab, pull, verdict string) {
 	l.register("CheckVerdict", pullTypes, "Key", ir.RecordEffect, func(_ *runtime.Store, ctx context.Context, id string, c ir.Call) (out ir.Result, err error) {
-		err = mutatePull(ctx, l.DB, func(p *pullRecord) {
-			r := p.current()
-			out = pullResult(r, "wait")
-			if id != reviewID || r.ID != number || !r.Claimed || r.Subject != p.Subject {
-				return
+		if c.Input.Data["id"] != id {
+			return out, fmt.Errorf("review input does not match %s", id)
+		}
+		err = mutatePullTx(ctx, l.DB, func(p *pullRecord, _ *sql.Tx) error {
+			for i := range p.Requests {
+				r := &p.Requests[i]
+				if reviewKey(pull, r.ID) == id {
+					out = p.checkVerdict(r, verdict)
+					return nil
+				}
 			}
-			if verdict == "approved" && len(p.Open) > 0 {
-				return
-			}
-			r.Verdict = verdict
-			out = pullResult(r, "approved")
-			if verdict == "changes" {
-				out = pullResult(r, "reserve")
-			}
+			return fmt.Errorf("unknown review %s", id)
 		})
 		return
 	})
-
-	return reviewID
 }
 
-func reviewRequestRun(l *lab, verdict, crash string) {
-	t := l.t
-	l.exec("CREATE TABLE subject_fixture (state jsonb NOT NULL)")
-	old := subject{"A", 7, 1}
-	raw, err := json.Marshal(pullRecord{Subject: old, Ready: true, Open: []string{"F1"}, Requests: []reviewRequest{
-		{ID: 7, Subject: old, Revision: 1, Claimed: true, Verdict: "changes", Causes: []string{"original"}},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.exec("INSERT INTO subject_fixture VALUES ($1)", raw)
-	change := func(f func(*pullRecord)) {
-		if err := mutatePull(l.ctx, l.DB, f); err != nil {
-			t.Fatal(err)
-		}
-	}
-	reviewID := registerVerdict(l, verdict)
+type pullProbe struct {
+	conflicts        atomic.Int32
+	retried, lostFix atomic.Bool
+}
+
+func registerPull(l *lab, revision, crash string) *pullProbe {
 	target := l.queue
 	if crash != "" {
 		// Keep the reviewer off the crashing worker so BeginV2 cannot
@@ -164,7 +189,6 @@ func reviewRequestRun(l *lab, verdict, crash string) {
 		target += "-review"
 	}
 	submitter := server{Store: l.Store, temporal: crashClient{l.temporal, target, crash}}
-	reviewer, revision, input := l.prepareGraph("reviewer", reviewID)
 	l.register("ReadPull", pullTypes, "Key", ir.RecordEffect, func(_ *runtime.Store, ctx context.Context, id string, c ir.Call) (out ir.Result, err error) {
 		err = mutatePull(ctx, l.DB, func(p *pullRecord) {
 			r := p.current()
@@ -185,19 +209,10 @@ func reviewRequestRun(l *lab, verdict, crash string) {
 	})
 	// Inject each conflict after the graph has chosen its edge, before the
 	// corresponding operation acquires the lock.
-	var edited, closed, retried, lostFix atomic.Bool
-	var conflicts atomic.Int32
+	var edited, closed atomic.Bool
+	var probe pullProbe
 	var firstRun atomic.Pointer[string]
 	apply := func(_ *runtime.Store, ctx context.Context, id string, c ir.Call) (out ir.Result, err error) {
-		if c.Activity == "ReserveFix" && edited.CompareAndSwap(false, true) {
-			err = mutatePull(ctx, l.DB, func(p *pullRecord) { p.Subject.Item++; p.Ready = false; p.requireReview("item-v8") })
-		}
-		if c.Activity == "ClaimReview" && closed.CompareAndSwap(false, true) {
-			err = mutatePull(ctx, l.DB, func(p *pullRecord) { p.requireReview("closed-blocker") })
-		}
-		if err != nil {
-			return out, err
-		}
 		// Decode the typed snapshot after Temporal's JSON round trip.
 		var seen struct{ Request, Revision int }
 		data, err := json.Marshal(c.Input.Data)
@@ -207,10 +222,20 @@ func reviewRequestRun(l *lab, verdict, crash string) {
 		if err = json.Unmarshal(data, &seen); err != nil {
 			return out, err
 		}
+		reviewID := reviewKey(id, seen.Request)
+		if c.Activity == "ReserveFix" && seen.Request == 7 && edited.CompareAndSwap(false, true) {
+			err = mutatePull(ctx, l.DB, func(p *pullRecord) { p.Subject.Item++; p.Ready = false; p.requireReview("item-v8") })
+		}
+		if c.Activity == "ClaimReview" && seen.Request == 8 && closed.CompareAndSwap(false, true) {
+			err = mutatePull(ctx, l.DB, func(p *pullRecord) { p.requireReview("closed-blocker") })
+		}
+		if err != nil {
+			return out, err
+		}
 		err = mutatePullTx(ctx, l.DB, func(p *pullRecord, tx *sql.Tx) error {
 			r := p.current()
 			if !p.Ready || r.Subject != p.Subject || r.ID != seen.Request || r.Revision != seen.Revision {
-				conflicts.Add(1)
+				probe.conflicts.Add(1)
 				out.Superseded = true
 				return nil
 			}
@@ -223,7 +248,11 @@ func reviewRequestRun(l *lab, verdict, crash string) {
 				r.Findings = slices.Clone(p.Open)
 				// Only the first claim creates a start. A retry cannot re-arm
 				// an acknowledged or canceled start.
-				_, err := tx.ExecContext(ctx, "INSERT INTO runs(id,revision,input,start_pending) VALUES($1,$2,$3,true)", reviewID, revision, input)
+				input, err := json.Marshal(ir.Value{Tag: "Key", Data: map[string]any{"id": reviewID}})
+				if err != nil {
+					return err
+				}
+				_, err = tx.ExecContext(ctx, "INSERT INTO runs(id,revision,input,start_pending) VALUES($1,$2,$3,true)", reviewID, revision, input)
 				if err == nil && crash == "uncommitted" {
 					os.Exit(71)
 				}
@@ -246,6 +275,9 @@ func reviewRequestRun(l *lab, verdict, crash string) {
 			if err = submitter.dispatchStart(ctx, reviewID); err != nil {
 				return
 			}
+			if probe.retried.Load() {
+				return // Inject reply loss for just the first claim on this worker.
+			}
 			// Observe the accepted execution independently of the reply
 			// lost between this activity and the Pull workflow.
 			info, describeErr := l.temporal.DescribeWorkflowExecution(ctx, reviewID, "")
@@ -258,20 +290,45 @@ func reviewRequestRun(l *lab, verdict, crash string) {
 			} else if observed != *firstRun.Load() {
 				err = fmt.Errorf("second reviewer run %s", observed)
 			} else {
-				retried.Store(true)
+				probe.retried.Store(true)
 			}
-		} else if lostFix.CompareAndSwap(false, true) {
+		} else if probe.lostFix.CompareAndSwap(false, true) {
 			err = errors.New("lost fix reservation reply")
 		}
 		return
 	}
 	l.register("ClaimReview", pullTypes, "State", ir.ExternalEffect, apply)
 	l.register("ReserveFix", pullTypes, "State", ir.RecordEffect, apply)
+	return &probe
+}
+
+func changePull(l *lab, change func(*pullRecord)) {
+	l.t.Helper()
+	if err := mutatePull(l.ctx, l.DB, change); err != nil {
+		l.t.Fatal(err)
+	}
+}
+
+func reviewRequestRun(l *lab, verdict, crash string) {
+	t := l.t
+	l.exec("CREATE TABLE subject_fixture (state jsonb NOT NULL)")
+	old := subject{"A", 7, 1}
+	raw, err := json.Marshal(pullRecord{Subject: old, Ready: true, Open: []string{"F1"}, Requests: []reviewRequest{
+		{ID: 7, Subject: old, Revision: 1, Claimed: true, Verdict: "changes", Causes: []string{"original"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.exec("INSERT INTO subject_fixture VALUES ($1)", raw)
+	registerVerdict(l, l.queue, verdict)
+	reviewID := reviewKey(l.queue, 8)
+	reviewer, revision, _ := l.prepareGraph("reviewer", reviewID)
+	probe := registerPull(l, revision, crash)
 	parent := l.graph("pull-review", l.queue)
 	l.start()
 	run := l.wake(parent)
 	step := waitForPhase(t, l.ctx, l.server, parent.ID, "sleeping", 0)
-	change(func(p *pullRecord) {
+	changePull(l, func(p *pullRecord) {
 		if len(p.Fixes) != 0 || p.Ready || p.current().Claimed {
 			t.Error("stale fix or early claim", p)
 		}
@@ -282,7 +339,7 @@ func reviewRequestRun(l *lab, verdict, crash string) {
 	waitForPhase(t, l.ctx, l.server, parent.ID, "sleeping", step)
 	if verdict == "approved" {
 		waitForPhase(t, l.ctx, l.server, reviewID, "sleeping", 0)
-		change(func(p *pullRecord) {
+		changePull(l, func(p *pullRecord) {
 			if p.current().Verdict != "" {
 				t.Error("open finding ignored")
 			}
@@ -303,15 +360,48 @@ func reviewRequestRun(l *lab, verdict, crash string) {
 		t.Fatal(err)
 	}
 	l.finish(run, want)
-	change(func(p *pullRecord) {
+	changePull(l, func(p *pullRecord) {
 		r := p.current()
 		if len(p.Requests) != 2 || p.Requests[0].Verdict != "changes" || r.ID != 8 || r.Subject.Item != 8 || r.Subject.Head != "A" ||
 			!slices.Equal(r.Causes, []string{"item-v8", "closed-blocker"}) || !slices.Equal(r.Findings, []string{"F1"}) ||
-			!slices.Equal(p.Fixes, fixes) || conflicts.Load() != 2 || !retried.Load() || lostFix.Load() != (verdict == "changes") {
-			t.Fatal(p, conflicts.Load())
+			!slices.Equal(p.Launches, []int{8}) || !slices.Equal(p.Fixes, fixes) || probe.conflicts.Load() != 2 || !probe.retried.Load() || probe.lostFix.Load() != (verdict == "changes") {
+			t.Fatal(p, probe.conflicts.Load())
 		}
-		t.Logf("conflicts=%d request=%d causes=%v findings=%v fixes=%v", conflicts.Load(), r.ID, r.Causes, r.Findings, p.Fixes)
+		t.Logf("conflicts=%d request=%d causes=%v findings=%v fixes=%v", probe.conflicts.Load(), r.ID, r.Causes, r.Findings, p.Fixes)
 	})
+}
+
+func crashPull(l *lab, stage string) string {
+	t := l.t
+	t.Helper()
+	crashProcess(t, l.ctx, l.queue, stage, "TestReviewDispatchRecovery")
+	first, err := l.temporal.DescribeWorkflowExecution(l.ctx, l.queue, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := first.WorkflowExecutionInfo.Execution.RunId
+	if err := l.temporal.TerminateWorkflow(l.ctx, l.queue, original, "fixture Pull owner lost"); err != nil {
+		t.Fatal(err)
+	}
+	return original
+}
+
+// Submit through the pending scan now. The caller controls when the
+// isolated review worker receives its first task.
+func recoverReview(l *lab, id, stage string) func(string) {
+	t := l.t
+	t.Helper()
+	review := &lab{t: t, ctx: l.ctx, server: l.server, queue: l.queue + "-review"}
+	registerVerdict(review, l.queue, "changes")
+	restarted := &server{Store: l.Store, temporal: crashClient{l.temporal, review.queue, ""}}
+	run := recoverStart(t, l.ctx, restarted, id, stage)
+	return func(want string) {
+		t.Helper()
+		review.start()
+		l.finish(l.temporal.GetWorkflow(l.ctx, id, run), want)
+		checkStartCompleted(t, l.ctx, restarted, id, run)
+		t.Logf("crash=%s sweepers=2 run=%s result=%s", stage, run, want)
+	}
 }
 
 // Kill the worker at the review RPC, then remove the Pull execution so
@@ -327,11 +417,8 @@ func TestReviewDispatchRecovery(t *testing.T) {
 	for _, stage := range []string{"uncommitted", "before", "after"} {
 		t.Run(stage, func(t *testing.T) {
 			l := newLab(t)
-			crashProcess(t, l.ctx, l.queue, stage, "TestReviewDispatchRecovery")
-			if err := l.temporal.TerminateWorkflow(l.ctx, l.queue, "", "fixture Pull owner lost"); err != nil {
-				t.Fatal(err)
-			}
-			id := registerVerdict(l, "changes")
+			crashPull(l, stage)
+			id := reviewKey(l.queue, 8)
 			committed := stage != "uncommitted"
 			check := func(verdict string) {
 				t.Helper()
@@ -363,14 +450,91 @@ func TestReviewDispatchRecovery(t *testing.T) {
 				}
 				return
 			}
-			l.queue += "-review"
-			restarted := &server{Store: l.Store, temporal: crashClient{l.temporal, l.queue, ""}}
-			run := recoverStart(t, l.ctx, restarted, id, stage)
-			l.start()
-			l.finish(l.temporal.GetWorkflow(l.ctx, id, run), "reserve")
+			finish := recoverReview(l, id, stage)
+			finish("reserve")
 			check("changes")
-			checkStartCompleted(t, l.ctx, restarted, id, run)
-			t.Logf("crash=%s claim=8 sweepers=2 run=%s", stage, run)
+		})
+	}
+}
+
+// A durable start promises delivery. Only the receiving operation knows
+// whether this request may still spend a reviewer turn when it arrives.
+func TestSupersededReviewRecovery(t *testing.T) {
+	for _, stage := range []string{"before", "after"} {
+		t.Run(stage, func(t *testing.T) {
+			l := newLab(t)
+			original := crashPull(l, stage)
+			changePull(l, func(p *pullRecord) {
+				if p.current().ID != 8 || !p.current().Claimed {
+					t.Fatal("expected frozen R8", p)
+				}
+				p.Subject.Item++
+				p.Ready = false
+				p.requireReview("item-v9")
+			})
+
+			id := reviewKey(l.queue, 8)
+			finishOld := recoverReview(l, id, stage)
+			if stage == "before" {
+				finishOld("outdated")
+			}
+
+			// Restore both pinned revisions and the parent input from storage.
+			parent := runtime.RunV2{ID: l.queue}
+			var input []byte
+			var revision string
+			var step int
+			err := l.DB.QueryRowContext(l.ctx, `SELECT v.definition,p.input,r.revision,
+ (SELECT max(step) FROM events WHERE run_id=p.id)
+ FROM runs p JOIN revisions v ON v.id=p.revision JOIN runs r ON r.id=$2 WHERE p.id=$1`, l.queue, id).Scan(&parent.Definition, &input, &revision, &step)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = ir.Decode(input, &parent.Input); err != nil {
+				t.Fatal(err)
+			}
+			registerVerdict(l, l.queue, "changes")
+			probe := registerPull(l, revision, "")
+			l.start()
+			replacement := l.wake(parent)
+			if replacement.GetRunID() == original {
+				t.Fatal("expected replacement Pull")
+			}
+			step = waitForPhase(t, l.ctx, l.server, parent.ID, "sleeping", step)
+			changePull(l, func(p *pullRecord) {
+				if p.current().ID != 9 || p.current().Claimed || len(p.Launches) != 0 || len(p.Fixes) != 0 {
+					t.Fatal("work before prerequisites", p)
+				}
+				p.Ready = true
+			})
+			signal := func() {
+				t.Helper()
+				if err := l.temporal.SignalWorkflow(l.ctx, parent.ID, replacement.GetRunID(), "wake", true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			signal()
+			waitForPhase(t, l.ctx, l.server, parent.ID, "sleeping", step)
+			l.finish(l.temporal.GetWorkflow(l.ctx, reviewKey(l.queue, 9), ""), "reserve")
+			if stage == "after" {
+				finishOld("outdated")
+			}
+			signal()
+			l.finish(replacement, "fix")
+			changePull(l, func(p *pullRecord) {
+				if len(p.Requests) != 3 {
+					t.Fatal(p.Requests)
+				}
+				old, current := p.Requests[1], p.current()
+				if old.Subject != (subject{"A", 8, 1}) || old.Verdict != "" || !slices.Equal(old.Findings, []string{"F1"}) ||
+					current.Subject != (subject{"A", 9, 1}) || !slices.Equal(current.Causes, []string{"item-v9"}) ||
+					current.Verdict != "changes" || !slices.Equal(current.Findings, []string{"F1"}) ||
+					!slices.Equal(p.Launches, []int{9}) || !slices.Equal(p.Fixes, []int{9}) ||
+					!probe.retried.Load() || !probe.lostFix.Load() {
+					t.Fatal("unexpected recovery", p)
+				}
+				t.Logf("crash=%s R8=outdated R9=%s launches=%v fixes=%v", stage, current.Verdict, p.Launches, p.Fixes)
+			})
 		})
 	}
 }

@@ -1,6 +1,6 @@
 {
  "version":2,"name":"Pull consumes a review","budget":4,"input":"Key","entry":{"to":"read"},
- "types":{"Key":{"record":{"id":"string"}},"State":{"record":{"action":"Action","phase":"string","request":"int","revision":"int","due":"int"}},"Action":{"enum":["wait","claim","reserve","approved","fix"]}},
+ "types":{"Key":{"record":{"id":"string"}},"State":{"record":{"action":"Action","phase":"string","request":"int","revision":"int","due":"int"}},"Action":{"enum":["wait","claim","reserve","approved","fix","outdated"]}},
  "nodes":[
   {"id":"read","kind":"activity","activity":"ReadPull","input":"Key","routes":[
    {"when":"out.action == 'claim'","to":"open"},{"when":"out.action == 'reserve'","to":"reserve"},

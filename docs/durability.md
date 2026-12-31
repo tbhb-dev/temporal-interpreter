@@ -149,8 +149,42 @@ DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test(Revi
 
 In both committed cases the recovered Review stored one scripted changes-requested verdict. Both causes and F1 survived. The run cleared its pending flag, recorded one completion and retained the same Temporal run ID after a late wake. Pull stayed terminated, so no fix was reserved.
 
-The operation owns the transaction. The host owns delivery. Neither graph nor the interpreter changed. This checks the pending query and wake handler directly, without waiting for a periodic tick. The test keeps PostgreSQL and Temporal available and assumes the same request stays current during recovery. It does not cover restarting Pull to consume the verdict, supersession during the outage or deduplicating paid agent calls.
+The operation owns the transaction. The host owns delivery. Neither graph nor the interpreter changed. This checks the pending query and wake handler directly, without waiting for a periodic tick. The test keeps PostgreSQL and Temporal available and assumes the same request stays current during recovery. The [next experiment](#when-a-review-becomes-outdated-during-recovery) changes the request during the outage and starts a replacement Pull.
 
+
+## When a review becomes outdated during recovery
+
+**A pending start is evidence that the host owes delivery.** Permission to spend a reviewer turn depends on which request is current when Review handles that delivery. Suppressing a pending start in PostgreSQL alone would miss a start that Temporal already accepted.
+
+[Pull graph](../cmd/server/testdata/pull-review.json) · [Review graph](../cmd/server/testdata/reviewer.json) · [Operations and crash tests](../cmd/server/review_request_test.go)
+
+Run against local Compose. The tests use disposable schemas and private queues.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test(ReviewAdmission|RequestIdentity|SupersededReviewRecovery|ReviewRequestBoundary|ReviewDispatchRecovery)$'
+```
+
+The old check returned `wait` on a stale request. A wake could never make R8 into R9. Promptly retrying would have the same problem. The two workflows need different outcomes from the same observation.
+
+| Workflow | What remains valid | Response to stale data |
+| --- | --- | --- |
+| Pull | The pull record ID | Return `ir.Result.Superseded` on a stale claim or reservation. The interpreter starts a fresh pass with a new read. |
+| Review | One frozen request ID | Return the typed action `outdated` for that request. The existing end route completes Review without a verdict. |
+
+`CheckVerdict` matches the execution key to its frozen request and compares both the current request ID and the full subject under the pull record lock. `TestReviewAdmission` isolates the two comparisons. Answers can replace a request without changing the subject. A plan change can invalidate the subject even if the request ID has yet to change. In both cases the old request ends. A current request missing prerequisites can still wait.
+
+### Two delivery orders
+
+`TestSupersededReviewRecovery` crashes the first worker, terminates its Pull execution and changes the item from v8 to v9 at head A. Two concurrent recovery attempts submit R8 from the pending record. Controlling when its isolated worker starts gives two schedules.
+
+| Worker crash | First task for R8 | R8 launches and fixes | R9 launches and fixes |
+| --- | --- | --- | --- |
+| Before the start RPC | Before the replacement Pull starts | 0 and 0 | 1 and 1 |
+| After Temporal accepted the start | After R9 has returned changes requested | 0 and 0 | 1 and 1 |
+
+The replacement uses the stored Pull definition and input, the same workflow ID, a fresh Temporal run ID and the same reviewer revision. It waits for v9 readiness before claiming R9. R8 keeps its original subject and open finding F1, with no verdict. R9 carries F1 forward. The fixture loses both the R9 claim reply and the fix reservation reply. The stored lists of scripted launches and fix reservations each contain only `[9]`.
+
+**Limits.** The test explicitly starts the replacement Pull and signals it after the verdict. Detecting a dead Pull or recovering a lost verdict wake remains separate work. The scripted launch and verdict commit in one PostgreSQL transaction. A real provider can receive a request after the database check, charge for it and lose the reply. This test cannot establish exactly-once billing. No paid agent runs, builds or GitHub writes occur. The operation contract and test graphs changed. The interpreter and Studio are unchanged.
 
 ## Child result delivery
 
