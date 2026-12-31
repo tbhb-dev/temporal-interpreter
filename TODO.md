@@ -18,6 +18,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare flat foreach with a bounded MapReduce tree](docs/experiments.md#score-tree) on identical inputs. Inspect failed leaves, partial recovery and cancellation across generations.
 - [x] [Compare child completions with result signals](docs/durability.md#child-result-delivery). Inject duplicate, missing and stale results. Measure peak open workflows and cancellation lag.
 - [x] [Replay older parent and child Temporal histories](docs/verification.md#temporal-history-replay) in the Go suite used by CI. Include a deliberately incompatible workflow and a versioned fix.
+- [x] [Change InvokeV2 arguments while preserving replayed decisions](docs/verification.md#same-routes-and-result-different-activity-inputs) and compare scheduled payloads.
 - [x] [Compare a version marker with pinned worker deployments](docs/durability.md#live-upgrades) across a live upgrade while a Question is asleep.
 - [x] [Recover committed v2 starts and single-reviewer turns](docs/durability.md#recovering-starts-and-review-turns) after host loss or uncertain replies.
 - [x] [Recover interrupted panel and builder reservations](docs/durability.md#panel-and-builder-recovery) without launching another agent.

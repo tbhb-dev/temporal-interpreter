@@ -54,6 +54,20 @@ The SDK checks command compatibility. An interceptor separately compares invoked
 
 To add evidence, run a deterministic fixture and export each run separately with `temporal workflow show --workflow-id ID --run-id RUN --output json`. Keep raw exports outside version control. Decode every payload before review, including embedded definitions, signals and activity results. Use synthetic data only. Replace UUIDs consistently across files and payloads, strip host identities, build and request IDs, and normalize sticky queue names. Preserve event order, timestamps, references and command IDs. Add the file name to the test and run replay before committing. Keep the older histories when adding a new worker version.
 
+### Same routes and result, different activity inputs
+
+Run `go test -race -count=3 -v ./internal/runtime -run '^TestReplay'`. Two [test workers](../internal/runtime/replay_arguments_test.go) change the saved Review input immediately before calling InterpretV2. Leave the history untouched.
+
+| Worker | SDK replay | Steps and final value | Different InvokeV2 arguments |
+| --- | --- | --- | --- |
+| Original | Passed | Matched | None |
+| Redirect the logical run ID | Passed | Matched | All four calls |
+| Replace the subject text | Passed | Matched | The first and fourth calls, both ReadReview |
+
+The historical results drove the same decisions in both mutations. An activity running for real would have received a different target or subject. The [interceptor](../internal/runtime/replay_test.go) now snapshots the target run, operation token, kind, activity, code and JSON input at scheduling time and compares them to the saved InvokeV2 payloads in order. Only the two negative controls expect differences. A failure identifies call positions without printing argument bodies.
+
+All 26 InvokeV2 calls across the ten completed histories matched on the current implementation. The sleeping prefix is also checked. Canceled startup uses the separate SDK-only test. This comparison omits other commands, retry policy and the code behind the registered operations. It cannot establish whether an external service would accept a request.
+
 ## Reading a result
 
 | Result | What was checked |

@@ -558,3 +558,9 @@ A locking query saw the replacement as settled yet returned the earlier wake. Ch
 [Eight prior-answer schedules](durability.md#which-prior-answer-gets-offered)
 
 A fresh ReadQuestion activity and a rejected replacement both moved an older answer ahead of a newer one. Replaying the same activity token did not. The offer kept the earlier text even when its source changed twice before withdrawal.
+
+## 2026-12-31 · A replay that silently changed targets
+
+[Two negative controls on the saved Review history](verification.md#same-routes-and-result-different-activity-inputs)
+
+Changing the logical run ID altered four activity calls. Replacing the subject altered two. Both mutations preserved SDK compatibility, route traces and the final result. The replay suite now compares the target, token, operation and typed input of InvokeV2 calls against the histories.

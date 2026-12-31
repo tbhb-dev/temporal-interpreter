@@ -50,6 +50,7 @@ func recordedStep(e Event) replayStep {
 type replayTrace struct {
 	interceptor.WorkerInterceptorBase
 	steps  []replayStep
+	calls  []replayCall
 	result any
 }
 
@@ -82,7 +83,9 @@ func (o *replayOutbound) ExecuteActivity(ctx workflow.Context, name string, args
 	case "Record":
 		o.trace.steps = append(o.trace.steps, recordedStep(args[0].(Event)))
 	case "InvokeV2":
-		o.trace.steps = append(o.trace.steps, replayStep{Node: args[1].(ir.Call).ID, Phase: "invoke"})
+		call := args[1].(ir.Call)
+		o.trace.steps = append(o.trace.steps, replayStep{Node: call.ID, Phase: "invoke"})
+		o.trace.calls = append(o.trace.calls, replayArguments(args[0].(string), call))
 	}
 	return o.Next.ExecuteActivity(ctx, name, args...)
 }
@@ -106,10 +109,11 @@ func replay(t *testing.T, h *historypb.History, parent func(workflow.Context, Ru
 	return trace, err
 }
 
-func checkReplay(t *testing.T, h *historypb.History, got *replayTrace) {
+func checkReplay(t *testing.T, h *historypb.History, got *replayTrace, wantDrift ...int) {
 	t.Helper()
 	dc := converter.GetDefaultDataConverter()
 	var want []replayStep
+	var calls []replayCall
 	for _, event := range h.Events {
 		a := event.GetActivityTaskScheduledEventAttributes()
 		switch a.GetActivityType().GetName() {
@@ -126,10 +130,23 @@ func checkReplay(t *testing.T, h *historypb.History, got *replayTrace) {
 				t.Fatal(err)
 			}
 			want = append(want, replayStep{Node: c.ID, Phase: "invoke"})
+			calls = append(calls, replayArguments(id, c))
 		}
 	}
 	if !slices.Equal(got.steps, want) {
 		t.Errorf("steps\n got %v\nwant %v", got.steps, want)
+	}
+	if len(calls) != len(got.calls) {
+		t.Fatalf("InvokeV2 calls got %d want %d", len(got.calls), len(calls))
+	}
+	var drift []int
+	for i, c := range calls {
+		if got.calls[i] != c {
+			drift = append(drift, i)
+		}
+	}
+	if !slices.Equal(drift, wantDrift) {
+		t.Errorf("InvokeV2 argument changes at %v, expected %v", drift, wantDrift)
 	}
 	end := h.Events[len(h.Events)-1].GetWorkflowExecutionCompletedEventAttributes()
 	if end == nil {
