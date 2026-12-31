@@ -81,6 +81,22 @@ The caller still received cancellation on the cancellation paths and a setup fai
 
 **Boundary.** A lost acknowledgment here means the activity changed disk and then returned an error. Cancellation was delivered at a barrier with no writer in flight. This leaves the [detached writer problem](#when-can-the-next-writer-reuse-a-workspace) open. An absent file is sufficient only with exclusive ownership and no later creation. The fixture has no recovery daemon and makes no attempt to undo a forge operation.
 
+### Does bounded research improve coverage?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./internal/runtime -run '^TestResearchBatch$'` from a Git checkout with local Temporal. The [comparison](../internal/runtime/research_batch_test.go) uses the sample issue about documenting local development. At one commit, find the commands to start the [stack, worker and Studio](https://github.com/tbhb-dev/temporal-interpreter/blob/64483fb4d5d85c9bf776b331e29e271a7102f8cd/README.md#L46-L58). The host supplies pinned excerpts to a typed graph. One script processes the batch or a foreach with concurrency two uses a scoped child per unique question. Both run the same Starlark line extractor. The host accepts a finding for the plan only when its ID, quotation, commit-specific line link and current head agree.
+
+| Input | Verified plan coverage in both shapes |
+| --- | --- |
+| Three sources | 3/3 |
+| Duplicate worker question removed before dispatch | 3/3 |
+| Worker source omitted | 2/3, worker absent |
+| Worker quotation points to stack line | 2/3, worker absent |
+| Simulated head change on first script call | 0/3 |
+
+Two repetitions of each case produced identical coverage. The single pass invoked one script per execution and took 357–890 ms across ten runs. Foreach invoked three and took 768–1014 ms. These times include starting and awaiting the workflow on a local service with a running worker. Source preparation and worker startup are excluded. No paid requests ran.
+
+For a small common source budget, splitting deterministic extraction increased activity count without adding verified material. The host already chose the relevant excerpts. The scripts perform no independent retrieval. The plan here is a map of verified commands, and missing entries remain missing. This measures coverage and scheduling overhead. Model synthesis quality, token cost, external source latency and a push after the final check remain open.
+
 ### Can a publication permit expire safely?
 
 The [withdrawal experiment](afakt-gaps.md#two-tests-for-independent-work) asks when an external write begins. Suppose a yes from `MayWrite` authorizes one publish request at tick 0. Withdrawal commits at 1. The permit expires at 5. At 6, a fully current destination read sees every commit through tick 6. Assume no other outstanding work and no further checks once the read shows absence. These are proposed rules in a model, with no real registry or Temporal worker involved.

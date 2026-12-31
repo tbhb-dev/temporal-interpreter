@@ -64,7 +64,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [ ] Publish attributed review decisions through the Reviews App. Recheck head and merge base, preserve GitHub review IDs, and reconcile review webhooks and the required `conclusion` check.
 - [x] [Persist a fixture turn, validate typed tool requests and recheck Cedar decisions at dispatch](docs/agents.md#rechecking-a-stored-tool-proposal).
 - [x] [Compare tip attribution with provider and session independence over a synthetic commit range](docs/agents.md#who-contributed-before-the-tip).
-- [ ] Fan out bounded, source-linked research against a pinned head and measure whether synthesis improves Plan.
+- [x] [Compare single-pass and bounded source-linked extraction against a pinned head](docs/experiments.md#does-bounded-research-improve-coverage). Measure plan coverage and script cost.
+- [ ] Assess whether independent retrieval and synthesis improve plan quality beyond deterministic extraction.
 
 ### Operations
 
