@@ -8,12 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
 	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
 	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/worker"
@@ -37,6 +39,30 @@ func (c crashClient) ExecuteWorkflow(ctx context.Context, opts client.StartWorkf
 		os.Exit(71)
 	}
 	return r, err
+}
+
+// Hold the RPC until two sweepers have both read the pending receipt.
+type overlappingStarts struct {
+	client.Client
+	arrivals atomic.Int32
+	ready    chan struct{}
+	ids      chan string
+}
+
+func (c *overlappingStarts) ExecuteWorkflow(ctx context.Context, opts client.StartWorkflowOptions, w any, args ...any) (client.WorkflowRun, error) {
+	if c.arrivals.Add(1) == 2 {
+		close(c.ready)
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-c.ready:
+	}
+	run, err := c.Client.ExecuteWorkflow(ctx, opts, w, args...)
+	if err == nil {
+		c.ids <- run.GetRunID()
+	}
+	return run, err
 }
 
 // Terminate a disposable submitting process at the exact RPC boundary.
@@ -84,15 +110,24 @@ func TestStartRecovery(t *testing.T) {
 			}
 			accepted = info.WorkflowExecutionInfo.Execution.RunId
 		}
-		if err := s.wake(ctx, id); err != nil {
-			t.Fatal(err)
+		pair := &overlappingStarts{Client: s.temporal, ready: make(chan struct{}), ids: make(chan string, 2)}
+		restarted := server{Store: s.Store, temporal: pair}
+		done := make(chan error, 2)
+		for range 2 {
+			go func() { done <- restarted.wake(ctx, id) }()
+		}
+		for range 2 {
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
 		}
 		info, err := s.temporal.DescribeWorkflowExecution(ctx, id, "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if accepted != "" && info.WorkflowExecutionInfo.Execution.RunId != accepted {
-			t.Fatal("second execution")
+		actual := info.WorkflowExecutionInfo.Execution.RunId
+		if len(pair.ids) != 2 || <-pair.ids != actual || <-pair.ids != actual || (accepted != "" && actual != accepted) {
+			t.Fatal("sweepers did not converge on a single execution")
 		}
 	}
 	w := worker.New(s.temporal.(crashClient).Client, key, worker.Options{})
@@ -138,6 +173,7 @@ func TestCancelStart(t *testing.T) {
 	w.RegisterWorkflow(runtime.InterpretV2)
 	w.RegisterActivity(s.Record)
 	w.RegisterActivity(s.BeginV2)
+	w.RegisterActivity(s.CancelBeginV2)
 	s.temporal = crashClient{s.temporal, key, ""}
 	for _, stage := range []string{"before", "after"} {
 		id := key + stage
@@ -180,5 +216,55 @@ func TestCancelStart(t *testing.T) {
 (SELECT FROM events WHERE run_id=$1) FROM runs WHERE id=$1`, id).Scan(&canceled); err != nil || !canceled {
 			t.Fatal(stage, canceled, err)
 		}
+	}
+}
+
+func TestCancelDuringBegin(t *testing.T) {
+	ctx, s, key := durabilityHost(t)
+	w := worker.New(s.temporal, key, worker.Options{})
+	w.RegisterWorkflow(runtime.InterpretV2)
+	w.RegisterActivity(s.Record)
+	w.RegisterActivity(s.CancelBeginV2)
+	committed := make(chan struct{}, 1)
+	release := make(chan struct{})
+	w.RegisterActivityWithOptions(func(task context.Context, id string) (int, error) {
+		offset, err := s.BeginV2(task, id)
+		if err != nil {
+			return 0, err
+		}
+		committed <- struct{}{}
+		<-release
+		return offset, nil
+	}, activity.RegisterOptions{Name: "BeginV2"})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+	defer close(release)
+	s.temporal = crashClient{s.temporal, key, ""}
+	raw := []byte(oneStep)
+	rev, err := s.saveRaw(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.startV2(ctx, key, rev, raw, ir.Value{Tag: "Empty", Data: map[string]any{}}, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-committed:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err = s.cancelRun(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.temporal.GetWorkflow(ctx, key, "").Get(ctx, nil); !temporal.IsCanceledError(err) {
+		t.Fatal(err)
+	}
+	var status string
+	var steps int
+	err = s.DB.QueryRowContext(ctx, `SELECT status,(SELECT count(*) FROM events WHERE run_id=$1 AND step>0) FROM runs WHERE id=$1`, key).Scan(&status, &steps)
+	if err != nil || status != "canceled" || steps != 0 {
+		t.Fatal("Temporal canceled, projection:", status, steps, err)
 	}
 }

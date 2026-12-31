@@ -40,6 +40,14 @@ func (s *Store) BeginV2(ctx context.Context, id string) (int, error) {
 	return offset, err
 }
 
+// BeginV2 can commit before Temporal receives its reply. No graph invocation
+// exists yet, so settle the receipt without inventing a step in the trace.
+func (s *Store) CancelBeginV2(ctx context.Context, id string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE runs SET status='canceled',start_pending=false,
+ detail='Canceled during startup' WHERE id=$1 AND status NOT IN ('completed','canceled','failed','rejected')`, id)
+	return err
+}
+
 func (s *Store) InvokeV2(ctx context.Context, id string, c ir.Call) (question.Result, error) {
 	if c.Kind == "script" {
 		out, err := script(engine.Node{ID: c.ID, Returns: c.Returns, Code: c.Code}, c.Input)
@@ -80,6 +88,13 @@ func InterpretV2(ctx workflow.Context, r RunV2) (result ir.Value, err error) {
 		var cause *temporal.ApplicationError
 		if errors.As(err, &cause) && cause.Type() == "CanceledBeforeStart" {
 			return result, temporal.NewCanceledError()
+		}
+		if ctx.Err() != nil && workflow.GetVersion(ctx, "cancel-during-begin", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+			detached, cancel := workflow.NewDisconnectedContext(ctx)
+			defer cancel()
+			if cleanup := workflow.ExecuteActivity(detached, store.CancelBeginV2, r.ID).Get(detached, nil); cleanup != nil {
+				workflow.GetLogger(ctx).Error("Failed to record cancellation during startup", "error", cleanup)
+			}
 		}
 		return result, err
 	}

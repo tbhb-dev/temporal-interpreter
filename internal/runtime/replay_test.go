@@ -227,3 +227,13 @@ func TestReplayVersioning(t *testing.T) {
 		t.Fatalf("fresh execution delay = %v", elapsed)
 	}
 }
+
+// Before the cancel-during-begin marker, this path closed immediately
+// without scheduling a projection repair.
+func TestReplayCancelDuringBegin(t *testing.T) {
+	replayer := worker.NewWorkflowReplayer()
+	replayer.RegisterWorkflow(InterpretV2)
+	if err := replayer.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/replay/cancel-begin.json"); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -34,6 +34,7 @@ func main() {
 	w.RegisterActivity(s.CommitPull)
 	w.RegisterActivity(s.PrepareRepair)
 	w.RegisterActivity(s.BeginV2)
+	w.RegisterActivity(s.CancelBeginV2)
 	w.RegisterActivity(s.InvokeV2)
 	w.RegisterActivity(s.Record)
 	w.RegisterActivity(s.Execute)

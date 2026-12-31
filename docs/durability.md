@@ -60,6 +60,10 @@ All four passed together. The combined run took about 35 seconds on this host. T
 
 [TestCancelStart](../cmd/server/starts_test.go) reproduced a 400 "workflow not found" after a crash before dispatch. That response left a recoverable start. Cancellation now updates a starting v2 row before asking Temporal to cancel. The row lock orders that update against BeginV2. A delayed RPC may still create a Temporal history. BeginV2 refuses to execute the graph and the workflow closes canceled. We canceled twice on both sides of dispatch, swept after each request and delivered a deliberately late start. Both executions ended canceled with zero graph events. A cancellation error from an activity alone retried three times in the first experiment. A non-retryable activity error translated to workflow cancellation stopped on attempt one. Running workflows retain their usual Temporal cancellation behavior.
 
+The [in-flight test](../cmd/server/starts_test.go) paused BeginV2 after the database commit and before activity completion. The original workflow closed canceled with the projection stuck at running and zero steps. A version marker now gates a disconnected activity that settles the receipt without adding a fictional graph step. The [original canceled history](../internal/runtime/testdata/replay/cancel-begin.json) still replays. If all cleanup attempts fail, Temporal still closes canceled and the worker logs the projection error. The worker must register CancelBeginV2 before handling new executions.
+
+Two concurrent sweepers also raced deliberately on the same pending record, both before dispatch and after an accepted start lost its response. We held both RPCs until both readers had seen the intent. Both got the same run ID and one completion. Two passes of the start and cancellation cases under the race detector succeeded.
+
 ### Single-reviewer Judge
 
 The review row now carries the pending invocation token before the provider can see a prompt. A second delivery first looks up the committed result. If only a reservation exists it opens an operator Question and retires the stale pass. The old turn cannot publish into the new state. The second infrastructure delivery is for recovery. It does not authorize a second launch.
@@ -168,6 +172,10 @@ Follow [Temporal's lifecycle guidance](https://docs.temporal.io/external-storage
 
 No background deletion is enabled. Only fixtures with exclusive, generated keys remove their own temporary objects. An initial cleanup experiment should report candidates without removing shared evidence.
 
+## Picking up the local changes
+
+For a coordinated restart, pause new submissions and stop the old poller. Start the rebuilt server so goose applies migration 009 before the new worker queries `start_pending`. Start the rebuilt worker with `CancelBeginV2` registered, then resume submissions. Avoid overlapping a worker that predates the cancellation guard with the new server. An old poller can accept a delayed start after the new server has canceled it. The isolated tests do not upgrade the running Studio binaries or migrate its shared database.
+
 ## Overnight handoff
 
 First pass, 2026-12-31 05:14 UTC. Local commits `e06d43e`, `71ca826` and `1481a1d` cover upgrade and rollover, crash recovery and signal comparison respectively. The initial RustFS change landed in `90b04d7`. The Go suite, vet, race checks on the touched packages, web type check and build passed. A local Chrome check supplied two synthetic run IDs to the event view and verified grouping, jumping to step two and a matching Temporal history link. The live Question test separately verified the database trace. The running shared server and worker were left on their existing binaries. Migration 009 ran only in disposable schemas.
@@ -176,17 +184,18 @@ Continue with isolated checks. The first pass used this checkout because the run
 
 1. In `9e26c34` the short deadline, missed wake, pull rollover, existing pull pipeline and replay checks passed. A separate 4h20m deadline test is in progress. Check `.local/durable-soak.log` after 2026-12-31 09:44:43 UTC (04:44 Eastern). Queue `durable1798694682709306000` went offline at 05:24:46 UTC. Do not start another long test. Verify the final assertions before recording a pass.
 2. Start cancellation passed in `53b1a4c`. The interrupted builder, fix, panel, review and Judge checks passed using only counted fixtures in `b726a03`.
-3. Repeat the integrated checks after a gap, compare observations with this log and document any variance. Remaining checks worth doing with fixtures include a canceled execution while BeginV2 is in flight, overlapping sweeps on one pending start, a lost wake after an accepted approval and an interrupted recovery delivery. Keep focus on durable semantics. Avoid adding production infrastructure for hypothetical failure modes.
+3. Repeat the integrated checks after a gap, compare observations with this log and document any variance. Remaining checks worth doing with fixtures include a lost command wake after approval and an interrupted recovery delivery. Also check cancellation when the projection store is offline. Keep focus on durable semantics. Avoid adding production infrastructure for hypothetical failure modes.
 
-Run the fifteen existing integration checks in a single invocation on a local Mac with Compose. The factory uses an isolated Git checkout and the host's sandbox-exec. Preserve the output in an ignored log and extract the evidence here. Exclude opt-in provider tests.
+Run the sixteen existing integration checks in a single invocation on a local Mac with Compose. The factory uses an isolated Git checkout and the host's sandbox-exec. Preserve the output in an ignored log and extract the evidence here. Exclude opt-in provider tests.
 
 ```sh
 DURABILITY_INTEGRATION=1 go test -count=1 -v \
-  -run '^Test(QuestionUpgrade|QuestionRollover|DeadlineAcrossWorkerLoss|PullRollover|StartRecovery|CancelStart|JudgeCrashRecovery|FactoryAndPanelCrashRecovery|TurnHeartbeatLoss|ContributionTransport|FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover|EvidenceCost|SDKStorage)$' \
+  -run '^Test(QuestionUpgrade|QuestionRollover|DeadlineAcrossWorkerLoss|PullRollover|StartRecovery|CancelStart|CancelDuringBegin|JudgeCrashRecovery|FactoryAndPanelCrashRecovery|TurnHeartbeatLoss|ContributionTransport|FactoryEvidenceHistory|EvidenceIntegrity|EvidenceRollover|EvidenceCost|SDKStorage)$' \
   ./cmd/server ./internal/runtime
 ```
 
 All eight checks passed together on 2026-12-31 at 05:14 UTC. The server package took 61.73 seconds and runtime took 18.42 seconds. The local log is `.local/durable-integrated.log`.
 
+The 05:37 UTC repeat in `.local/durable-expanded.log` passed 14 checks together (149.71 s server, 43.05 s runtime). The separate size and SDK comparison passed in `.local/durable-sizes.log` (`7f881eb`). The future join took 23 events this time, down from 26. Signal delivery still took 31 events. Cancellation lag increased from 248 ms to 1.43 s, with both blocked children closed. The Go suite, vet and race checks on review, runtime and server passed following the reservation changes.
 
-The 05:37 UTC repeat in `.local/durable-expanded.log` passed 14 checks together (149.71 s server, 43.05 s runtime). The separate size and SDK comparison passed in `.local/durable-sizes.log`. The future join took 23 events this time, down from 26. Signal delivery still took 31 events. Cancellation lag increased from 248 ms to 1.43 s, with both blocked children closed. The Go suite, vet and race checks on review, runtime and server passed following the reservation changes.
+At 05:44 UTC all sixteen checks passed together in `.local/durable-sixteen.log` (121.16 s server, 24.14 s runtime). The pull repeated at 89 steps, two repairs and one Question. The short timer produced one reminder and the missed withdrawal left no pending command. The SDK repeated at five stores, one object, nine live retrieves and five replay retrieves. The child cancellation lag was 542 ms. Offline replay includes the historical startup cancellation. Startup races passed twice under `-race`. The heartbeat and both storage probes passed separately under `-race`. Full Go tests and vet passed. The 4h20m outage remains pending independently.
