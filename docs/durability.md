@@ -424,3 +424,23 @@ Count attempts on entry to ReadFixture, HTTP calls at the server and fetch visit
 **Failure window.** With a 30-second hint lost before persistence, the next activity attempt made an early request inside the same graph visit. Recording pending before that GET stopped the repeat but left the outcome uncertain. A timer can recover only the delay that was recorded. The pending variant demonstrates a tradeoff, with no automatic resolution or concurrent reader protocol.
 
 The broker and production factory are unchanged. This experiment uses one isolated HTTP endpoint and a database flag for supersession. It does not model shared rate limits, clock skew, worker loss during an actual network call or the semantics of retrying a paid request.
+
+## A Question behind provider traffic
+
+With local Compose running, use `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestProviderCapacity$'`. The [capacity fixture](../cmd/server/capacity_test.go) opens a real Question in a disposable schema and waits for it to sleep. A separate load workflow submits four activities to two slots. A loopback server returns 503 on each first call. Failsafe retries once inside the same activity and the server holds the retries open.
+
+1. **Shared.** Submit a fixture answer, signal the Question and wait until Temporal shows a scheduled activity behind the two occupied slots. Hold those slots one more second. This is an injected lower bound.
+2. **Isolated.** Give the provider worker its own queue. Keep both calls blocked until the Question returns Answered.
+3. **Worker loss.** Exit a disposable provider process with both calls open. Wait for both connections to close. Submit the answer and wait for Answered before starting a replacement provider worker. The two outstanding activities time out after ten seconds. The replacement serves the two queued activities.
+
+Measure database submission through commit, then commit through Question workflow completion including the wake. For each execution take the maximum scheduled-to-started interval from Temporal activity history. The Question measurement includes setup. The provider measurement includes the second pair waiting for capacity.
+
+| Three runs, rounded milliseconds | Submit | Commit to answer | Max Question queue | Max provider queue |
+| --- | ---: | ---: | ---: | ---: |
+| Shared | 5–36 | 1203–1598 | 1024–1095 | 1099–1260 |
+| Isolated | 4–19 | 582–968 | 35–116 | 644–1052 |
+| Worker loss | 3–4 | 777–993 | 47–86 | 836–1068 |
+
+All nine executions peaked at two concurrent held requests and counted eight HTTP calls, two per input. Temporal retries were disabled. Each process exit left two timeouts and zero extra requests. In isolation the Question always completed while the calls were still held or the worker was absent. A fast database receipt alone did not predict answer latency.
+
+**Limits.** These are local observations with deliberately different release points and extra slots on the isolated worker. They establish ordering under saturation. They do not estimate throughput or a latency guarantee. Process exit closes local sockets. A remote service could still finish work. The fixture models an active session with HTTP and does not exercise a model sandbox, a machine outage or cross-worker quotas.
