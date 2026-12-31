@@ -7,8 +7,8 @@
 | fixture | Returns deterministic text inside the activity | Full run, default for browser and webhook |
 | local-acp | Node test double reads the detached checkout and counts results from the issue broker | Full run through sandbox, ACP, GitHub App and approval |
 | codex-acp | [Codex ACP 2.18.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.18.0) | Native login and one successful sandboxed Review turn |
-| claude-acp | [Claude Agent ACP 0.120.1](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1) | ACP initialization |
-| agy-acp | Native agy acp, installed agy 1.6.6 | ACP initialization |
+| claude-acp | [Claude Agent ACP 0.120.1](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1) | Native login and a counted sandboxed Review verdict |
+| agy-acp | Native agy acp, installed agy 1.6.6 | Native login and a counted sandboxed Review verdict |
 | codex, claude, agy | Headless CLI entry points | Wired, no live turn verified |
 
 The two upstream adapter releases were checked on 2026-12-30 and pinned in [agents/package.json](../agents/package.json). The Node adapters are installed separately from the web app. The worker resolves their entry points from the project, and uses the installed agy executable on PATH.
@@ -17,15 +17,31 @@ The two upstream adapter releases were checked on 2026-12-30 and pinned in [agen
 
 [Versioned review](v2.md#versioned-review) defaults to a twelve-second fixture. The local ACP test double returns a structured verdict after reading the pinned worktree. Its review path skips the GitHub request. Browser verification and the test suite use no paid provider.
 
-Selecting `codex-acp` for Review opts into a model turn. The server pins the sibling test repository commit before launching. The worker sends the subject and the output of `git ls-tree -rl HEAD` up to 16 KiB. That manifest includes paths, object IDs and sizes only. A verdict here assesses the manifest. It cannot establish source correctness. Do not put private data into this example. Graph definitions cannot choose a live provider. The API is unauthenticated and must stay on loopback.
+Select `codex-acp`, `claude-acp` or `agy-acp` for a live model turn. The server pins the sibling test repository commit before launching. The worker runs `git ls-tree -rl` against that exact commit and sends the subject and a manifest of at most 16 KiB. This includes paths, blob IDs and sizes. The reviewer starts in an empty directory, with no checkout or project hooks. A verdict assesses the manifest and cannot establish source correctness. Keep private data out of this example. The unauthenticated API must stay on loopback. Graph definitions and webhook deliveries cannot choose a live provider.
 
-[The dedicated profile](../internal/runtime/codex-review.sb) permits the trusted Node adapter and Codex binary, read-only access to the worktree, scratch writes and outbound port 443. That network rule is port-based and does not restrict destination hosts. The temporary Codex home links to the operator's native login file for read-only access. The adapter and Codex process are inside that trust boundary. The interpreter never parses the credential or sends it through the GitHub broker. No broker token, personal config or prior conversations are passed to this path. The session is ephemeral and starts in read-only mode with no shell, steering or external MCP servers. The worker declines permission requests. A single attempt has a five-minute limit and a heartbeat timeout.
+### Tested macOS sandbox permissions
 
-Other adapters and v1 research continue to use the original broker-only sandbox. Native connectivity for Claude and agy has not been validated here.
+The [common profile](../internal/runtime/review.sb) and [launcher](../internal/runtime/sandbox.go) start from deny by default plus Apple's system rules. They allow system files, filesystem metadata, the selected runtime, a private scratch directory, DNS and trust services, and outbound port 443. The port rule permits **any destination on 443**. There is no shell, GitHub broker token, steering or external MCP server. The worker declines ACP permission requests. Each attempt has a five-minute limit and heartbeats. Cancellation targets the process group so adapter children cannot keep writing during cleanup.
+
+| Reviewer | Additional access and settings | What exposed the dependency |
+| --- | --- | --- |
+| Codex | Node, adapter packages, Codex CLI and a read-only link from scratch to `~/.codex/auth.json`. Ephemeral read-only session with web search disabled. | App-server routing and rate-limit calls needed the system CA bundle and trust services. |
+| Claude | Node, adapter packages and Claude Code 2.1.358. Native `USER` and `HOME`, scratch `CLAUDE_CODE_TMPDIR`, Apple’s `/usr/bin/security` helper and `com.apple.securityd.xpc`. The login keychain file read rule requires an Apple platform binary. | CLI login status could succeed with the wrong auth method. Check for the subscription through ACP. Claude's SDK options disable tools, settings sources, session persistence and permission bypass. |
+| agy | Native `agy acp`, a read-only link to the CLI OAuth login and a loopback TCP listener for the embedded language server. Default customizations and telemetry disabled. | Session creation failed on an ephemeral loopback bind. It worked without a general outbound loopback exception. No Node or adapter directory needed. |
+
+These are tested permissions on one Mac. They are not a proof of minimum privilege. Claude has its real home path, while personal settings and history remain outside the read rules. The worker never parses a provider credential or forwards `CLAUDE_CODE_OAUTH_TOKEN`. Treat the CLIs and adapters as trusted. The Apple helper is a capability in its own right and the sandbox does not restrict its arguments or Keychain queries to one item. Login refresh may require running the ordinary CLI outside the sandbox. See [Claude Code authentication](https://code.claude.com/docs/en/authentication) for supported credential stores.
+
+After changing a CLI, adapter or profile, run this from the repo root on a configured Mac.
+
+```sh
+CHECK_NATIVE_ACP=1 go test -count=1 -v ./internal/runtime -run TestNativeReviewSessions
+```
+
+The [opt-in check](../internal/runtime/review_sandbox_test.go) starts real sessions and uses the network. It sends no review task. For Claude it uses the pinned adapter's local `/usage` command and checks for subscription information without logging the reply. For Codex and agy it checks session creation only. To verify an actual verdict, run [Versioned review](v2.md#versioned-review) with a live provider. That can consume credits. See the [experiment log](experiments.md#2026-12-30--claude-and-agy-over-acp) for the results.
 
 ## Process boundary
 
-The [activity](../internal/runtime/agent.go) creates a detached worktree of the sibling temporal-interpreter-test repository at its current HEAD. Override TEST_REPO with a trusted test checkout. An agent invocation gets a fresh scratch home and a read-only worktree. The worker removes them on return. A host crash may leave a worktree registered. Inspect with git worktree list before cleanup.
+For v1 research and the local ACP test double, the [activity](../internal/runtime/agent.go) creates a detached worktree of the sibling temporal-interpreter-test repository at its current HEAD. Override TEST_REPO with a trusted test checkout. An agent invocation gets a fresh scratch home and a read-only worktree. The worker removes them on return. A host crash may leave a worktree registered. Inspect with git worktree list before cleanup.
 
 The original [macOS profile](../internal/runtime/agent.sb) starts from deny-by-default and imports Apple's common system rules. It allows runtime and adapter reads, scratch writes, process startup and local broker access. The launcher passes an explicit environment and no GitHub App private key, installation token or webhook secret. Sandbox startup failure fails the activity. There is no fallback to unrestricted execution. This is a prototype on the current macOS build. There is no Linux sandbox or claim of adversarial containment.
 

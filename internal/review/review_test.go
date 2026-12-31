@@ -6,8 +6,11 @@ import (
 )
 
 func TestReviewerEligibility(t *testing.T) {
-	for _, maker := range []string{"codex", "Codex-ACP", ""} {
-		r, err := New(ir.Value{Tag: "Subject", Data: map[string]any{"subject": "test", "version": 7, "maker": maker}}, "codex-acp")
+	for _, tc := range []struct{ maker, provider string }{
+		{"codex", "codex-acp"}, {"Codex-ACP", "codex-acp"}, {"", "codex-acp"},
+		{" Claude-ACP ", "claude-acp"}, {"AGY", "agy-acp"},
+	} {
+		r, err := New(ir.Value{Tag: "Subject", Data: map[string]any{"subject": "test", "version": 7, "maker": tc.maker}}, tc.provider)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -49,13 +49,6 @@ func (s *Store) agent(ctx context.Context, t Task, head, prompt string, isReview
 	}
 	defer os.RemoveAll(dir)
 	repo := testRepo()
-	git := func(args ...string) error {
-		return exec.CommandContext(ctx, "git", append([]string{"-C", repo}, args...)...).Run()
-	}
-	if err = git("worktree", "add", "--detach", dir, head); err != nil {
-		return "", fmt.Errorf("prepare test worktree: %w", err)
-	}
-	defer exec.Command("git", "-C", repo, "worktree", "remove", "--force", dir).Run()
 	dir, err = filepath.EvalSymlinks(dir)
 	if err != nil {
 		return "", err
@@ -67,14 +60,22 @@ func (s *Store) agent(ctx context.Context, t Task, head, prompt string, isReview
 	defer os.RemoveAll(scratch)
 	var cmd *exec.Cmd
 
-	if t.Provider == "codex-acp" && isReview {
-		manifest, e := exec.CommandContext(ctx, "git", "-C", dir, "ls-tree", "-rl", "HEAD").Output()
+	if isReview && t.Provider != "local-acp" {
+		// Live reviewers receive a manifest and an empty cwd, never checkout hooks or project settings.
+		manifest, e := exec.CommandContext(ctx, "git", "-C", repo, "ls-tree", "-rl", head).Output()
 		if e != nil || len(manifest) > 16384 {
 			return "", fmt.Errorf("cannot supply bounded tree manifest")
 		}
 		prompt += "\nPinned tree (mode, type, blob, size in bytes, path)\n" + string(manifest) + "\nUse only this manifest. No tools are available. State any limits in note."
-		cmd, err = codexReview(ctx, dir, scratch)
+		cmd, err = reviewSandbox(ctx, t.Provider, dir, scratch)
 	} else {
+		git := func(args ...string) error {
+			return exec.CommandContext(ctx, "git", append([]string{"-C", repo}, args...)...).Run()
+		}
+		if err = git("worktree", "add", "--detach", dir, head); err != nil {
+			return "", fmt.Errorf("prepare test worktree: %w", err)
+		}
+		defer exec.Command("git", "-C", repo, "worktree", "remove", "--force", dir).Run()
 		cmd, err = sandbox(ctx, t.Provider, dir, scratch, prompt)
 	}
 	if err != nil {
@@ -98,7 +99,7 @@ func (s *Store) agent(ctx context.Context, t Task, head, prompt string, isReview
 			return "", err
 		}
 		defer func() { stdin.Close(); cancel(); cmd.Wait() }()
-		return acp(stdin, stdout, dir, prompt, emit, func() string {
+		return acp(stdin, stdout, dir, prompt, isReview && t.Provider == "claude-acp", emit, func() string {
 			if isReview {
 				return ""
 			}
@@ -132,7 +133,7 @@ func (s *stream) Write(b []byte) (int, error) {
 
 // ACP turns are serialized. Steering received during a turn becomes the next
 // prompt on the same session, without interrupting the current response.
-func acp(w io.Writer, r io.Reader, dir, prompt string, emit func(string), next func() string) (string, error) {
+func acp(w io.Writer, r io.Reader, dir, prompt string, claudeReview bool, emit func(string), next func() string) (string, error) {
 	enc := json.NewEncoder(w)
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(nil, 1<<20)
@@ -200,7 +201,13 @@ func acp(w io.Writer, r io.Reader, dir, prompt string, emit func(string), next f
 	if _, err := rpc("initialize", map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{}}); err != nil {
 		return "", err
 	}
-	session, err := rpc("session/new", map[string]any{"cwd": dir, "mcpServers": []any{}, "_meta": map[string]any{"codex": map[string]bool{"ephemeral": true}}})
+	meta := map[string]any{"codex": map[string]bool{"ephemeral": true}}
+	if claudeReview {
+		meta = map[string]any{"claudeCode": map[string]any{"options": map[string]any{
+			"tools": []string{}, "settingSources": []string{}, "persistSession": false, "allowDangerouslySkipPermissions": false,
+		}}}
+	}
+	session, err := rpc("session/new", map[string]any{"cwd": dir, "mcpServers": []any{}, "_meta": meta})
 	if err != nil {
 		return "", err
 	}

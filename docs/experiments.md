@@ -119,3 +119,15 @@ Browser checks expanded the Linux stage, paused at a breakpoint, forked Review w
 The initial native Codex ACP prompt returned error −32603. It supplied no verdict and escalated to Question. A session handshake and an HTTPS request from Node had both passed. A check through the actual Codex app-server then failed on workspace routing and fetching rate limits. Supplying the system CA bundle and permitting system configuration and trust services in the dedicated sandbox made both app-server checks pass. A provider connection alone does not establish that a model turn succeeded.
 
 One authorized retry through the same pinned definition and commit completed using Codex ACP 2.18.0. Codex returned an approve verdict while stating the manifest contained only an empty README and there was no executable code or test suite to assess. Review committed the structured verdict for v7. The input's maker and version were synthetic. This verified the live transport and eligibility check. It provided no evidence about source quality. No worktree or scratch home remained afterward. The earlier failed attempt is a separate run with an unanswered operator Question.
+
+## 2026-12-30 · Claude and agy over ACP
+
+[Permission matrix and session check](agents.md#tested-macos-sandbox-permissions) · [Try Review](v2.md#versioned-review)
+
+Both new reviewers judged v7 at `051522d386`. The maker was the synthetic `builder`. The tree contained a single zero-byte README. Both returned `changes`, explained the missing content and qualified their findings. Studio showed each verdict as counted. The earlier Codex turn approved that same tree with a caveat. A typed reply and an independent reviewer still leave the acceptance criteria underspecified. A better comparison would pin a rubric and a change with a known defect.
+
+agy 1.6.6 failed before a turn because its embedded language server could not bind 127.0.0.1 on an ephemeral port. Allowing a loopback listener was sufficient. The review completed without general outbound loopback access. A subsequent session check also passed with Node and adapter packages removed from the agy rules.
+
+Claude Agent ACP 0.120.1 opened a session even when the selected login could not complete a turn. The first prompt failed with −32603 and Review created an operator Question. The CLI had reported `loggedIn` with `oauth_token` in an isolated home. Neither the worker nor its launch environment supplied an OAuth token variable. The native shell instead reported `claude.ai`. Offline login checks narrowed the difference to the native username, home path and the Apple Keychain helper. We dropped access to the alternate Anthropic account files and the sealed credential directory. The adapter's local usage command then reported a subscription, and a new run returned the counted verdict. The first Question remains separate. The initial error alone cannot tell us whether the provider charged for that attempt.
+
+One session test also caught a CLI child writing to scratch after the adapter exited. Review now cancels the process group. All three session checks passed, and the two completed reviews left the test checkout clean.

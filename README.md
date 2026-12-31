@@ -48,7 +48,7 @@ Run these in separate terminals. Start the server first so goose can apply the m
 pnpm --dir web dev
 ```
 
-For the installed GitHub App, use `mise exec -- .bin/server` instead of the plain server command. Start `mise exec -- .bin/broker` in another terminal for sandboxed agents. Keep the worker and UI free of App credentials. The server omits the webhook listener when the secret is unset. The fixture works without a broker, App, tunnel, or sibling checkout.
+For the installed GitHub App, use `mise exec -- .bin/server` instead of the plain server command. Start `mise exec -- .bin/broker` in another terminal for v1 research or the local ACP fixture. [Live v2 reviewers](docs/agents.md#live-review-boundary) use native logins and run without the broker. Keep the worker and UI free of App credentials. The server omits the webhook listener when the secret is unset. The fixture works without a broker, App, tunnel, or sibling checkout.
 
 The existing named tunnel and DNS record are already provisioned. Run a connector only when receiving public webhooks. Never point it at the API, UI, or broker.
 

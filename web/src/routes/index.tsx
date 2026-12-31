@@ -38,6 +38,15 @@ import {
   type Trace,
 } from "../graph";
 
+const reviewProviders = [
+  "fixture",
+  "local-acp",
+  "codex-acp",
+  "claude-acp",
+  "agy-acp",
+];
+const allProviders = [...reviewProviders, "codex", "claude", "agy"];
+
 export const Route = createFileRoute("/")({ component: Studio, ssr: false });
 type Run = {
   question?: QuestionRecord;
@@ -175,6 +184,10 @@ function Studio() {
     ? raw.input
     : (d?.nodes.find((n) => n.id === d.entry)?.accept[0] ?? "");
 
+  const selectedProvider =
+    v2 && (tag !== "Subject" || !reviewProviders.includes(provider))
+      ? "fixture"
+      : provider;
   const fields = Object.entries(
     (v2 ? raw.types?.[tag]?.record : d?.types?.[tag]) ?? {},
   ).sort(([a], [b]) => a.localeCompare(b));
@@ -260,12 +273,7 @@ function Studio() {
           const result = await api("runs", {
             revision,
             input: value,
-            provider:
-              v2 &&
-              (tag !== "Subject" ||
-                !["fixture", "local-acp", "codex-acp"].includes(provider))
-                ? "fixture"
-                : provider,
+            provider: selectedProvider,
           });
           open(result.id);
         } else tell("Saved revision " + revision.slice(0, 8));
@@ -688,44 +696,22 @@ function Studio() {
                       <label>
                         Agent provider
                         <select
-                          value={
-                            v2 &&
-                            !["fixture", "local-acp", "codex-acp"].includes(
-                              provider,
-                            )
-                              ? "fixture"
-                              : provider
-                          }
+                          value={selectedProvider}
                           onChange={(e) => setProvider(e.target.value)}
                         >
-                          {[
-                            "fixture",
-                            "local-acp",
-                            "codex-acp",
-                            "claude-acp",
-                            "agy-acp",
-                            "codex",
-                            "claude",
-                            "agy",
-                          ]
-                            .filter(
-                              (x) =>
-                                !v2 ||
-                                ["fixture", "local-acp", "codex-acp"].includes(
-                                  x,
-                                ),
-                            )
-                            .map((x) => (
-                              <option key={x}>{x}</option>
-                            ))}
+                          {(v2 ? reviewProviders : allProviders).map((x) => (
+                            <option key={x}>{x}</option>
+                          ))}
                         </select>
                       </label>
                     )}
                     {tag === "Subject" && (
                       <p>
-                        {provider === "codex-acp"
-                          ? "Live Codex review · uses provider credits. Sends the pinned file manifest and subject."
-                          : "Fixture review waits 12 seconds. Advance the version while it runs or set maker to fixture to ask the operator."}
+                        {selectedProvider === "fixture"
+                          ? "Fixture review waits 12 seconds. Advance the version while it runs or set maker to fixture to ask the operator."
+                          : selectedProvider === "local-acp"
+                            ? "Local test double · reads the pinned checkout without using model credits."
+                            : "Live review · uses provider credits. Sends the subject and pinned file manifest. A matching maker goes to the operator."}
                       </p>
                     )}
                     <div className="inputHeading">

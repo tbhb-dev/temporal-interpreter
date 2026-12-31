@@ -1,19 +1,18 @@
 (version 1)
 (deny default)
 (import "system.sb")
-; Only the trusted ACP adapter and Codex app-server may run. No shell.
-(allow process-exec (literal (param "NODE")) (literal (param "CODEX")))
+; Common rules. The launcher adds provider-specific permissions.
+(allow process-exec (literal (param "NODE")) (literal (param "BINARY")))
 (allow process-fork sysctl-read)
 (allow signal (target self))
-(allow file-map-executable (literal (param "NODE")) (literal (param "CODEX"))
+(allow file-map-executable (literal (param "NODE")) (literal (param "BINARY"))
  (subpath "/System") (subpath "/usr") (subpath (param "ADAPTERS")))
 (allow file-read-metadata)
 (allow file-read*
  (subpath "/System") (subpath "/usr") (subpath "/bin")
  (subpath "/private/etc") (subpath "/dev")
  (subpath (param "WORK")) (subpath (param "ADAPTERS"))
- (literal (param "NODE")) (literal (param "CODEX"))
- (literal (param "NATIVE")) (literal (string-append (param "NATIVE") "/auth.json")))
+ (literal (param "NODE")) (literal (param "BINARY")))
 (allow file-read* file-write* (subpath (param "SCRATCH")) (literal "/dev/null"))
 (allow file-read* (subpath "/Library/Preferences/SystemConfiguration"))
 (allow mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd")

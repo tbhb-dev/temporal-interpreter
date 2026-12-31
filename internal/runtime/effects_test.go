@@ -116,7 +116,7 @@ func TestACPTurn(t *testing.T) {
 `
 	var sent bytes.Buffer
 	var chunks []string
-	result, err := acp(&sent, strings.NewReader(lines), "/test", "start", func(x string) { chunks = append(chunks, x) }, func() string {
+	result, err := acp(&sent, strings.NewReader(lines), "/test", "start", false, func(x string) { chunks = append(chunks, x) }, func() string {
 		if len(chunks) == 1 {
 			return "follow-up"
 		}
