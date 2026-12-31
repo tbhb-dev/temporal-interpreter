@@ -65,13 +65,29 @@ func (s scope) reference(ref string) (Type, build, error) {
 		return "", nil, fmt.Errorf("unknown binding %q", ref)
 	}
 	path := make([]bool, len(fields))
+	optionalAt := -1
 	for i, field := range fields {
+		if k, arg := typ.parts(); k == "outcome" {
+			switch field {
+			case "tag":
+				typ = "string"
+			case "data":
+				typ = arg
+				optionalAt = i
+			default:
+				return "", nil, fmt.Errorf("use tag or data on %s", typ)
+			}
+			continue
+		}
 		path[i] = ts[string(typ)].Union != nil
 		next := ts.fields(typ)[field]
 		if next == "" {
 			return "", nil, fmt.Errorf("cannot read %s on %s in %q", field, typ, ref)
 		}
 		typ = next
+	}
+	if k, _ := typ.parts(); optionalAt >= 0 && k != "optional" {
+		typ = "optional:" + typ
 	}
 	return typ, func(f frame) (any, error) {
 		value, ok := f.vars[key]
@@ -96,6 +112,10 @@ func (s scope) reference(ref string) (Type, build, error) {
 			return nil, fmt.Errorf("missing %s", ref)
 		}
 		for i, field := range fields {
+			if i == optionalAt && value.(map[string]any)["tag"] == "Skipped" {
+				value = nil
+				break
+			}
 			if path[i] {
 				value = value.(map[string]any)["data"]
 			}

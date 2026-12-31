@@ -1,0 +1,98 @@
+{
+  "expect": [
+    "done",
+    "limit"
+  ],
+  "effects": {
+    "retry": [
+      {
+        "visit": 1,
+        "body": {
+          "tick": {
+            "tag": "Attempt",
+            "data": {
+              "number": 1,
+              "checks": 0,
+              "skipUntil": 2,
+              "stopAt": 3
+            }
+          }
+        }
+      },
+      {
+        "visit": 2,
+        "body": {
+          "tick": {
+            "tag": "Attempt",
+            "data": {
+              "number": 2,
+              "checks": 0,
+              "skipUntil": 2,
+              "stopAt": 3
+            }
+          },
+          "check": {
+            "tag": "Attempt",
+            "data": {
+              "number": 2,
+              "checks": 1,
+              "skipUntil": 2,
+              "stopAt": 3
+            }
+          }
+        }
+      },
+      {
+        "visit": 3,
+        "body": {
+          "tick": {
+            "tag": "Attempt",
+            "data": {
+              "number": 3,
+              "checks": 1,
+              "skipUntil": 2,
+              "stopAt": 3
+            }
+          }
+        }
+      },
+      {
+        "visit": 3,
+        "body": {
+          "tick": {
+            "tag": "Attempt",
+            "data": {
+              "number": 1,
+              "checks": 1,
+              "skipUntil": 2,
+              "stopAt": 3
+            }
+          }
+        }
+      },
+      {
+        "visit": 3,
+        "body": {
+          "tick": {
+            "tag": "Attempt",
+            "data": {
+              "number": 2,
+              "checks": 1,
+              "skipUntil": 2,
+              "stopAt": 3
+            }
+          },
+          "check": {
+            "tag": "Attempt",
+            "data": {
+              "number": 2,
+              "checks": 2,
+              "skipUntil": 2,
+              "stopAt": 3
+            }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -36,7 +36,7 @@ func (p *Program) scoped(n *node) error {
 		return fmt.Errorf("expected named body result")
 	}
 	if n.Kind == "loop" {
-		if input != output || n.MaxVisits == 0 || n.Exhausted == nil || len(n.Routes) != 2 || n.Routes[0].To != n.ID || n.Routes[0].When == "" || n.Routes[1].To == n.ID {
+		if input != output || n.MaxVisits == 0 || n.Exhausted == nil || len(n.Routes) != 2 || n.Routes[0].To != n.ID || n.Routes[0].When == nil || n.Groups != nil || n.Routes[0].Case != "" || n.Routes[1].To == n.ID {
 			return fmt.Errorf("loop needs a typed accumulator, guarded repeat, exit and exhaustion")
 		}
 	}
@@ -60,7 +60,7 @@ func (p *Program) scoped(n *node) error {
 	if !end {
 		return fmt.Errorf("missing body end")
 	}
-	sub, err := compile(Graph{Version: 2, Name: n.ID, Types: ts, Input: input, Entry: n.Body.Entry, Nodes: n.Body.Nodes, Budget: n.Body.Budget}, Registry{})
+	sub, err := compile(Graph{Version: 2, Name: n.ID, Types: ts, Input: input, Entry: n.Body.Entry, Nodes: n.Body.Nodes, Budget: n.Body.Budget}, Registry{}, n.Kind == "loop")
 	if err != nil {
 		return fmt.Errorf("body: %w", err)
 	}
@@ -102,4 +102,8 @@ func (p *Program) Selection(c Call, event string) (Value, error) {
 		return Value{}, fmt.Errorf("invalid selection %q", event)
 	}
 	return Value{Tag: c.Returns, Data: map[string]any{"event": event}}, nil
+}
+
+func (p *Program) HasExits() bool {
+	return slices.ContainsFunc(p.graph.Nodes, func(n Node) bool { return n.Exit != "" })
 }

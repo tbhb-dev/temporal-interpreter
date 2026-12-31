@@ -22,27 +22,32 @@ type Graph struct {
 	Nodes   []Node            `json:"nodes"`
 }
 type Node struct {
-	Body        *Body    `json:"body,omitempty"`
-	Concurrency int      `json:"concurrency,omitempty"`
-	Signals     []string `json:"signals,omitempty"`
-	Timeout     int      `json:"timeoutSeconds,omitempty"`
-	ID          string   `json:"id"`
-	Kind        string   `json:"kind"`
-	Input       Type     `json:"input"`
-	Returns     Type     `json:"returns,omitempty"`
-	Code        string   `json:"code,omitempty"`
-	Activity    string   `json:"activity,omitempty"`
-	Until       string   `json:"until,omitempty"`
-	MaxVisits   int      `json:"maxVisits,omitempty"`
-	Exhausted   *Route   `json:"exhausted,omitempty"`
-	Failure     *Route   `json:"failure,omitempty"`
-	Routes      []Route  `json:"routes,omitempty"`
+	Mode        string               `json:"mode,omitempty"`
+	Groups      map[string]Condition `json:"groups,omitempty"`
+	Exit        string               `json:"exit,omitempty"`
+	Body        *Body                `json:"body,omitempty"`
+	Concurrency int                  `json:"concurrency,omitempty"`
+	Signals     []string             `json:"signals,omitempty"`
+	Timeout     int                  `json:"timeoutSeconds,omitempty"`
+	ID          string               `json:"id"`
+	Kind        string               `json:"kind"`
+	Input       Type                 `json:"input"`
+	Returns     Type                 `json:"returns,omitempty"`
+	Code        string               `json:"code,omitempty"`
+	Activity    string               `json:"activity,omitempty"`
+	Until       string               `json:"until,omitempty"`
+	MaxVisits   int                  `json:"maxVisits,omitempty"`
+	Exhausted   *Route               `json:"exhausted,omitempty"`
+	Failure     *Route               `json:"failure,omitempty"`
+	Routes      []Route              `json:"routes,omitempty"`
 }
 type Route struct {
-	To   string   `json:"to"`
-	Case string   `json:"case,omitempty"`
-	When string   `json:"when,omitempty"`
-	Send *Binding `json:"send,omitempty"`
+	To        string     `json:"to"`
+	Case      string     `json:"case,omitempty"`
+	When      *Condition `json:"when,omitempty"`
+	Group     string     `json:"group,omitempty"`
+	Otherwise bool       `json:"otherwise,omitempty"`
+	Send      *Binding   `json:"send,omitempty"`
 }
 type Binding struct {
 	Make     string             `json:"make,omitempty"`
@@ -77,13 +82,15 @@ type node struct {
 	Node
 	path           string
 	result         Type
-	routes         []edge
+	choices        []edge
+	groups         map[string]predicate
+	join           edge
 	limit, failure edge
 	contract       Contract
 }
 type edge struct {
 	to, variant, path string
-	guard             expression
+	guard             predicate
 	send              build
 }
 
@@ -92,9 +99,9 @@ func Compile(raw []byte, reg Registry) (*Program, error) {
 	if err := Decode(raw, &g); err != nil {
 		return nil, err
 	}
-	return compile(g, reg)
+	return compile(g, reg, false)
 }
-func compile(g Graph, reg Registry) (*Program, error) {
+func compile(g Graph, reg Registry, loopBody bool) (*Program, error) {
 	if g.Version != 2 || strings.TrimSpace(g.Name) == "" || g.Budget < 1 || g.Budget > 1000 {
 		return nil, fmt.Errorf("expected version 2, name and budget 1..1000")
 	}
@@ -109,6 +116,12 @@ func compile(g Graph, reg Registry) (*Program, error) {
 		n := &node{Node: s, result: s.Input, path: fmt.Sprintf("/nodes/%d", i)}
 		if !ident.MatchString(n.ID) || p.nodes[n.ID] != nil {
 			return nil, fmt.Errorf("%s: invalid or duplicate node %q", n.path, n.ID)
+		}
+		if n.Exit != "" && (!loopBody || n.Kind != "end" || n.Exit != "break" && n.Exit != "continue") {
+			return nil, fmt.Errorf("%s: break and continue require a loop body end", n.path)
+		}
+		if (n.Mode != "" || n.Groups != nil) && len(n.Routes) == 0 {
+			return nil, fmt.Errorf("%s: decision needs routes", n.path)
 		}
 		if err := p.kind(n, reg); err != nil {
 			return nil, fmt.Errorf("%s (%s): %w", n.path, n.ID, err)
@@ -135,15 +148,15 @@ func compile(g Graph, reg Registry) (*Program, error) {
 			continue
 		}
 		normal := scope{p, n.ID, map[string]Type{"root": g.Input, "input": n.Input, "out": n.result, "visits": "int"}}
+		if err := n.decision(normal); err != nil {
+			return nil, err
+		}
 		for i, r := range n.Routes {
-			if (i == len(n.Routes)-1) != (r.Case == "" && r.When == "") {
-				return nil, fmt.Errorf("%s: expected exactly one final fallback", n.path)
-			}
 			e, err := p.route(r, fmt.Sprintf("%s/routes/%d", n.path, i), normal, "out")
 			if err != nil {
 				return nil, err
 			}
-			n.routes = append(n.routes, e)
+			n.choices = append(n.choices, e)
 		}
 		if n.Exhausted != nil {
 			n.limit, err = p.route(*n.Exhausted, n.path+"/exhausted", scope{p, n.ID, map[string]Type{"root": g.Input, "limit": "exhausted:" + n.Input}}, "limit")
@@ -349,7 +362,7 @@ func (p *Program) route(r Route, path string, s scope, def string) (e edge, err 
 		}
 	}()
 	e = edge{to: r.To, variant: r.Case, path: path}
-	if def != "out" && (r.When != "" || r.Case != "") {
+	if def != "out" && (r.When != nil || r.Case != "" || r.Group != "" || r.Otherwise) {
 		return e, fmt.Errorf("conditional outside normal route")
 	}
 	if r.Case != "" {
@@ -358,8 +371,8 @@ func (p *Program) route(r Route, path string, s scope, def string) (e edge, err 
 		}
 		s.vars = map[string]Type{"root": p.graph.Input, "input": s.vars["input"], "out": Type(r.Case), "visits": "int"}
 	}
-	if r.When != "" {
-		e.guard, err = s.expression(r.When, true)
+	if r.When != nil {
+		e.guard, err = s.condition(*r.When)
 		if err != nil {
 			return e, err
 		}

@@ -1,0 +1,33 @@
+{
+ "version":2,"name":"Selective checks","input":"Files","entry":{"to":"changed"},"budget":12,
+ "types":{
+  "Files":{"record":{"ui":"bool","api":"bool","draft":"bool","hotfix":"bool"}},
+  "Check":{"record":{"passed":"bool"}},
+  "Report":{"record":{"browser":{"outcome":"Check"},"service":{"outcome":"Check"},"docs":{"outcome":"Check"}}},
+  "Preview":{"record":{"name":"string"}}
+ },
+ "nodes":[
+  {"id":"changed","kind":"fork","mode":"all","input":"Files","returns":"Report",
+   "groups":{"ready":{"and":[{"not":"input.draft"},{"or":["input.ui","input.api",{"not":"input.hotfix"}]}]}},
+   "routes":[
+    {"group":"ready","when":"input.ui","to":"browser"},
+    {"group":"ready","when":"input.api","to":"service"},
+    {"group":"ready","otherwise":true,"to":"docs"}]},
+  {"id":"browser","kind":"script","input":"Files","returns":"Check","code":"def run(tag, data):\n    return {'passed': data['ui']}","routes":[{"to":"report"}]},
+  {"id":"service","kind":"script","input":"Files","returns":"Check","code":"def run(tag, data):\n    return {'passed': data['api']}","routes":[{"to":"report"}]},
+  {"id":"docs","kind":"script","input":"Files","returns":"Check","code":"def run(tag, data):\n    return {'passed': True}","routes":[{"to":"report"}]},
+  {"id":"report","kind":"join","input":"Report","routes":[{"to":"preview"}]},
+  {"id":"preview","kind":"race","mode":"all","input":"Report","returns":{"outcome":"Preview"},"routes":[
+    {"when":"input.browser.data.passed.orValue(false)","to":"web"},
+    {"when":"input.service.data.passed.orValue(false)","to":"server"}]},
+  {"id":"web","kind":"script","input":"Report","returns":"Preview","code":"def run(tag, data):\n    return {'name':'web'}","routes":[{"to":"result"}]},
+  {"id":"server","kind":"script","input":"Report","returns":"Preview","code":"def run(tag, data):\n    return {'name':'server'}","routes":[{"to":"result"}]},
+  {"id":"result","kind":"join","mode":"first","input":{"outcome":"Preview"},"groups":{"built":"out.tag == 'Completed'"},"routes":[
+    {"group":"built","when":{"or":["root.hotfix","root.ui && root.api"]},"to":"review"},
+    {"group":"built","otherwise":true,"to":"ready"},
+    {"to":"skipped"}]},
+  {"id":"review","kind":"end","input":{"outcome":"Preview"}},
+  {"id":"ready","kind":"end","input":{"outcome":"Preview"}},
+  {"id":"skipped","kind":"end","input":{"outcome":"Preview"}}
+ ]
+}

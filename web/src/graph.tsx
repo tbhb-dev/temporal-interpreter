@@ -43,14 +43,37 @@ export const icons = {
   agent: LightningBoltIcon,
   end: CheckIcon,
 };
+export type Condition =
+  string | { and: Condition[] } | { or: Condition[] } | { not: Condition };
+export function describe(condition?: Condition, cel = false): string {
+  if (!condition) return "";
+  if (typeof condition === "string") return condition;
+  if (typeof condition !== "object") return "Invalid condition";
+  if ("not" in condition)
+    return (cel ? "!(" : "NOT (") + describe(condition.not, cel) + ")";
+  const and = "and" in condition;
+  const terms = and ? condition.and : condition.or;
+  return Array.isArray(terms)
+    ? "(" +
+        terms
+          .map((t) => (cel ? "(" + describe(t, true) + ")" : describe(t)))
+          .join(cel ? (and ? " && " : " || ") : and ? " AND " : " OR ") +
+        ")"
+    : "Invalid condition";
+}
 export type RouteSpec = {
-  when?: string;
+  when?: Condition;
+  group?: string;
+  otherwise?: boolean;
   case?: string;
   to: string;
   send?: unknown;
 };
 export type EdgeSelection = { source: string; key: string };
 export type Step = {
+  mode?: "first" | "all";
+  groups?: Record<string, Condition>;
+  exit?: "break" | "continue";
   id: string;
   kind: keyof typeof icons;
   accept: string[];
@@ -85,7 +108,13 @@ export function project(value: unknown): Definition {
     entry: (v.entry as unknown as RouteSpec).to,
     nodes: v.nodes.map((n) => ({
       ...n,
-      accept: [typeof n.input === "string" ? n.input : "Exhausted"],
+      accept: [
+        typeof n.input === "string"
+          ? n.input
+          : n.input && typeof n.input === "object" && "outcome" in n.input
+            ? "Outcome"
+            : "Exhausted",
+      ],
     })),
   };
 }
@@ -93,8 +122,9 @@ export function exits(n: Step) {
   const normal = (n.routes ?? []).map((r, i, all) => ({
     key: "routes/" + i,
     route: r,
-    label:
-      n.kind === "fork" || n.kind === "race"
+    label: r.otherwise
+      ? "else"
+      : n.kind === "fork" || n.kind === "race"
         ? n.kind
         : r.case
           ? "case"
@@ -118,6 +148,8 @@ export function exits(n: Step) {
   return normal;
 }
 export type Trace = {
+  exit?: string;
+  decisions?: { to: string; reason: string }[];
   winner?: string;
   route?: string;
   phase: string;
@@ -137,7 +169,8 @@ type Card = Node<
     entry: boolean;
     horizontal: boolean;
     chosen?: string;
-    active?: string;
+    active?: string[];
+    exit?: string;
     inspect?: (e: EdgeSelection) => void;
   },
   "card"
@@ -168,6 +201,7 @@ function CardNode({ data, selected }: NodeProps<Card>) {
         <strong>{step.id}</strong>
         <small>
           {data.handler ? "on " + data.handler : step.kind}{" "}
+          {step.mode && " · " + step.mode} {data.exit && " · " + data.exit}
           {step.concurrency && "× " + step.concurrency}{" "}
           {step.maxVisits
             ? " · " + (data.visit ?? 0) + "/" + step.maxVisits
@@ -200,15 +234,16 @@ function CardNode({ data, selected }: NodeProps<Card>) {
       {grouped ? (
         <div className="decision">
           {routes.map(({ key, route, label }, i) => {
-            const condition = [route.case, route.when]
+            const condition = [route.case, describe(route.when)]
               .filter(Boolean)
               .join(" · ");
             return (
               <div
                 className={
                   "choice " +
+                  (route.group ? "inGroup " : "") +
                   (data.chosen === key ? "picked " : "") +
-                  (data.active === key || data.active === "*" ? "taken" : "")
+                  (data.active?.includes(key) ? "taken" : "")
                 }
                 key={key}
               >
@@ -223,7 +258,10 @@ function CardNode({ data, selected }: NodeProps<Card>) {
                     }
                   }}
                 >
-                  <b>{label}</b>
+                  <b>
+                    {route.group && <small>{route.group}</small>}
+                    {label}
+                  </b>
                   <code>{condition}</code>
                   <span>→ {route.to}</span>
                 </button>
@@ -253,7 +291,7 @@ function CardNode({ data, selected }: NodeProps<Card>) {
           {step.body?.nodes.map((n) => (
             <div key={n.id}>
               <b>{n.id}</b>
-              <small>{n.kind}</small>
+              <small>{n.exit ?? n.kind}</small>
               <code>{n.routes?.map((r) => "→ " + r.to).join(" ")}</code>
             </div>
           ))}
@@ -321,19 +359,32 @@ export function Graph({
   );
   const latest = (id: string) =>
     events.filter((e) => e.call.id === (branchOwner.get(id) ?? id)).at(-1);
+  function skipped(id: string) {
+    const reason =
+      branchOwner.has(id) &&
+      latest(id)?.decisions?.find((d) => d.to === id)?.reason;
+    return reason && reason !== "matched";
+  }
   function taken(n: Step) {
     const e = latest(n.id);
     if (!e?.next) return;
-    if (n.kind === "fork") return "*";
+    if (n.kind === "fork")
+      return exits(n)
+        .filter((_, i) => !e.decisions || e.decisions[i]?.reason === "matched")
+        .map((r) => r.key);
     if (n.kind === "race")
-      return exits(n).find((r) => r.route.to === e.winner)?.key;
+      return exits(n)
+        .filter((r) => r.route.to === e.winner)
+        .map((r) => r.key);
     if (e.winner && e.winner !== n.id) return;
-    if (branchOwner.has(n.id)) return "routes/0";
+    if (branchOwner.has(n.id)) return skipped(n.id) ? [] : ["routes/0"];
     const options = exits(n);
     if (e.route)
-      return options.find((o) => e.route?.endsWith("/" + o.key))?.key;
+      return options
+        .filter((o) => e.route?.endsWith("/" + o.key))
+        .map((o) => o.key);
     const matched = options.filter((o) => o.route.to === e.next);
-    return matched.length === 1 ? matched[0].key : undefined;
+    return matched.length === 1 ? [matched[0].key] : undefined;
   }
   const nodes: Card[] = def.nodes.map((step, i) => ({
     type: "card",
@@ -352,13 +403,15 @@ export function Graph({
             : [...prev, step.id],
         ),
       horizontal,
-      phase:
-        votes?.[step.id]?.verdict ??
-        (latest(step.id)?.winner &&
-        branchOwner.has(step.id) &&
-        latest(step.id)?.winner !== step.id
-          ? "lost"
-          : latest(step.id)?.phase),
+      exit: latest(step.id)?.exit,
+      phase: skipped(step.id)
+        ? "skipped"
+        : (votes?.[step.id]?.verdict ??
+          (latest(step.id)?.winner &&
+          branchOwner.has(step.id) &&
+          latest(step.id)?.winner !== step.id
+            ? "lost"
+            : latest(step.id)?.phase)),
       visit: latest(step.id)?.call.visit,
       inspect,
       chosen: edge?.source === step.id ? edge.key : undefined,
@@ -372,7 +425,7 @@ export function Graph({
   const edges = def.nodes.flatMap((n) => {
     const ports = exits(n);
     return ports.map(({ route, key }) => {
-      const active = taken(n) === key || taken(n) === "*";
+      const active = taken(n)?.includes(key) ?? false;
       const chosen = edge?.source === n.id && edge.key === key;
       const color = chosen ? "#5642d9" : active ? "#16886b" : "#969db2";
       return {

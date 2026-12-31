@@ -70,7 +70,54 @@ func TestV2Conformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	loopRaw, err := os.ReadFile("../../examples/iteration.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	loop, err := ir.Compile(loopRaw, ir.Registry{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	observe := func(mode int, events []int) (mask, result int) {
+		if mode == 4 {
+			value := ir.Value{Tag: "Attempt", Data: map[string]any{"number": 0, "checks": 0, "skipUntil": 2, "stopAt": 3}}
+			state, err := loop.Start(value, "loop", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range events {
+				if result != 0 {
+					break
+				}
+				c, err := loop.Current(state)
+				if err != nil {
+					t.Fatal(err)
+				}
+				mask = c.Visit
+				value.Data["checks"] = map[int]int{2: 1, 3: 1}[e]
+				exit := map[int]string{1: "continue", 2: "break"}[e]
+				tr, err := loop.StepExit(state, c.Token, value, false, exit, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tr.Next == "done" {
+					result = 8
+					continue
+				}
+				next, err := loop.Current(state)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if next.Exhausted {
+					tr, err = loop.Complete(state, next.Token, ir.Value{}, false)
+					if err != nil || tr.Next != "limit" {
+						t.Fatal(tr, err)
+					}
+					result = 9
+				}
+			}
+			return
+		}
 		if mode == 3 {
 			r := Record{View: View{Stage: "Choosing", Current: 1}, Provider: "fixture", Input: Subject{Maker: "claude", Version: 1}}
 			if err := r.Apply("ChooseReviewer", Reply{}, 1); err != nil {
@@ -174,6 +221,7 @@ func TestV2Conformance(t *testing.T) {
 		walk(mode, 1, nil, []int{1, 2, 3, 7, 8})
 	}
 	walk(3, 1, nil, []int{1, 4, 5, 6})
+	walk(4, 1, nil, []int{1, 2, 3, 4})
 	for k := range want {
 		t.Fatalf("TLC-only prefix %+v", k)
 	}

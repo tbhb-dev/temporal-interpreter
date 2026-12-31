@@ -12,6 +12,8 @@ import question from "../../examples/scenarios/question.json";
 import offer from "../../examples/scenarios/question-offer.json";
 import parallel from "../../examples/scenarios/parallel.json";
 import loop2 from "../../examples/scenarios/fix-loop.v2.json";
+import selective from "../../examples/scenarios/selective.json";
+import iteration from "../../examples/scenarios/iteration.json";
 import factory from "../../examples/scenarios/factory.json";
 import panel from "../../examples/scenarios/panel.json";
 import review from "../../examples/scenarios/review.json";
@@ -19,6 +21,8 @@ import batch from "../../examples/scenarios/batch.json";
 import contest from "../../examples/scenarios/contest.json";
 import { Debugger, type Frame, type Injection } from "./debugger";
 const presets = {
+  "Selective checks · conditional branches": selective,
+  "Loop exits · early return and limit": iteration,
   "Factory · repair and review": factory,
   "Panel · consensus and retirement": panel,
   "Review · changing versions": review,
@@ -74,23 +78,27 @@ export function Verify({
   const entry = graph.entry;
   const initial =
     graph.version === 2
-      ? entry === "readFactory"
-        ? "Factory · repair and review"
-        : entry === "readPanel"
-          ? "Panel · consensus and retirement"
-          : entry === "readReview"
-            ? "Review · changing versions"
-            : entry === "builds"
-              ? "Build and race · v2"
-              : entry === "normalize"
-                ? "Batch release · v2"
-                : entry === "checks"
-                  ? "Parallel checks · v2"
-                  : entry === "read"
-                    ? "Question · replacements"
-                    : entry === "test"
-                      ? "Fix loop · v2"
-                      : "Custom"
+      ? entry === "changed"
+        ? "Selective checks · conditional branches"
+        : entry === "retry"
+          ? "Loop exits · early return and limit"
+          : entry === "readFactory"
+            ? "Factory · repair and review"
+            : entry === "readPanel"
+              ? "Panel · consensus and retirement"
+              : entry === "readReview"
+                ? "Review · changing versions"
+                : entry === "builds"
+                  ? "Build and race · v2"
+                  : entry === "normalize"
+                    ? "Batch release · v2"
+                    : entry === "checks"
+                      ? "Parallel checks · v2"
+                      : entry === "read"
+                        ? "Question · replacements"
+                        : entry === "test"
+                          ? "Fix loop · v2"
+                          : "Custom"
       : entry === "extract"
         ? "Research · faults"
         : entry === "test"

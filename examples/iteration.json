@@ -1,0 +1,19 @@
+{
+ "version":2,"name":"Loop exits","input":"Attempt","entry":{"to":"retry"},"budget":8,
+ "types":{"Attempt":{"record":{"number":"int","skipUntil":"int","stopAt":"int","checks":"int"}}},
+ "nodes":[
+  {"id":"retry","kind":"loop","input":"Attempt","returns":"Attempt","maxVisits":3,"exhausted":{"to":"limit"},
+   "body":{"entry":{"to":"tick"},"budget":5,"nodes":[
+    {"id":"tick","kind":"script","input":"Attempt","returns":"Attempt","code":"def run(tag, data):\n    return dict(data, number=data['number']+1)","routes":[
+      {"when":"out.number >= out.stopAt","to":"stop"},
+      {"when":"out.number < out.skipUntil","to":"skip"},
+      {"to":"check"}]},
+    {"id":"stop","kind":"end","input":"Attempt","exit":"break"},
+    {"id":"skip","kind":"end","input":"Attempt","exit":"continue"},
+    {"id":"check","kind":"script","input":"Attempt","returns":"Attempt","code":"def run(tag, data):\n    return dict(data, checks=data['checks']+1)","routes":[{"to":"checked"}]},
+    {"id":"checked","kind":"end","input":"Attempt"}
+   ]},"routes":[{"when":"out.checks == 1","to":"retry"},{"to":"done"}]},
+  {"id":"limit","kind":"end","input":{"exhausted":"Attempt"}},
+  {"id":"done","kind":"end","input":"Attempt"}
+ ]
+}

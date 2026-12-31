@@ -35,7 +35,7 @@ func Scoped(ctx workflow.Context, r RunV2, id string) (question.Result, error) {
 		if err != nil {
 			return zero, err
 		}
-		result = question.Result{Value: c.Input}
+		result = question.Result{Value: c.Input, Exit: c.Exit}
 		if !c.Exhausted && c.Kind == "script" {
 			// Temporal decodes into the destination. Do not merge the prior input map into the result.
 			result = question.Result{}
@@ -93,6 +93,10 @@ func parallel(ctx workflow.Context, p *ir.Program, r RunV2, c ir.Call) (ir.Value
 	calls, err := p.Branches(c)
 	if err != nil {
 		return ir.Value{}, "", err
+	}
+	if len(calls) == 0 {
+		out, err := p.EmptyParallel(c)
+		return out, "", err
 	}
 	group, err := p.Group(c)
 	if err != nil {

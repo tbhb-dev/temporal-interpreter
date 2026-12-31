@@ -181,7 +181,7 @@ passes:
 			}
 			out := call.Input
 			var failure error
-			var winner string
+			var winner, exit string
 			if !call.Exhausted {
 				switch call.Kind {
 				case "fork", "race":
@@ -193,7 +193,7 @@ passes:
 				case "stage", "loop", "try":
 					var reply question.Result
 					failure = child(ctx, r, call.ID, call.Input).Get(ctx, &reply)
-					out = reply.Value
+					out, exit = reply.Value, reply.Exit
 				case "approval":
 					for {
 						var d Decision
@@ -234,14 +234,15 @@ passes:
 			if ctx.Err() != nil {
 				return result, ctx.Err()
 			}
-			tr, e := p.Complete(state, call.Token, out, failure != nil)
+			var inspection ir.Inspection
+			tr, e := p.StepExit(state, call.Token, out, failure != nil, exit, &inspection)
 			if e != nil {
 				if failure != nil {
 					return result, failure
 				}
 				return result, e
 			}
-			event := Event{Winner: winner, Phase: "advanced", Output: &out, Next: tr.Next, Route: tr.Route, Sources: tr.Sources}
+			event := Event{Decisions: inspection.Decisions, Exit: exit, Winner: winner, Phase: "advanced", Output: &out, Next: tr.Next, Route: tr.Route, Sources: tr.Sources}
 			if failure != nil {
 				event.Output = nil
 				event.Detail = failure.Error()

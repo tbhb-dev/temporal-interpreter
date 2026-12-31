@@ -1,0 +1,119 @@
+{
+  "expect": [
+    "review",
+    "skipped",
+    "ready"
+  ],
+  "effects": {
+    "changed": [
+      {
+        "branches": {
+          "browser": {
+            "tag": "Check",
+            "data": {
+              "passed": true
+            }
+          },
+          "service": {
+            "tag": "Check",
+            "data": {
+              "passed": true
+            }
+          },
+          "docs": {
+            "tag": "Check",
+            "data": {
+              "passed": true
+            }
+          }
+        }
+      },
+      {
+        "branches": {
+          "browser": {
+            "tag": "Check",
+            "data": {
+              "passed": true
+            }
+          },
+          "service": {
+            "tag": "Check",
+            "data": {
+              "passed": false
+            }
+          },
+          "docs": {
+            "tag": "Check",
+            "data": {
+              "passed": true
+            }
+          }
+        }
+      },
+      {
+        "branches": {
+          "browser": {
+            "tag": "Check",
+            "data": {
+              "passed": false
+            }
+          },
+          "service": {
+            "tag": "Check",
+            "data": {
+              "passed": true
+            }
+          },
+          "docs": {
+            "tag": "Check",
+            "data": {
+              "passed": true
+            }
+          }
+        }
+      },
+      {
+        "branches": {
+          "browser": {
+            "tag": "Check",
+            "data": {
+              "passed": false
+            }
+          },
+          "service": {
+            "tag": "Check",
+            "data": {
+              "passed": false
+            }
+          },
+          "docs": {
+            "tag": "Check",
+            "data": {
+              "passed": true
+            }
+          }
+        }
+      }
+    ],
+    "preview": [
+      {
+        "winner": "web",
+        "output": {
+          "tag": "Preview",
+          "data": {
+            "name": "web"
+          }
+        }
+      },
+      {
+        "winner": "server",
+        "output": {
+          "tag": "Preview",
+          "data": {
+            "name": "server"
+          }
+        }
+      }
+    ]
+  }
+}

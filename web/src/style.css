@@ -726,3 +726,34 @@ i.sleeping {
 .card.unavailable .phase {
   color: #b5304a;
 }
+.choice.inGroup {
+  box-shadow: inset 3px 0 #8670ea;
+}
+.choice.inGroup b small {
+  display: block;
+  color: #6458a1;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card.skipped {
+  border-style: dashed;
+  background: #f7f8fc;
+  color: #737c93;
+}
+.predicate {
+  border-left: 2px solid #cec9fa;
+  padding-left: 9px;
+  margin: 8px 0;
+}
+.predicate select {
+  width: auto;
+  padding: 3px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #5142ad;
+}
+.predicate textarea {
+  margin: 6px 0;
+  font: 12px/1.5 "IBM Plex Mono", monospace;
+}

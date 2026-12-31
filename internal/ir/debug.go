@@ -1,8 +1,10 @@
 package ir
 
-// Inspection is opt-in for offline stepping. Live transitions retain only
-// provenance so Temporal histories do not copy every intermediate value.
+// Inspection captures decisions and expression details. Live events keep
+// route reasons and provenance without copying intermediate values.
 type Inspection struct {
+	Decisions   []Decision     `json:"decisions,omitempty"`
+	Exit        string         `json:"exit,omitempty"`
 	Bindings    map[string]any `json:"bindings,omitempty"`
 	Evaluations []Evaluation   `json:"evaluations,omitempty"`
 	Sent        *Value         `json:"sent,omitempty"`

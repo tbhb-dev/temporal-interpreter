@@ -66,7 +66,20 @@ export function Debugger({
   }
   return (
     <>
+      {frame.exit && (
+        <p>
+          Loop exit · <b>{frame.exit}</b>
+        </p>
+      )}
       <div className="decisions">
+        {frame.decisions?.map((d, i) => (
+          <div key={"route-" + i}>
+            <code>{d.to}</code>
+            <b className={d.reason === "matched" ? "hit" : "miss"}>
+              {d.reason}
+            </b>
+          </div>
+        ))}
         {frame.evaluations?.map((e, i) => (
           <div key={i}>
             <code>{e.cel}</code>

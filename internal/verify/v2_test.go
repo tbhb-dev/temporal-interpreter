@@ -24,7 +24,7 @@ func v2Example(t *testing.T, name string) map[string]json.RawMessage {
 	if name == "review" {
 		input = "subject"
 	}
-	if name == "panel" || name == "factory" {
+	if name == "selective" || name == "iteration" || name == "panel" || name == "factory" {
 		input = name + "-input"
 	}
 	if name == "batch" {
@@ -51,7 +51,7 @@ func checkV2(t *testing.T, r map[string]json.RawMessage, m *Model) Report {
 
 func TestV2VerificationCoverage(t *testing.T) {
 	covered := map[string]bool{}
-	for _, name := range []string{"fix-loop.v2", "parallel", "question", "question-offer", "review", "contest", "batch", "panel", "factory"} {
+	for _, name := range []string{"fix-loop.v2", "parallel", "question", "question-offer", "review", "contest", "batch", "panel", "factory", "iteration", "selective"} {
 		r := v2Example(t, name)
 		var m Model
 		report := checkV2(t, r, &m)

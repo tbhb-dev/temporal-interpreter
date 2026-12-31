@@ -17,6 +17,10 @@ import change from "../../../examples/change.json";
 import issue from "../../../examples/issue.json";
 import { Verify } from "../verify";
 import { ReviewPanel, type Review } from "../review";
+import selective from "../../../examples/selective.json";
+import selectiveInput from "../../../examples/selective-input.json";
+import iteration from "../../../examples/iteration.json";
+import iterationInput from "../../../examples/iteration-input.json";
 import factory from "../../../examples/factory.json";
 import factoryInput from "../../../examples/factory-input.json";
 import panel from "../../../examples/panel.json";
@@ -228,6 +232,8 @@ function Studio() {
     subject,
     panelInput,
     factoryInput,
+    selectiveInput,
+    iterationInput,
     batchInput,
   ].find((v) => v.tag === tag);
   const defaults: Record<string, unknown> = sample?.data ?? {};
@@ -425,6 +431,8 @@ function Studio() {
                 load(
                   (
                     {
+                      selective,
+                      iteration,
                       factory,
                       panel,
                       review,
@@ -441,6 +449,8 @@ function Studio() {
             <option value="" disabled>
               Examples
             </option>
+            <option value="selective">Selective checks · v2</option>
+            <option value="iteration">Loop exits · v2</option>
             <option value="factory">Software factory · v2</option>
             <option value="panel">Parallel review panel · v2</option>
             <option value="review">Versioned review · v2</option>
@@ -607,6 +617,9 @@ function Studio() {
               <EdgeInspector
                 def={d}
                 edge={edge}
+                trace={events
+                  .filter((e) => e.call.id === edge.source && !!e.next)
+                  .at(-1)}
                 select={chooseEdge}
                 write={id ? undefined : updateNode}
               />
@@ -762,6 +775,19 @@ function Studio() {
                         </select>
                       </label>
                     )}
+                    {tag === "Files" && (
+                      <p>
+                        Open a route on <b>changed</b> to compare first and all
+                        matches. Set draft to true to skip both checks and
+                        previews. Clear ui and api to run the docs fallback.
+                      </p>
+                    )}
+                    {tag === "Attempt" && (
+                      <p>
+                        Watch continue, normal return and break on three visits.
+                        Set skipUntil and stopAt to 9 to exhaust the loop.
+                      </p>
+                    )}
                     {isFactory && (
                       <>
                         <p>
@@ -878,6 +904,52 @@ function Studio() {
                     <h3>
                       {step.id} <Badge>{step.kind}</Badge>
                     </h3>
+                    {step.kind === "loop" && step.body && (
+                      <>
+                        <h4>Body exits</h4>
+                        {step.body.nodes
+                          .filter((n) => n.kind === "end")
+                          .map((n) => (
+                            <label key={n.id}>
+                              {n.id}
+                              <select
+                                disabled={!!id}
+                                aria-label={"Loop exit for " + n.id}
+                                value={n.exit ?? ""}
+                                onChange={(e) =>
+                                  updateNode({
+                                    ...step,
+                                    body: {
+                                      ...step.body!,
+                                      nodes: step.body!.nodes.map((x) =>
+                                        x === n
+                                          ? {
+                                              ...x,
+                                              exit: (e.target.value ||
+                                                undefined) as Step["exit"],
+                                            }
+                                          : x,
+                                      ),
+                                    },
+                                  })
+                                }
+                              >
+                                <option value="">Return · check guard</option>
+                                <option value="continue">
+                                  Continue · next visit
+                                </option>
+                                <option value="break">
+                                  Break · leave loop
+                                </option>
+                              </select>
+                            </label>
+                          ))}
+                        <p>
+                          Each exit returns {step.returns}. Continue consumes a
+                          visit and respects the limit.
+                        </p>
+                      </>
+                    )}
                     <pre>
                       {pretty(raw.nodes.find((n: Step) => n.id === step.id))}
                     </pre>
@@ -908,7 +980,7 @@ function Studio() {
                     {events.map((e) => (
                       <details key={e.call.step + e.phase}>
                         <summary onClick={() => select(e.call.id)}>
-                          {e.call.step} · {e.call.id} / {e.phase}
+                          {e.call.step} · {e.call.id} / {e.exit ?? e.phase}
                         </summary>
                         <pre>{pretty(e)}</pre>
                       </details>

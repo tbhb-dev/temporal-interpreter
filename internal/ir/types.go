@@ -30,6 +30,13 @@ var ident = regexp.MustCompile("^[a-zA-Z_][a-zA-Z_0-9]*$")
 
 func keys[M ~map[string]T, T any](m M) []string { return slices.Sorted(maps.Keys(m)) }
 func (t Type) parts() (string, Type)            { k, v, _ := strings.Cut(string(t), ":"); return k, Type(v) }
+func (t Type) MarshalJSON() ([]byte, error) {
+	k, arg := t.parts()
+	if arg != "" {
+		return json.Marshal(map[string]Type{k: arg})
+	}
+	return json.Marshal(k)
+}
 func (t *Type) UnmarshalJSON(data []byte) error {
 	var name string
 	if json.Unmarshal(data, &name) == nil && ident.MatchString(name) {
@@ -42,7 +49,7 @@ func (t *Type) UnmarshalJSON(data []byte) error {
 	}
 	for k, v := range op {
 		switch k {
-		case "optional", "list", "map", "artifact", "exhausted":
+		case "optional", "list", "map", "artifact", "exhausted", "outcome":
 			*t = Type(k + ":" + string(v))
 		default:
 			return fmt.Errorf("unknown constructor %s", k)
@@ -106,6 +113,9 @@ func (ts Types) validate() error {
 	resolve = func(t Type) error {
 		k, v := t.parts()
 		if v != "" {
+			if k == "outcome" && ts[string(v)].Record == nil {
+				return fmt.Errorf("outcome needs a named record")
+			}
 			if k == "exhausted" || (k == "optional" && strings.HasPrefix(string(v), "optional:")) {
 				return fmt.Errorf("invalid nested type %s", t)
 			}
@@ -158,7 +168,7 @@ func (ts Types) validate() error {
 		return nil
 	}
 	for _, k := range keys(ts) {
-		if !ident.MatchString(k) || slices.Contains([]string{"int", "bool", "string", "Exhausted", "exhausted", "optional", "list", "map", "artifact"}, k) {
+		if !ident.MatchString(k) || slices.Contains([]string{"int", "bool", "string", "Exhausted", "exhausted", "outcome", "optional", "list", "map", "artifact"}, k) {
 			return fmt.Errorf("invalid type name %q", k)
 		}
 		if err := resolve(Type(k)); err != nil {
@@ -169,6 +179,9 @@ func (ts Types) validate() error {
 }
 func (ts Types) port(t Type) bool {
 	k, arg := t.parts()
+	if k == "outcome" && arg != "" {
+		return ts[string(arg)].Record != nil
+	}
 	if k == "exhausted" {
 		k = string(arg)
 	}
@@ -220,6 +233,23 @@ func (ts Types) fields(t Type) Fields {
 func (ts Types) check(t Type, x any) error {
 	k, arg := t.parts()
 	switch k {
+	case "outcome":
+		m, ok := x.(map[string]any)
+		if !ok || len(m) != 2 {
+			break
+		}
+		data, ok := m["data"].(map[string]any)
+		if !ok || data == nil {
+			break
+		}
+		switch m["tag"] {
+		case "Completed":
+			return ts.check(arg, data)
+		case "Skipped":
+			if len(data) == 0 {
+				return nil
+			}
+		}
 	case "optional":
 		if x == nil {
 			return nil
@@ -296,7 +326,7 @@ func (ts Types) check(t Type, x any) error {
 
 func envelope(v Value) any { return map[string]any{"tag": v.Tag, "data": v.Data} }
 func (ts Types) wrap(t Type, x any) Value {
-	if ts[string(t)].Union != nil {
+	if k, _ := t.parts(); k == "outcome" || ts[string(t)].Union != nil {
 		m := x.(map[string]any)
 		return Value{Tag: m["tag"].(string), Data: m["data"].(map[string]any)}
 	}
@@ -307,7 +337,7 @@ func (ts Types) wrap(t Type, x any) Value {
 	return Value{Tag: tag, Data: x.(map[string]any)}
 }
 func (ts Types) unpack(t Type, v Value) any {
-	if ts[string(t)].Union != nil {
+	if k, _ := t.parts(); k == "outcome" || ts[string(t)].Union != nil {
 		return envelope(v)
 	}
 	return v.Data
@@ -324,6 +354,9 @@ func (ts Types) snapshot(t Type, v Value) (Value, error) {
 		return Value{}, err
 	}
 	k, _ := t.parts()
+	if k == "outcome" {
+		return out, ts.check(t, envelope(out))
+	}
 	if (k == "exhausted" && out.Tag != "Exhausted") || (k != "exhausted" && (ts[out.Tag].Record == nil || !ts.assign(Type(out.Tag), t))) {
 		return Value{}, fmt.Errorf("unexpected tag %q, want %s", out.Tag, t)
 	}

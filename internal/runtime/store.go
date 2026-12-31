@@ -14,6 +14,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/pressly/goose/v3"
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
+	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
 )
 
 const bucket = "workflow-io"
@@ -61,16 +62,18 @@ func Open(ctx context.Context, migrate bool) (*Store, error) {
 }
 
 type Event struct {
-	Winner  string            `json:"winner,omitempty"`
-	Route   string            `json:"route,omitempty"`
-	Sources map[string]int    `json:"sources,omitempty"`
-	Run     string            `json:"run"`
-	Call    engine.Invocation `json:"call"`
-	Phase   string            `json:"phase"`
-	Output  *engine.Value     `json:"output,omitempty"`
-	Next    string            `json:"next,omitempty"`
-	Detail  string            `json:"detail,omitempty"`
-	Object  string            `json:"object,omitempty"`
+	Decisions []ir.Decision     `json:"decisions,omitempty"`
+	Exit      string            `json:"exit,omitempty"`
+	Winner    string            `json:"winner,omitempty"`
+	Route     string            `json:"route,omitempty"`
+	Sources   map[string]int    `json:"sources,omitempty"`
+	Run       string            `json:"run"`
+	Call      engine.Invocation `json:"call"`
+	Phase     string            `json:"phase"`
+	Output    *engine.Value     `json:"output,omitempty"`
+	Next      string            `json:"next,omitempty"`
+	Detail    string            `json:"detail,omitempty"`
+	Object    string            `json:"object,omitempty"`
 }
 
 // Record is idempotent across activity retries. The DB is the read model,

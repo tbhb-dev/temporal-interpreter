@@ -17,8 +17,8 @@ Track evidence and reproduction steps in [Verification](docs/verification.md). K
 
 ## Design questions and follow-ups
 
-- [ ] Prototype [grouped routes](docs/v2.md#grouped-routes-planned) with nested AND, OR and NOT, shared guards and explicit first-match or all-matches selection. Show the group tree in the edge inspector and trace. Verify typed joins when some branches are skipped.
-- [ ] Add typed [break and continue](docs/v2.md#loop-exits-planned) inside sequential loop bodies. Preserve visit limits, reject out-of-scope exits and check skipped steps on replay.
+- [x] Prototype [grouped routes](docs/v2.md#grouped-routes) with nested AND, OR and NOT, shared guards and explicit first-match or all-matches selection. Show the group tree in the edge inspector and trace. Verify typed joins when some branches are skipped.
+- [x] Add typed [break and continue](docs/v2.md#loop-exits) inside sequential loop bodies. Preserve visit limits, reject out-of-scope exits and check skipped steps on replay.
 - [x] Build [a patch from a GitHub issue](docs/v2.md#software-factory), execute trusted checks, collect two independent approvals and exercise a bounded repair.
 - [x] Separate [service resilience](docs/v2.md#resilience-boundaries) from Temporal infrastructure retries. Exercise Failsafe-go on the issue read and inject recovered, exhausted and denied reads in Verify.
 

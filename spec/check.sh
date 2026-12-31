@@ -27,12 +27,12 @@ fi
 grep 'Invariant Fresh is violated' "$work/negative.log" || { cat "$work/negative.log"; exit 1; }
 echo "Expected counterexample and state dumps in $work"
 go build -o "$work/flow" ./cmd/flow
-for name in question parallel fix-loop.v2 review contest batch factory; do
+for name in question parallel fix-loop.v2 review contest batch factory selective iteration; do
   input=change
   case "$name" in
     question) input=ask ;;
     review) input=subject ;;
-    batch|factory) input="$name-input" ;;
+    batch|factory|iteration|selective) input="$name-input" ;;
   esac
   "$work/flow" model "examples/scenarios/$name.json" "examples/$name.json" "examples/$input.json" > "$work/Generated.tla"
   tlc Generated

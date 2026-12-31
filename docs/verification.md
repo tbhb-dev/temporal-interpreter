@@ -152,7 +152,7 @@ In a Question draft, select the `out.pending` edge from `read` and change its de
 
 ### Scope of the v2 search
 
-- Script results come from `effects`. A fork alternative supplies a complete map of branch verdicts. It models the aggregate atomically. The [Temporal SDK tests](../internal/runtime/v2_test.go) separately check activity overlap and waking after a reminder.
+- Script results come from `effects`. A fork alternative supplies verdicts for selected branches. Inactive fixture entries are ignored. Race choices are filtered by the same pre-dispatch guards. Zero selected branches require no fixture. It models the aggregate atomically. The [Temporal SDK tests](../internal/runtime/v2_test.go) separately check activity overlap and waking after a reminder.
 - Question activities use the same record rules in memory. `wakes` supplies ordered sets of alternatives at pass boundaries. A duplicate leaves the record unchanged and allows an extra read. The live API suppresses the duplicate command's wake. Explicit injections can supersede an in-flight effect. The model omits database and network failures and real scheduling.
 - Use `expect` for permitted ends, `forbid` for forbidden invocations, `fail` for final activity failure and `reject` for approval refusal. V1's broader fault scenarios remain separate.
 - Model generation requires full exploration. Missing effects, unsupported semantics or search limits prevent the CLI from exporting a partial graph. The default limit is 4,096 distinct states, with separate transition and stored-key size limits.
@@ -176,12 +176,16 @@ Stage and foreach effects use typed result fixtures. The offline explorer valida
 
 [Spec](../spec/V2.tla) · [Go comparison](../internal/review/conformance_test.go) · [CI command](../spec/check.sh)
 
-The independent model represents three experiments. A two-branch join waits for both successful replies. A two-branch race accepts one success. Review has an agent turn outstanding for one version. The TLA+ actions are handwritten. TLC enumerates every sequence of up to four events for each experiment and checks that terminal decisions stay fixed. Separately Go replays the sequences into the group reducer or the review record. The comparison checks both directions, including intermediate observations, the action sequence, reply mask and outcome. It fails on an extra or missing prefix.
+The independent model represents four experiments. A two-branch join waits for both successful replies. A two-branch race accepts one success. Review has an agent turn outstanding for one version. A three-visit loop consumes break, continue or a normal return with a true or false repeat guard. The TLA+ actions are handwritten. TLC enumerates every sequence of up to four events for each experiment and checks that terminal decisions stay fixed. Separately Go replays the sequences into the group reducer, review record or loop evaluator. The comparison checks both directions, including intermediate observations, the action sequence, reply mask and outcome. It fails on an extra or missing prefix.
 
 | Experiment | Alphabet | Prefixes including the empty prefix |
 | --- | --- | --- |
 | Join | Either success, either failure, cancellation | 781 |
 | Race | Either success, either failure, cancellation | 781 |
 | Review | Verdict, newer version, wake, validation | 341 |
+| Loop | Continue, break, repeat, exit | 341 |
 
-The local run matched all 1,903 prefixes. This catches such errors as accepting a late winner after cancellation or validating a retired review. It does not establish database isolation, Temporal scheduling fairness, native process cancellation, eventual delivery or the semantics of arbitrary child graphs. Evolve the independent model when changing those rules. The generated models additionally exercise all six v2 example graphs using their declared effects. Review visited 34 states, Build and race 9, and Batch release 17.
+The local run matched all 2,244 prefixes. This catches such errors as accepting a late winner after cancellation or validating a retired review. It does not establish database isolation, Temporal scheduling fairness, native process cancellation, eventual delivery or the semantics of arbitrary child graphs. Evolve the independent model when changing those rules. The generated models additionally exercise the v2 examples in the check script using their declared effects. Review visited 34 states, Build and race 9, and Batch release 17.
+
+
+The [loop exit scenario](../examples/scenarios/iteration.json) supplies script results by child ID in each visit's `body` map. The simulator walks the actual child graph to find the exit. The third visit includes deliberately regressing counter values to exercise exhaustion. It does not execute Starlark. The independent loop model checks parent routing and budgets. The [Temporal tests](../internal/runtime/control_test.go) execute the real child scripts and count invocations, including excluded activities.

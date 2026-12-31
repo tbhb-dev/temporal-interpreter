@@ -71,6 +71,7 @@ func Submit(ctx context.Context, db *sql.DB, id string, e Event) (bool, error) {
 }
 
 type Result struct {
+	Exit       string `json:"exit,omitempty"`
 	Value      ir.Value
 	Superseded bool
 }

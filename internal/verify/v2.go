@@ -35,6 +35,7 @@ type injection struct {
 	Command   *question.Event `json:"command,omitempty"`
 }
 type effect struct {
+	Body     map[string]ir.Value `json:"body,omitempty"`
 	Fetch    string              `json:"fetch,omitempty"`
 	Passed   *bool               `json:"passed,omitempty"`
 	Reply    *review.Reply       `json:"reply,omitempty"`
@@ -102,8 +103,10 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 		return Report{}, fmt.Errorf("generation needs a full exploration")
 	}
 	kinds := map[string]string{}
+	nodes := map[string]ir.Node{}
 	for _, n := range g.Nodes {
 		kinds[n.ID] = n.Kind
+		nodes[n.ID] = n
 		switch n.Kind {
 		case "script", "fork", "approval", "wait", "join", "branch", "end", "activity", "stage", "loop", "try", "foreach", "race", "select":
 		default:
@@ -126,6 +129,14 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 			return Report{}, fmt.Errorf("invalid effect contract at %s", id)
 		}
 		for _, o := range alts {
+			if k == "race" && o.Winner != "" && !slices.ContainsFunc(nodes[id].Routes, func(r ir.Route) bool { return r.To == o.Winner }) {
+				return Report{}, fmt.Errorf("unknown race branch %s", o.Winner)
+			}
+			for branch := range o.Branches {
+				if !slices.ContainsFunc(nodes[id].Routes, func(r ir.Route) bool { return r.To == branch }) {
+					return Report{}, fmt.Errorf("unknown branch %s", branch)
+				}
+			}
 			if !o.validFor(k) {
 				return Report{}, fmt.Errorf("wrong effect for %s", id)
 			}
@@ -160,6 +171,22 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 		if opts == nil || c.Exhausted {
 			opts = []effect{{}}
 		}
+		var active []string
+		if c.Kind == "fork" || c.Kind == "race" {
+			calls, err := p.Branches(c)
+			if err != nil {
+				return err
+			}
+			for _, b := range calls {
+				active = append(active, b.ID)
+			}
+			if len(active) == 0 {
+				opts = []effect{{}}
+			}
+		}
+		eligible := func(o effect) bool {
+			return (o.Visit == 0 || o.Visit == c.Visit) && (o.Winner == "" || slices.Contains(active, o.Winner))
+		}
 		var wakes []question.Event
 		if (c.Kind == "wait" || c.Kind == "end" && isQuestion) && w.Wake < len(s.Wakes) {
 			wakes = s.Wakes[w.Wake]
@@ -170,7 +197,7 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 		}
 		var choices []int
 		for i, o := range opts {
-			if o.Visit == 0 || o.Visit == c.Visit {
+			if eligible(o) {
 				choices = append(choices, i)
 			}
 		}
@@ -184,7 +211,7 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 		}
 		matched := false
 		for i, o := range opts {
-			if o.Visit != 0 && o.Visit != c.Visit {
+			if !eligible(o) {
 				continue
 			}
 			if c.Step <= len(s.Prefix) && s.Prefix[c.Step-1] != i {
@@ -283,7 +310,7 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 				}
 			}
 			if end == "" && why == "" {
-				tr, err := p.Step(next.State, c.Token, out, o.Fail, &f.Inspection)
+				tr, err := p.StepExit(next.State, c.Token, out, o.Fail, f.Exit, &f.Inspection)
 				if err != nil {
 					why = err.Error()
 				} else {
@@ -353,6 +380,7 @@ func (o effect) validFor(k string) bool {
 	}
 	return (!o.Reject || k == "approval") &&
 		(o.Branches == nil || k == "fork") &&
+		(o.Body == nil || k == "loop" && o.Output == nil) &&
 		(o.Signal == "" || k == "select") &&
 		(o.Winner == "" || k == "race") &&
 		((o.Fetch == "" && o.Passed == nil && o.Reply == nil && o.Version == 0) || k == "activity")
@@ -401,6 +429,32 @@ func (w *passWorld) wake(entry string, c ir.Call, e question.Event, f *Frame) er
 // Domain violations produce a witness. Missing contracts stop exploration.
 func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o effect, start int64) (out ir.Value, end, why string, err error) {
 	out = c.Input
+	if c.Kind == "fork" || c.Kind == "race" {
+		branches, err := p.Branches(c)
+		if err != nil {
+			return out, "", "", err
+		}
+		if len(branches) == 0 {
+			out, err = p.EmptyParallel(c)
+			return out, "", "", err
+		}
+		results := map[string]ir.Value{}
+		for _, b := range branches {
+			f.Branches = append(f.Branches, b.ID)
+			if slices.Contains(s.Forbid, b.ID) {
+				why = "forbidden branch " + b.ID
+			}
+			if c.Kind == "fork" {
+				if v, ok := o.Branches[b.ID]; ok {
+					results[b.ID] = v
+				}
+				f.Events = append(f.Events, "joined "+b.ID)
+			}
+		}
+		if o.Branches != nil {
+			o.Branches = results
+		}
+	}
 	switch c.Kind {
 	case "select":
 		if o.Signal == "" || next.Now-start >= int64(c.Timeout) {
@@ -428,15 +482,16 @@ func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o
 			return out, "", "", fmt.Errorf("invalid winning result for %s", o.Winner)
 		}
 		f.Winner = o.Winner
-		branches, _ := p.Branches(c)
-		for _, b := range branches {
-			f.Branches = append(f.Branches, b.ID)
-			if slices.Contains(s.Forbid, b.ID) {
-				why = "forbidden branch " + b.ID
-			}
-		}
+
 		out = v
 	case "script", "stage", "foreach", "loop", "try":
+		if c.Kind == "loop" {
+			sub, _ := p.Body(c.ID)
+			if o.Body != nil || sub.HasExits() {
+				out, err = simulateBody(sub, c.Input, o.Body, f)
+				return out, "", "", err
+			}
+		}
 		if o.Output == nil {
 			return out, "", "", fmt.Errorf("missing output for %s visit %d", c.ID, c.Visit)
 		}
@@ -465,13 +520,7 @@ func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o
 				return out, "", "", err
 			}
 		}
-		for _, name := range slices.Sorted(maps.Keys(o.Branches)) {
-			f.Branches = append(f.Branches, name)
-			f.Events = append(f.Events, "joined "+name)
-			if slices.Contains(s.Forbid, name) {
-				why = "forbidden branch " + name
-			}
-		}
+
 	case "activity":
 		if review.IsRead(p.EntryActivity()) {
 			var reply review.Reply
@@ -539,4 +588,35 @@ func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o
 		}
 	}
 	return out, end, why, nil
+}
+
+// Resolve child routes with the same evaluator as Scoped. Fixtures supply
+// script results, never a fabricated break or continue decision.
+func simulateBody(p *ir.Program, input ir.Value, effects map[string]ir.Value, f *Frame) (ir.Value, error) {
+	state, err := p.Start(input, "body", 0)
+	if err != nil {
+		return ir.Value{}, err
+	}
+	for {
+		call, err := p.Current(state)
+		if err != nil {
+			return ir.Value{}, err
+		}
+		out := call.Input
+		if call.Kind == "script" && !call.Exhausted {
+			v, ok := effects[call.ID]
+			if !ok {
+				return ir.Value{}, fmt.Errorf("missing loop body output for %s", call.ID)
+			}
+			out = v
+		}
+		f.Events = append(f.Events, "body "+call.ID)
+		if _, err = p.Step(state, call.Token, out, false, &f.Inspection); err != nil {
+			return ir.Value{}, err
+		}
+		if state.Done() {
+			f.Exit = call.Exit
+			return out, nil
+		}
+	}
 }

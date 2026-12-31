@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
@@ -21,6 +22,8 @@ type State struct {
 	history       map[string]slot
 }
 type Call struct {
+	selected []int
+	Exit     string `json:"exit,omitempty"`
 	engine.Invocation
 	Token                         string
 	Kind, Activity, Code, Returns string
@@ -65,6 +68,10 @@ func (p *Program) send(e edge, f frame) (Value, error) {
 }
 
 func (p *Program) Current(s *State) (Call, error) {
+	return p.current(s, true)
+}
+
+func (p *Program) current(s *State, dispatch bool) (Call, error) {
 	n := p.nodes[s.next]
 	if n == nil {
 		return Call{}, fmt.Errorf("pass ended")
@@ -83,6 +90,17 @@ func (p *Program) Current(s *State) (Call, error) {
 		return Call{}, err
 	}
 	c := Call{Invocation: engine.Invocation{Step: step, ID: n.ID, Visit: visit, Exhausted: exhausted, Input: input}, Token: fmt.Sprintf("%s/%d", s.scope, step), Kind: n.Kind, Activity: n.Activity, Code: n.Code, Returns: string(n.result), Contract: n.contract, Timeout: n.Timeout}
+	c.Exit = n.Exit
+	if dispatch && n.parallel() {
+		f := p.frame(s)
+		f.vars["input"] = p.graph.Types.unpack(n.Input, input)
+		f.vars["visits"] = int64(c.Visit)
+		c.selected, _, err = n.choose(f, Value{}, p.graph.Types)
+		if err != nil {
+			return Call{}, err
+		}
+
+	}
 	if n.Kind == "wait" {
 		c.Until, _ = input.Data[n.Until].(json.Number).Int64()
 	}
@@ -96,7 +114,13 @@ func (p *Program) Complete(s *State, token string, out Value, failed bool) (Tran
 }
 
 func (p *Program) Step(s *State, token string, out Value, failed bool, debug *Inspection) (Transition, error) {
-	c, err := p.Current(s)
+	return p.StepExit(s, token, out, failed, "", debug)
+}
+
+// StepExit consumes a scoped child's control outcome at the parent boundary.
+// The same budget, accumulator validation and bindings apply on both routes.
+func (p *Program) StepExit(s *State, token string, out Value, failed bool, exit string, debug *Inspection) (Transition, error) {
+	c, err := p.current(s, false)
 	if err != nil {
 		return Transition{}, err
 	}
@@ -104,9 +128,14 @@ func (p *Program) Step(s *State, token string, out Value, failed bool, debug *In
 		return Transition{}, fmt.Errorf("stale completion %s", token)
 	}
 	n := p.nodes[c.ID]
+	if exit != "" && (failed || c.Exhausted || n.Kind != "loop" || !slices.ContainsFunc(n.Body.Nodes, func(child Node) bool { return child.Exit == exit })) {
+		return Transition{}, fmt.Errorf("invalid loop exit %q", exit)
+	}
+
 	ts := p.graph.Types
 	f := p.frame(s)
 	if debug != nil {
+		debug.Exit = exit
 		debug.Bindings = map[string]any{}
 		f.debug = debug
 	}
@@ -134,25 +163,41 @@ func (p *Program) Step(s *State, token string, out Value, failed bool, debug *In
 		if err != nil {
 			return Transition{}, fmt.Errorf("%s: %w", n.ID, err)
 		}
-		for _, e := range n.routes {
-			if e.variant != "" && e.variant != result.Tag {
-				continue
+		f.vars["out"] = ts.unpack(n.result, result)
+		switch {
+		case n.parallel():
+			selected = n.join
+			matches, reasons, err := n.choose(f, Value{}, ts)
+			if err != nil {
+				return Transition{}, err
 			}
-			f.vars["out"] = ts.unpack(n.result, result)
-			if e.variant != "" {
+			if err = n.checkSelection(ts, result, matches); err != nil {
+				return Transition{}, err
+			}
+			if debug != nil {
+				debug.Decisions = reasons
+			}
+		case exit != "":
+			if exit == "break" {
+				selected = n.choices[1]
+			} else {
+				selected = n.choices[0]
+			}
+		case len(n.choices) > 0:
+			matches, reasons, err := n.choose(f, result, ts)
+			if err != nil {
+				return Transition{}, err
+			}
+			if len(matches) != 1 {
+				return Transition{}, fmt.Errorf("%s: no matching route", n.ID)
+			}
+			if debug != nil && len(n.choices) > 1 {
+				debug.Decisions = reasons
+			}
+			selected = n.choices[matches[0]]
+			if selected.variant != "" {
 				f.vars["out"] = result.Data
 			}
-			if e.guard != nil {
-				val, _, err := e.guard(f)
-				if err != nil {
-					return Transition{}, fmt.Errorf("%s: %w", e.path, err)
-				}
-				if val != true {
-					continue
-				}
-			}
-			selected = e
-			break
 		}
 	}
 	next := result

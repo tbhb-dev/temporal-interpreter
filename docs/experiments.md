@@ -151,3 +151,11 @@ The live run `a8ea44d7-5493-4701-b2eb-83a20d4443fa` read [issue 1](https://githu
 The fixture failed on the first example, repaired once, passed all ten checks and reached review. It exposed a useful distinction. A patch retry needs fresh evidence, while a broker retry should stay within one node visit. [Failsafe-go](https://failsafe-go.dev/retry/) handles the second case. A scripted HTTP server exercised 502 → 503 → 200, exhaustion, cancellation, malformed data and terminal 403 and 429 responses. This run only introduces service resilience at the issue read. Paid turns have no automatic retry.
 
 The factory scenario explored 300 states and 299 transitions with all 15 nodes covered. TLC checked the exported relation in `spec/check.sh`. Verify substitutes settled broker outcomes, test outcomes and complete ballots. It exercises retirement before tally, unavailable votes, repair exhaustion and operator resolution. It abstracts away network timing, worker loss and individual provider internals. The generated relation shares Go's transition logic, so it cannot independently establish that the Go policy is correct.
+
+## 2026-12-30 · Selective dispatch and loop exits
+
+[Guard semantics](v2.md#grouped-routes) · [Loop semantics](v2.md#loop-exits) · [Eligibility tests](../internal/ir/decision_test.go)
+
+Four local Temporal runs exercised the new controls without using provider credits. Both checks ran in `e7312b72-ead2-4de6-95d6-a99857d20176`. Changing just the match mode in Studio selected only the browser check in `0624d0de-eecb-4a76-b232-20033fc59199`. The draft in `37b8bc8b-9bd7-4b29-a193-e993a14608a2` skipped every check and the empty race returned Skipped. In `f57d179f-6042-433e-9729-8e336fa20f6d`, the three visits continued, returned normally and broke on the last permitted visit.
+
+A race can cancel a scheduled loser before the activity starts. The [overlap test](../internal/runtime/control_test.go) now holds both activities until they have started. Twenty repeated runs passed. The independent comparison matched 2,244 prefixes, including 341 for loop exits. The separate withdrawal counterexample in the verification script still reproduces as expected.
