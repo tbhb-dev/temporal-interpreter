@@ -44,7 +44,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare signed invalidations](docs/simulators.md#when-the-webhook-is-newer-than-the-read) with lagging reads, missed deliveries and independent run identities.
 - [x] [Deliver an invalidation between dispatch and repair reservation](docs/simulators.md#can-a-retired-failure-still-reserve-work). Compare pending work and already committed work.
 - [x] [Recheck surviving repair reasons](docs/simulators.md#which-reasons-survive-until-launch) after reservation and before a simulated launch. Include two reasons and a late invalidation.
-- [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Invalidate immediately, debounce expensive reads and test a missed webhook.
+- [x] [Replay recorded forge observations with immediate invalidation, delayed reads and a missed webhook](docs/afakt-pull.md#invalidate-first-and-share-the-read).
 - [x] [Force Continue-As-New](docs/durability.md#rollover) with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
 - [x] [Exercise Pull and Review at the same head](docs/durability.md#pull-to-review-at-an-unchanged-head). Invalidate before reservation, coalesce causes before claim and deduplicate lost acknowledgements.
 - [x] [Recover a claimed review](docs/durability.md#recovering-a-claimed-review). Kill the worker on either side of commit and Temporal acceptance, terminate Pull and race two submissions.

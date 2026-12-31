@@ -99,6 +99,26 @@ Run `PULL_INTEGRATION=1 go test -race -count=1 -run 'TestDelivery|TestPullPipeli
 
 This checks the current PR snapshot when processing an observed delivery. It does not poll for webhooks that never arrived. A successful empty commit association currently produces no inbox entry. Job names are a local allowlist, independent of GitHub branch protection. The observed generation changes on head or open-state changes. An unseen intermediate commit, A → B → A, superseded job attempts, dismissed review evidence and plan versions need stronger correlation. The fixture child completes quickly and the owner waits for it. The delivery child runs concurrently with inbox processing. Missed activity completions require operator reconciliation. The PR trace lives in PostgreSQL and has no RustFS object per step.
 
+### Invalidate first and share the read
+
+Run `go test -race -count=3 -v ./internal/runtime -run '^TestPullDebounce$'`. The [replay](../internal/runtime/pull_debounce_test.go) takes the order, pull numbers, head SHAs and job outcomes from the five stored observations of the [public repair trial](experiments.md#public-webhook-round-trip). Pull 2 opened and failed slugify. Pull 3 opened and passed it. Pull 2 then closed. The numbers identify distinct owners even though the repair connects the two histories.
+
+Replay through simhub, the GitHub Go client, the observation parser and the pull graph. Assign ticks 0, 1, 5, 6 and 7. Invalidate the affected view on delivery. Share a pull read after two quiet ticks per owner, keeping the ordered observations. Compare delaying invalidation too, keeping only the last event, and dropping the close. Count ticks 7 through 12 inclusive where the caller can still use an open view of closed pull 2.
+
+| Schedule | Pull reads | Stale ticks | Outcome |
+| --- | ---: | ---: | --- |
+| Immediate reads | 5 | 0 | All five routes |
+| Immediate invalidation and delayed read | 3 | 0 | Same five routes |
+| Delay both | 3 | 2 | Same routes, open view exposed until tick 9 |
+| Keep only the last event | 3 | 0 | Lost both refreshHead routes |
+| Miss close | 2 | 6 | Still open at end of test |
+| Miss close, sweep both at tick 10 | 4 | 3 | View closed |
+| Same sweep on frozen reads, sync and sweep again at 12 | 6 | 5 | Only second sweep saw closure |
+
+The full routes were refreshHead, startFix and confirmClosure for pull 2 and refreshHead and reconcile for pull 3. A sweep refreshed the view. It did not fabricate a missing close delivery. A real owner must act on the observed closed state to retire work.
+
+**Limits.** This is a replay of recorded facts. The schedule, installation and delivery IDs are synthetic. Job associations were already known. Counts exclude association work. No live forge request, repair or webhook registration runs in the test. A delayed read here sees a quiet window. Continuous arrivals, overlapping reads and a slow response racing a newer observation require separate tests.
+
 ## Six workflows, different lifetimes
 
 | Workflow | What the interpreter needs to preserve |
