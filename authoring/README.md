@@ -111,4 +111,8 @@ do
 done
 ```
 
-No fixture imports, injected variables, directory discovery or clock inputs are needed to build the tree. With cached dependencies and Go proxy disabled the tests also passed under UTC/C and America/New_York/en_US.UTF-8. The host session prevented a fully empty environment run. This is a repeatability observation for these inputs, not sandboxing evidence for arbitrary programs. Keep evaluation outside workflow replay and pin the resulting concrete tree.
+For the original two waits, no fixture imports, injected variables, directory discovery or clock inputs are needed to build the tree. With cached dependencies and Go proxy disabled the tests also passed under UTC/C and America/New_York/en_US.UTF-8. The host session prevented a fully empty environment run. This is a repeatability observation for these inputs, not sandboxing evidence for arbitrary programs. Keep evaluation outside workflow replay and pin the resulting concrete tree.
+
+## Editor follow-up
+
+[Go parser recovery and exact source ranges](locations/README.md) covers broken edits, Unicode, stale revisions, imported constraints, generated steps and defaults. The follow-up deliberately adds imports and an external variable to test where an exported path becomes ambiguous.

@@ -498,3 +498,9 @@ Both adapters discarded a held approval after duplicate notifications and propos
 [Enumerate merge positions around an edit and reapproval](afakt-pull.md#can-the-owner-reconstruct-eligibility-at-merge)
 
 Three of six observation groups admitted both outcomes with current reads. Freezing the open view raised that to five. Two schedules gave the wrong answer even when both reads occurred at the same local version. A delayed merge notification did not distinguish them.
+
+## 2026-12-31 · Which token should an author edit?
+
+[Six Go API probes](../authoring/locations/README.md)
+
+CUE and HCL retained earlier declarations after deleting a retry expression. Both lost later structure in this case. Two CUE paths shared one typo. The imported type was a related location. An imported Jsonnet function produced identical JSON from different branches. The path alone could not decide which line to edit. The range checks refused a stale main file and a changed CUE import.
