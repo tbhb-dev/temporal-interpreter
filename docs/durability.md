@@ -182,7 +182,7 @@ First pass, 2026-12-31 05:14 UTC. Local commits `e06d43e`, `71ca826` and `1481a1
 
 Continue with isolated checks. The first pass used this checkout because the runbook path was absent and the peer launcher clones the remote, which lacks the local implementation. Recheck that assumption before sending work to a peer.
 
-1. In `9e26c34` the short deadline, missed wake, pull rollover, existing pull pipeline and replay checks passed. A separate 4h20m deadline test is in progress. Check `.local/durable-soak.log` after 2026-12-31 09:44:43 UTC (04:44 Eastern). Queue `durable1798694682709306000` went offline at 05:24:46 UTC. Do not start another long test. Verify the final assertions before recording a pass.
+1. In `9e26c34` the short deadline, missed wake, pull rollover, existing pull pipeline and replay checks passed. The separate 4h20m deadline test also passed. See the overnight result below.
 2. Start cancellation passed in `53b1a4c`. The interrupted builder, fix, panel, review and Judge checks passed using only counted fixtures in `b726a03`.
 3. Repeat the integrated checks after a gap, compare observations with this log and document any variance. Remaining checks worth doing with fixtures include a lost command wake after approval and an interrupted recovery delivery. Also check cancellation when the projection store is offline. Keep focus on durable semantics. Avoid adding production infrastructure for hypothetical failure modes.
 
@@ -198,4 +198,10 @@ All eight checks passed together on 2026-12-31 at 05:14 UTC. The server package 
 
 The 05:37 UTC repeat in `.local/durable-expanded.log` passed 14 checks together (149.71 s server, 43.05 s runtime). The separate size and SDK comparison passed in `.local/durable-sizes.log` (`7f881eb`). The future join took 23 events this time, down from 26. Signal delivery still took 31 events. Cancellation lag increased from 248 ms to 1.43 s, with both blocked children closed. The Go suite, vet and race checks on review, runtime and server passed following the reservation changes.
 
-At 05:44 UTC all sixteen checks passed together in `.local/durable-sixteen.log` (121.16 s server, 24.14 s runtime). The pull repeated at 89 steps, two repairs and one Question. The short timer produced one reminder and the missed withdrawal left no pending command. The SDK repeated at five stores, one object, nine live retrieves and five replay retrieves. The child cancellation lag was 542 ms. Offline replay includes the historical startup cancellation. Startup races passed twice under `-race`. The heartbeat and both storage probes passed separately under `-race`. Full Go tests and vet passed. The 4h20m outage remains pending independently.
+At 05:44 UTC all sixteen checks passed together in `.local/durable-sixteen.log` (121.16 s server, 24.14 s runtime). The pull repeated at 89 steps, two repairs and one Question. The short timer produced one reminder and the missed withdrawal left no pending command. The SDK repeated at five stores, one object, nine live retrieves and five replay retrieves. The child cancellation lag was 542 ms. Offline replay includes the historical startup cancellation. Startup races passed twice under `-race`. The heartbeat and both storage probes passed separately under `-race`. Full Go tests and vet passed.
+
+### Overnight result
+
+On December 31 the worker for queue `durable1798694682709306000` stopped at 05:24:46 UTC. The test observed TimerFired before restarting the worker at 09:44:43 UTC. The replacement issued exactly one reminder. The sweep recovered a withdrawal committed without a wake. The Question ended Withdrawn across four Temporal runs with zero pending commands. `TestDeadlineAcrossWorkerLoss` passed in 15,603.68 seconds (`.local/durable-soak.log`). This exercised worker loss while the test supervisor, Temporal and PostgreSQL stayed available.
+
+The scheduled follow-up ran once in a workspace without this checkout and paused. It made no changes. The local outage test ran independently. The additional checks in item 3 above remain open.
