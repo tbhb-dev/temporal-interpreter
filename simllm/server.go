@@ -15,9 +15,10 @@ import (
 )
 
 type Tool struct {
-	ID    string         `json:"id,omitempty"`
-	Name  string         `json:"name"`
-	Input map[string]any `json:"input"`
+	Namespace string         `json:"namespace,omitempty"`
+	ID        string         `json:"id,omitempty"`
+	Name      string         `json:"name"`
+	Input     map[string]any `json:"input"`
 }
 type Reply struct {
 	Text       string   `json:"text,omitempty"`
@@ -69,7 +70,7 @@ func New(rules []Rule) (*Server, error) {
 				return nil, fmt.Errorf("invalid delay in rule %d", i+1)
 			case p.Status != 0 && (p.Status < 400 || p.Status > 599 || p.Fault != ""):
 				return nil, fmt.Errorf("expected one HTTP error or transport fault in rule %d", i+1)
-			case !slices.Contains([]string{"", "disconnect", "truncate", "stall"}, p.Fault):
+			case !slices.Contains([]string{"", "disconnect", "truncate", "abort-stream", "stall"}, p.Fault):
 				return nil, fmt.Errorf("invalid fault in rule %d", i+1)
 			case p.Tool != nil && p.Tool.Name == "", p.Stop != "" && p.Stop != "length":
 				return nil, fmt.Errorf("invalid tool or stop in rule %d", i+1)
@@ -181,8 +182,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data = req.Input
 	case "/v1/messages", "/v1/messages/count_tokens":
 		c.API = "messages"
-		if len(req.Messages) > 0 {
-			data = req.Messages[len(req.Messages)-1]
+		// Some clients append system context after the user turn.
+		for i := len(req.Messages) - 1; i >= 0; i-- {
+			var m struct{ Role string }
+			if json.Unmarshal(req.Messages[i], &m) == nil && m.Role != "system" {
+				data = req.Messages[i]
+				break
+			}
 		}
 	default:
 		prefix, target, ok := strings.Cut(path, "/models/")
@@ -269,7 +275,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Tool = &tool
 	}
-	stream := events{w: w, cut: p.Fault == "truncate"}
+	stream := events{w: w, cut: p.Fault == "truncate" || p.Fault == "abort-stream"}
 	if c.Stream {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
@@ -281,6 +287,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		stream.messages(c, p, chunks)
 	case "gemini":
 		stream.gemini(c, p, chunks, r.URL.Query().Get("alt") == "sse")
+	}
+	if p.Fault == "abort-stream" {
+		_ = http.NewResponseController(w).Flush()
+		panic(http.ErrAbortHandler)
 	}
 }
 

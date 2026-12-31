@@ -23,8 +23,10 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 - [x] [Replay GitHub faults](docs/simulators.md#what-the-pull-owner-did) with separate repository, read and delivery state. Shrink a stale-green trace and exercise the real pull owner.
 - [x] [Drive all three harnesses](docs/simulators.md#what-the-clients-did) through headless and ACP text turns using scripted local model APIs.
-- [ ] Run a real sandboxed tool turn per harness, cut the stream during the response and check retry behavior and side effects.
-- [ ] Drive a simulated PR through a sandboxed repair and lose the write acknowledgement. Reconcile the remote state before retrying and assert one published change.
+- [x] [Interrupt responses after a real sandboxed MCP tool](docs/simulators.md#tool-experiment) in all three harnesses. Count actual executions and retries independently.
+- [x] [Test early EOF and broken connections in ACP reviews](docs/simulators.md#review-experiment). Reproduce a plausible approval without a Gemini finish event and check a test-only completion receipt.
+- [x] [Drive a simulated PR through a sandboxed repair](docs/simulators.md#simulated-repair-and-uncertain-publication). Lose the write acknowledgement and confirm one published change after reads catch up.
+- [ ] Bind provider completion to a live review attempt and patch digest. Reject unconfirmed verdicts despite ACP end_turn. Keep background calls and mixed retries out of the decision.
 
 ### Long-lived pulls
 

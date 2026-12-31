@@ -3,6 +3,7 @@ package simllm_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -153,5 +154,60 @@ func TestRetryScript(t *testing.T) {
 		if got.Code != want || want == 200 && !strings.Contains(got.Body.String(), "OFFLINE_SIM_OK") {
 			t.Fatalf("request %d got %d %s", i, got.Code, got.Body.String())
 		}
+	}
+}
+
+func TestResponsesNamespace(t *testing.T) {
+	s := server(t, simllm.Rule{RepeatLast: true, Replies: []simllm.Reply{{Tool: &simllm.Tool{Namespace: "mcp__probe", Name: "receipt"}}}})
+	for _, streaming := range []bool{false, true} {
+		body := fmt.Sprintf(`{"model":"sim","input":"probe","stream":%t}`, streaming)
+		raw := post(s, "/v1/responses", body).Body.String()
+		if !strings.Contains(raw, `"name":"receipt"`) || strings.Count(raw, `"namespace":"mcp__probe"`) != strings.Count(raw, `"type":"function_call"`) {
+			t.Fatal(raw)
+		}
+	}
+}
+
+func TestTrailingSystemContext(t *testing.T) {
+	s := server(t, simllm.Rule{Contains: "match", ToolResult: true, Replies: []simllm.Reply{{Text: "done"}}})
+	for _, body := range []string{
+		`[{"role":"system","content":"match"}]`,
+		`[{"role":"user","content":[{"type":"tool_result","content":"match"}]},{"role":"user","content":"other"}]`,
+	} {
+		if post(s, "/v1/messages", `{"model":"sim","messages":`+body+"}").Code == 200 {
+			t.Fatal("matched stale or system context")
+		}
+	}
+	body := `{"model":"sim","messages":[{"role":"user","content":[{"type":"tool_result","content":"match"}]},{"role":"system","content":"context"}]}`
+	if post(s, "/v1/messages", body).Code != 200 {
+		t.Fatal(s.Calls())
+	}
+}
+
+func TestEarlyStreamEnd(t *testing.T) {
+	for _, tc := range []struct{ path, body, terminal string }{
+		{"/v1/responses", responses, "response.completed"},
+		{"/v1/messages", messages, "message_stop"},
+		{stream, gemini, "finishReason"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			s := server(t, simllm.Rule{Replies: []simllm.Reply{
+				{Text: "prefix", Fault: "truncate"},
+				{Text: "prefix", Fault: "abort-stream"},
+			}})
+			srv := httptest.NewServer(s)
+			defer srv.Close()
+			for _, abort := range []bool{false, true} {
+				resp, err := srv.Client().Post(srv.URL+tc.path, "application/json", strings.NewReader(strings.Replace(tc.body, "{", `{"stream":true,`, 1)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				b, err := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				if resp.StatusCode != 200 || (err != nil) != abort || !strings.Contains(string(b), "prefix") || strings.Contains(string(b), tc.terminal) {
+					t.Fatalf("abort=%t status=%d err=%v body=%s", abort, resp.StatusCode, err, b)
+				}
+			}
+		})
 	}
 }

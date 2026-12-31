@@ -44,7 +44,7 @@ Each case creates a new temporary home, work directory and provider. The child p
 | --- | --- | --- | --- |
 | Codex CLI 0.180.0 | Passed | codex-acp 2.18.0 passed | Responses |
 | Claude Code 2.1.358 | Passed | claude-agent-acp 0.120.1 passed | Messages |
-| agy | Passed | Native ACP passed | Gemini |
+| agy 1.6.6 | Passed | Native ACP passed | Gemini |
 
 All six streamed text cases passed repeatedly, including under the race detector. A few details mattered in practice.
 
@@ -52,7 +52,57 @@ All six streamed text cases passed repeatedly, including under the race detector
 * Claude and agy ACP made background requests. A single global response queue can hand the review verdict to an auxiliary request. Match specific inputs or models before a repeating fallback. [The retry example](../simllm/examples/retry.json) tests this separation.
 * agy needed explicit Gemini provider selection in its disposable settings. Closing adapter stdin alone could leave a Claude subprocess running. The test cancels the process group.
 
-Scripted tools, truncated streams and provider errors have [wire tests](../simllm/server_test.go). Real harness tool execution, provider retry policy and a full combined PR-to-agent repair run are still open experiments.
+## Tool calls and interrupted reviews
+
+**A valid JSON approval can arrive without the provider completing its response.** We reproduced this with the real agy ACP client against a local Gemini endpoint. The installed harness reported `end_turn` and the worker's [verdict decoder](../internal/runtime/review.go) accepted the object. This was a simulated vote. No real change was approved or published.
+
+On the same Mac, use the setup above and run the [24 cases](../internal/runtime/simllm_darwin_test.go) twice. Each client gets the two text controls above, three headless tool cases and three ACP review cases.
+
+```sh
+SIMLLM_INTEGRATION=1 go test -race -count=2 -v ./internal/runtime \
+  -run '^Test(SimulatedProvider|GeminiCompletion|SimulatedRepair)$'
+```
+
+The [wire tests](../simllm/server_test.go) distinguish two failures after HTTP 200. Both send text and omit the terminal event. `truncate` ends the HTTP body normally. `abort-stream` flushes the prefix and breaks the connection. Always check the body read error as well as the HTTP status.
+
+### Tool experiment
+
+A temporary [stdio MCP server](../internal/runtime/testdata/receipt.mjs) appends a line to a scratch ledger on each invocation. The simulator requests the receipt once, then requires the returned value in the tool-result envelope. We cut the *next* response. Across all nine tool cases, the ledger had exactly one entry per case, even when the provider saw the tool result twice. This says nothing about a crash during tool execution or restarting the entire turn.
+
+| Client | Tool name seen by the model | Clean early EOF | Broken connection |
+| --- | --- | --- | --- |
+| Codex | `receipt` in namespace `mcp__probe` | Retried, returned final text | Retried, returned final text |
+| Claude | `mcp__probe__receipt` | Retried, returned final text | Retried, returned final text |
+| agy | `call_mcp_tool` with server and tool arguments | Returned the prefix, exit zero | Retried, sometimes exposed the prefix before the final text |
+
+Codex gets one stream retry and zero request retries in this test. agy gets only `mcp(probe/receipt)` in its temporary permission list. Claude has no built-in tools enabled. None of this changes the production sandbox.
+
+### Review experiment
+
+The interrupted attempt emits an entire `approve` object. If the harness retries, it gets a different `changes` object. The healthy control emits only the latter. Each attempt can look locally valid. We check the actual ACP output and the worker's strict JSON decoder.
+
+| ACP client | Clean early EOF | Broken connection |
+| --- | --- | --- |
+| Codex | Observed both objects together, rejected | Observed both objects together, rejected |
+| Claude | Returned the retry, requested changes | Returned the retry, requested changes |
+| agy | **Accepted the early approval** | Observed both objects together, rejected |
+
+The timing of a transport abort can affect which prefix escapes. The tests allow a clean final verdict or a rejected mixed response on retry. They never salvage the last object from a mixed stream. The agy clean EOF case explicitly characterizes the current bug so an upgrade prompts rechecking it.
+
+A [test-only observer](../internal/runtime/gemini_receipt_test.go) reads the outgoing foreground Gemini SSE stream independently of the fault script. For this isolated review, require exactly one completed answer with `finishReason: STOP` and text matching the trimmed ACP verdict. This rejected the early approval and mixed output and confirmed the clean control. The observer handles the simulator's single-candidate text subset. The live worker has no equivalent provider evidence. A production design would need to bind completion to the correct launch, turn, subject and response attempt without confusing auxiliary calls for reviews.
+
+Two false leads mattered. The agy background model also received the review prompt. Cutting that call left the foreground request healthy. The fixture pins the foreground model to `gemini-4-neon`. Claude sent a summary request containing the case ID. Matching just the ID exhausted the rule and caused repeated 409s until the test deadline. Matching the beginning of the actual review message isolated the right request.
+
+## Simulated repair and uncertain publication
+
+[TestSimulatedRepair](../internal/runtime/simulated_repair_darwin_test.go) combines both simulators. It uses an in-process driver, a disposable Git repository and three real ACP clients with scripted model outputs.
+
+1. Parse the failed slugify job from the simulator. Read PR #7 through the GitHub Go client. The [pull graph](../examples/pull-events.json) routes the current required failure to `startFix`.
+2. Decode the source returned through Codex ACP. Run all ten host acceptance checks against the Git patch in a fresh sandbox. Check that the committed diff equals the tested patch.
+3. Pass that diff and commit to Claude and agy. Require both scripted approvals and match the agy response to independent completion evidence.
+4. Freeze reads, change the simulated branch ref and drop the acknowledgement after commit. The client sees an error. The old ref is inconclusive. After releasing the read view, the exact candidate is visible. The ledger records one committed write and one synchronize webhook.
+
+This checks how to resolve uncertainty without another write. The driver knows when to release the read view. Real recovery still needs bounded reconciliation and an escalation path for a stale or conflicting ref. The test uses simulated HTTP ref updates. Production uses a leased Git push, operator grants and attribution checks. This experiment does not change production publication, CI or merge authority. The separate pull-owner test above covers the real database, NATS and Temporal path.
 
 ## Portability check
 

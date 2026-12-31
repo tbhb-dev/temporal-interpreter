@@ -61,7 +61,8 @@ func TestIssueCancelStopsBackoff(t *testing.T) {
 	}
 }
 
-func TestFactoryWorktree(t *testing.T) {
+func newFactoryRepo(t *testing.T) func(...string) string {
+	t.Helper()
 	if runtime.GOOS != "darwin" {
 		t.Skip("requires macOS sandbox-exec")
 	}
@@ -76,6 +77,11 @@ func TestFactoryWorktree(t *testing.T) {
 	}
 	git("init", "-q")
 	git("commit", "--no-gpg-sign", "--allow-empty", "-m", "base")
+	return git
+}
+
+func TestFactoryWorktree(t *testing.T) {
+	git := newFactoryRepo(t)
 	r, err := ReviewInput(t.Context(), ir.Value{Tag: "FactoryIssue", Data: map[string]any{"number": 1}}, "fixture")
 	if err != nil {
 		t.Fatal(err)

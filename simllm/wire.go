@@ -43,6 +43,9 @@ func (e *events) responses(c Call, p Reply, chunks []string) {
 		i := len(out)
 		itemID := fmt.Sprintf("fc_%d", c.ID)
 		item := obj{"type": "function_call", "name": t.Name, "id": itemID, "call_id": t.ID, "arguments": "", "status": "in_progress"}
+		if t.Namespace != "" {
+			item["namespace"] = t.Namespace
+		}
 		raw, _ := json.Marshal(t.Input)
 		if c.Stream {
 			e.send("response.output_item.added", obj{"output_index": i, "item": item})
