@@ -89,6 +89,30 @@ CHECK_NATIVE_ACP=setup go test -count=1 -run TestNativeReviewSessions ./internal
 
 Use `PULL_INTEGRATION=1 go test -race -count=1 ./internal/identity ./internal/review ./internal/runtime ./cmd/server` to exercise the temporary Git and PostgreSQL attribution checks, including a replaced trailer, stale subject and unrelated workflow. The tests never submit a GitHub review. Publishing through the Reviews App, checking all authors in a PR and reconciling GitHub's review decision remain separate work.
 
+## Rechecking a stored tool proposal
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestToolTurn$'` with Compose. The [fixture](../cmd/server/tool_turn_test.go) stores one synthetic turn before dispatch. Only a typed Research proposal can request an effect. Its destination records a row in another transaction. No native tool or provider runs.
+
+The host stores the raw proposal, intent, evidence digest, Cedar policy text, deciding rule and status. A fixture approval binds the turn key and all those inputs. Reopen the row on every dispatch. Verify the binding, evaluate the host policy with current facts, and reconcile any prior destination receipt. Repeat dispatch for each case.
+
+| Change | Result | Destination rows |
+| --- | --- | ---: |
+| Final text | Final | 0 |
+| Unknown tool, numeric repo or proposed approval field | Invalid | 0 |
+| Disallowed repository without a graph policy node | Denied by host | 0 |
+| No approval | Pending | 0 |
+| Changed intent, evidence or policy bytes | Stale | 0 |
+| Policy revoked before dispatch | Denied | 0 |
+| Duplicate dispatch or lost result with current evidence | Done | 1 |
+| Lost result then policy revoked | Retired, previous effect still recorded | 1 |
+| Live grant checked at destination | Done | 1 |
+| Grant revoked after final host check | Done | 1 |
+| Same timing with a locked destination check | Denied | 0 |
+
+The host check catches changes visible before dispatch. In the last two cases the host saw a live grant. The driver then committed revocation before the insert. The destination that selected the live grant under a row lock in the insert statement saw no eligible row. A later revocation cannot undo an earlier effect.
+
+This models a destination sharing the grant store. A remote tool may have no such enforcement. A lost result means the test skips the local status update after committing the destination row. Lookup assumes current reads and serial retries. The policy revision includes whitespace, so even a trailing newline invalidates the approval. The fixture models one turn and no overrides. It does not implement a production tool registry, quotas or a Studio resume path.
+
 ## Three different HTTP surfaces
 
 1. The editor and CLI talk to the unauthenticated local API at 127.0.0.1:8090. Only trusted local users should run it.
