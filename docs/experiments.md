@@ -1,5 +1,28 @@
 # Spike log and handoff to afakt
 
+## How we work with Afakt
+
+The spike can explore ahead of the design. A passing experiment establishes what a particular implementation did under stated conditions. Afakt records the guarantees it chooses to make.
+
+1. **Ask.** The Afakt design thread sends an open question, the observations that matter and a link to the draft when one exists. The spike can also initiate an exchange when it finds a counterexample. Keep active experiments on the [work list](../TODO.md).
+2. **Try.** The spike thread sends back a public commit permalink, the smallest input or event trace, a reproduction command, expected and observed behavior, and limits or competing explanations. Link to an existing experiment here instead of copying it.
+3. **Interpret.** The design thread replies with what the evidence supports, what remains open and a link to the relevant page or pull request. A follow-up question can start another experiment. Each thread owns changes in its own repository.
+4. **Decide.** Bring the operator a concrete choice when a new need appears, domain expectations conflict, a public guarantee would change or a cost would be irreversible. Include the consequences of each choice.
+
+Send a short message at a meaningful handoff. The receiving thread can finish its current work and checks first. Keep independent work moving. Silence leaves the question open. Keep private context out of public evidence.
+
+### First question from design
+
+Can a first-success race expand into ordinary branches and registered operations? Compare the primitive and the proposed expansion on this trace.
+
+1. Start A and B. A succeeds. Deliver A's completion twice.
+2. Request cancellation of B. B commits one external write and then reports success.
+3. Compare how many results the caller receives, when it can continue, who receives cancellation, how many writes commit and who can observe B's late result.
+
+**Partial evidence at [dda2fd6](https://github.com/tbhb-dev/temporal-interpreter/tree/dda2fd6b4ed4667a9c88b132bdf6a95b8419ee97).** Expect one winner despite duplicate and late replies. Run `spec/check.sh` and look for `TestV2Conformance`. The [Go comparison](../internal/review/conformance_test.go) matched all 2,244 bounded prefixes in the [independent model](../spec/V2.tla) across all four modes. Race path `1112` starts at 1 and appends A, A, B. A remains the sole winner.
+
+**Still open.** The reducer models replies, not external writes. The [Temporal driver](../internal/runtime/scope.go) requests cancellation when leaving the race. That does not establish when B observes it. The [current compiler](../internal/ir/parallel.go) restricts which operations can race directly. Compare the two implementations with an independently recorded write before drawing a conclusion about the language.
+
 ## 2026-12-30 · First walking skeleton
 
 This repository is independent of afakt. The question is whether a typed, executable graph is a good way to describe factory behavior. There is no dependency on afakt's architecture, deployment model, tooling or source tree. The graphs here are experiments. No proposed change to afakt follows automatically.
