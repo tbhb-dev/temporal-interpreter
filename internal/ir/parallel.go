@@ -6,7 +6,7 @@ import (
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
 )
 
-// A fork or race owns 2..16 named scripts or stages. They share only a frozen
+// A fork or race owns 2..16 named branches. They share only a frozen
 // input, and their only exit is the same join. No skip or partial result.
 func (p *Program) parallel() error {
 	incoming := map[string]int{p.graph.Entry.To: 1}
@@ -31,13 +31,22 @@ func (p *Program) parallel() error {
 			return fmt.Errorf("%s: fork needs 2..16 named results", n.path)
 		}
 		var join *node
+		activity := p.nodes[n.Routes[0].To].Activity
 		for _, route := range n.Routes {
 			b := p.nodes[route.To]
 			want := fields[b.ID]
 			if n.Kind == "race" {
 				want = n.Returns
 			}
-			if !simple(route) || (b.Kind != "script" && b.Kind != "stage") || incoming[b.ID] != 1 || b.MaxVisits != 0 || b.Input != n.Input || want != b.Returns || len(b.Routes) != 1 || !simple(b.Routes[0]) {
+			if b.Activity != activity {
+				return fmt.Errorf("%s: fork activity must match across branches", n.path)
+			}
+			if b.contract.ForkResult != "" {
+				if n.Kind != "fork" || b.contract.ForkResult != n.Returns || b.Failure != nil {
+					return fmt.Errorf("%s: %s requires a %s fork", n.path, b.ID, b.contract.ForkResult)
+				}
+			}
+			if !simple(route) || (b.Kind != "script" && b.Kind != "stage" && b.contract.ForkResult == "") || incoming[b.ID] != 1 || b.MaxVisits != 0 || b.Input != n.Input || want != b.result || len(b.Routes) != 1 || !simple(b.Routes[0]) {
 				return fmt.Errorf("%s: invalid parallel branch %s", n.path, b.ID)
 			}
 			dest := p.nodes[b.Routes[0].To]
@@ -51,6 +60,9 @@ func (p *Program) parallel() error {
 		n.routes = []edge{{to: join.ID, path: n.path + "/routes", send: func(f frame) (any, error) { return f.vars["out"], nil }}}
 	}
 	for _, n := range p.graph.Nodes {
+		if p.nodes[n.ID].contract.ForkResult != "" && p.nodes[n.ID].owner == "" {
+			return fmt.Errorf("%s requires a fork", n.ID)
+		}
 		if n.Kind == "join" && p.nodes[n.ID].owner == "" {
 			return fmt.Errorf("orphan join %s", n.ID)
 		}
@@ -70,7 +82,7 @@ func (p *Program) Branches(c Call) ([]Call, error) {
 		if err != nil {
 			return nil, err
 		}
-		calls = append(calls, Call{Invocation: engine.Invocation{ID: b.ID, Visit: c.Visit, Step: c.Step, Input: input}, Kind: b.Kind, Code: b.Code, Returns: string(b.Returns), Token: c.Token + "/" + b.ID})
+		calls = append(calls, Call{Invocation: engine.Invocation{ID: b.ID, Visit: c.Visit, Step: c.Step, Input: input}, Kind: b.Kind, Activity: b.Activity, Contract: b.contract, Code: b.Code, Returns: string(b.result), Token: c.Token + "/" + b.ID})
 	}
 	return calls, nil
 }
@@ -83,7 +95,7 @@ func (p *Program) Join(c Call, outputs map[string]Value) (Value, error) {
 	}
 	data := map[string]any{}
 	for _, r := range n.Routes {
-		v, err := p.graph.Types.snapshot(p.nodes[r.To].Returns, outputs[r.To])
+		v, err := p.graph.Types.snapshot(p.nodes[r.To].result, outputs[r.To])
 		if err != nil {
 			return Value{}, fmt.Errorf("branch %s: %w", r.To, err)
 		}

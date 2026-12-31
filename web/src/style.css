@@ -694,3 +694,35 @@ i.sleeping {
   padding: 6px;
   margin: 4px auto 12px;
 }
+.ballot {
+  margin: 14px 0;
+  display: grid;
+  gap: 8px;
+}
+.panelSummary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ballot article {
+  background: #fafbfe;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-width: 0;
+}
+.ballot p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  font-size: 13px;
+}
+.card.approve .phase {
+  color: #16886b;
+}
+.card.changes .phase {
+  color: #ac6307;
+}
+.card.unavailable .phase {
+  color: #b5304a;
+}

@@ -39,7 +39,7 @@ export function Debugger({
   const [error, tell] = useState("");
   const [choice, pick] = useState(frame.choice);
   const node = definition.nodes.find((n) => n.id === frame.call.id);
-  const review = definition.entry === "readReview";
+  const review = ["readReview", "readPanel"].includes(definition.entry);
   const input = frame.call.input as {
     data?: { current?: number; version?: number };
   };

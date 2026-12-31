@@ -134,7 +134,7 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 		return Report{}, err
 	}
 	initial := passWorld{State: start, Now: 1, Seen: map[string]question.Event{}}
-	isReview := p.EntryActivity() == "ReadReview"
+	isReview := review.IsRead(p.EntryActivity())
 	if isReview {
 		initial.Review, err = review.New(r.Input, "fixture")
 		if err != nil {
@@ -241,7 +241,7 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 					return err
 				}
 				f.Events = append(f.Events, fmt.Sprintf("new version %d", o.Version))
-				superseded = c.Activity != "Judge" && c.Activity != "ReadReview"
+				superseded = c.Activity != "Judge" && !review.IsRead(c.Activity)
 			}
 			if inj.Command != nil {
 				fresh, err := next.receive(*inj.Command, &f)
@@ -375,7 +375,7 @@ func (w *passWorld) wake(entry string, c ir.Call, e question.Event, f *Frame) er
 		}
 		w.Now = max(w.Now, c.Until)
 	case e.Kind == "wake":
-	case entry == "ReadReview" && (e.Kind == "answer" || e.Kind == "withdraw"):
+	case review.IsRead(entry) && (e.Kind == "answer" || e.Kind == "withdraw"):
 		if err := w.Review.Answer(e.Text, e.Kind == "withdraw"); err != nil {
 			return err
 		}
@@ -451,6 +451,12 @@ func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o
 		if err != nil {
 			return out, "", "", err
 		}
+		if p.EntryActivity() == "ReadPanel" && out.Tag == "Ballot" {
+			next.Review.Votes, err = review.Ballot(out)
+			if err != nil {
+				return out, "", "", err
+			}
+		}
 		for _, name := range slices.Sorted(maps.Keys(o.Branches)) {
 			f.Branches = append(f.Branches, name)
 			f.Events = append(f.Events, "joined "+name)
@@ -459,7 +465,7 @@ func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o
 			}
 		}
 	case "activity":
-		if p.EntryActivity() == "ReadReview" {
+		if review.IsRead(p.EntryActivity()) {
 			var reply review.Reply
 			if c.Activity == "Judge" {
 				if o.Reply == nil {
@@ -467,8 +473,14 @@ func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o
 				}
 				reply = *o.Reply
 			}
-			if err := next.Review.Apply(c.Activity, reply, next.Now); err != nil {
+			if c.Activity == "TallyPanel" {
+				err = next.Review.Tally(c.Input)
+			} else {
+				err = next.Review.Apply(c.Activity, reply, next.Now)
+			}
+			if err != nil {
 				why = err.Error()
+				err = nil
 			}
 			out = next.Review.Snapshot()
 			break

@@ -1,0 +1,30 @@
+{
+ "version":2,"name":"Parallel review panel","input":"PanelSubject","entry":{"to":"readPanel"},"budget":14,
+ "types":{
+   "PanelSubject":{"record":{"subject":"string","version":"int","maker":"string","policy":"Policy"}},
+   "Policy":{"enum":["unanimous","majority"]},
+   "Subject":{"record":{"subject":"string","version":"int","maker":"string"}},
+   "Review":{"record":{"stage":"ReviewStage","seq":"int","current":"int","verdict":"string","counted":"bool","failures":"int","due":"int"}},
+   "ReviewStage":{"enum":["Choosing","Judging","Checking","Asking","Finished","Outdated","Withdrawn"]},
+   "Decision":{"enum":["approve","changes","unavailable"]},
+   "Vote":{"record":{"verdict":"Decision","note":"string"}},
+   "Ballot":{"record":{"codex":"Vote","claude":"Vote","agy":"Vote"}}
+ },
+ "nodes":[
+  {"id":"readPanel","kind":"activity","activity":"ReadPanel","input":"PanelSubject","routes":[
+    {"when":"out.stage == 'Judging'","to":"panel"},
+    {"when":"out.stage == 'Asking'","to":"ask"},
+    {"when":"out.counted","to":"finished"},{"to":"retired"}]},
+  {"id":"panel","kind":"fork","input":"Review","returns":"Ballot","routes":[{"to":"codex"},{"to":"claude"},{"to":"agy"}]},
+  {"id":"codex","kind":"activity","activity":"PanelVote","input":"Review","routes":[{"to":"ballot"}]},
+  {"id":"claude","kind":"activity","activity":"PanelVote","input":"Review","routes":[{"to":"ballot"}]},
+  {"id":"agy","kind":"activity","activity":"PanelVote","input":"Review","routes":[{"to":"ballot"}]},
+  {"id":"ballot","kind":"join","input":"Ballot","routes":[{"to":"tally"}]},
+  {"id":"tally","kind":"activity","activity":"TallyPanel","input":"Ballot","routes":[
+    {"when":"out.counted","to":"finished"},{"to":"ask"}]},
+  {"id":"ask","kind":"activity","activity":"AskOperator","input":"Review","routes":[{"to":"sleep"}]},
+  {"id":"sleep","kind":"wait","input":"Review","until":"due"},
+  {"id":"finished","kind":"end","input":"Review"},
+  {"id":"retired","kind":"end","input":"Review"}
+ ]
+}

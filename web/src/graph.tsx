@@ -280,6 +280,7 @@ const nodeTypes = { card: CardNode };
 export function Graph({
   def,
   follow,
+  votes,
   events,
   selected,
   select,
@@ -289,6 +290,7 @@ export function Graph({
 }: {
   def: Definition;
   follow?: boolean;
+  votes?: Record<string, { verdict: string }>;
   events: Trace[];
   selected: string;
   select: (s: string) => void;
@@ -351,11 +353,12 @@ export function Graph({
         ),
       horizontal,
       phase:
-        latest(step.id)?.winner &&
+        votes?.[step.id]?.verdict ??
+        (latest(step.id)?.winner &&
         branchOwner.has(step.id) &&
         latest(step.id)?.winner !== step.id
           ? "lost"
-          : latest(step.id)?.phase,
+          : latest(step.id)?.phase),
       visit: latest(step.id)?.call.visit,
       inspect,
       chosen: edge?.source === step.id ? edge.key : undefined,

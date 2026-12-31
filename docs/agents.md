@@ -19,6 +19,8 @@ The two upstream adapter releases were checked on 2026-12-30 and pinned in [agen
 
 Select `codex-acp`, `claude-acp` or `agy-acp` for a live model turn. The server pins the sibling test repository commit before launching. The worker runs `git ls-tree -rl` against that exact commit and sends the subject and a manifest of at most 16 KiB. This includes paths, blob IDs and sizes. The reviewer starts in an empty directory, with no checkout or project hooks. A verdict assesses the manifest and cannot establish source correctness. Keep private data out of this example. The unauthenticated API must stay on loopback. Graph definitions and webhook deliveries cannot choose a live provider.
 
+The [parallel review panel](v2.md#parallel-review-panel) uses the same sandbox per branch. Only the explicit `panel-acp` provider can launch live reviewers there. The API pins one checkout commit for all three. Agent text streams on separate `runs.ID.output-codex`, `runs.ID.output-claude` and `runs.ID.output-agy` subjects. Partial text is transient. Reopening an execution reloads the durable vote and note from PostgreSQL.
+
 ### Tested macOS sandbox permissions
 
 The [common profile](../internal/runtime/review.sb) and [launcher](../internal/runtime/sandbox.go) start from deny by default plus Apple's system rules. They allow system files, filesystem metadata, the selected runtime, a private scratch directory, DNS and trust services, and outbound port 443. The port rule permits **any destination on 443**. There is no shell, GitHub broker token, steering or external MCP server. The worker declines ACP permission requests. Each attempt has a five-minute limit and heartbeats. Cancellation targets the process group so adapter children cannot keep writing during cleanup.

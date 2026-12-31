@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/tbhb-dev/temporal-interpreter/examples"
@@ -76,7 +77,7 @@ func ask(ctx context.Context, tx *sql.Tx, id string, r *Record) error {
 	}
 	r.Question = "operator-" + id
 	v := ir.Value{Tag: "Ask", Data: map[string]any{"assignee": "operator", "launch": false, "reserved": true, "subject": r.Input.Subject,
-		"text": fmt.Sprintf("Review v%d. Reply approve or changes.", r.Input.Version)}}
+		"text": r.questionText()}}
 	q, err := question.New(v)
 	if err != nil {
 		return err
@@ -119,6 +120,9 @@ func consume(ctx context.Context, tx *sql.Tx, id string, r *Record) error {
 type Runner func(context.Context, Record) (Reply, error)
 
 func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (question.Result, error) {
+	if c.Activity == "PanelVote" {
+		return vote(ctx, db, id, c, run)
+	}
 	var result question.Result
 	var reply Reply
 	// Never hold a row lock across a model turn. The final transaction below
@@ -143,11 +147,18 @@ func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) 
 		if err != sql.ErrNoRows {
 			return result, err
 		}
-		if c.Activity != "ReadReview" && fmt.Sprint(c.Input.Data["seq"]) != fmt.Sprint(r.Seq) && !(launched && r.Stage == "Outdated") {
+		if c.Activity == "TallyPanel" {
+			if r.Stage == "Outdated" {
+				return question.Result{Superseded: true}, nil
+			}
+			if err = r.Tally(c.Input); err != nil {
+				return result, err
+			}
+		} else if !IsRead(c.Activity) && fmt.Sprint(c.Input.Data["seq"]) != fmt.Sprint(r.Seq) && !(launched && r.Stage == "Outdated") {
 			return question.Result{Superseded: true}, nil
 		}
 		if c.Activity == "Judge" && !launched {
-			if r.Stage != "Judging" || !r.independent(r.Reviewer) || r.Reviewer == "operator" || r.Current != r.Input.Version {
+			if r.Policy != "" || r.Stage != "Judging" || !r.independent(r.Reviewer) || r.Reviewer == "operator" || r.Current != r.Input.Version {
 				return result, fmt.Errorf("reviewer ineligible")
 			}
 			if err = tx.Rollback(); err != nil {
@@ -163,13 +174,15 @@ func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) 
 			launched = true
 			continue
 		}
-		if c.Activity == "ReadReview" && r.Stage == "Asking" {
+		if IsRead(c.Activity) && r.Stage == "Asking" {
 			if err = consume(ctx, tx, id, &r); err != nil {
 				return result, err
 			}
 		}
-		if err = r.Apply(c.Activity, reply, time.Now().Unix()); err != nil {
-			return result, err
+		if c.Activity != "TallyPanel" {
+			if err = r.Apply(c.Activity, reply, time.Now().Unix()); err != nil {
+				return result, err
+			}
 		}
 		if c.Activity == "AskOperator" {
 			if err = ask(ctx, tx, id, &r); err != nil {
@@ -189,4 +202,80 @@ func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) 
 		}
 		return result, tx.Commit()
 	}
+}
+
+// Reserve one seat before leaving the transaction. Siblings share the same
+// review sequence and write disjoint votes. Only the tally advances the pass.
+func vote(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (question.Result, error) {
+	var result question.Result
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return result, err
+	}
+	defer tx.Rollback()
+	r, err := load(ctx, tx, id)
+	if err != nil {
+		return result, err
+	}
+	seat := c.ID
+	if r.Policy == "" || !slices.Contains(seats, seat) {
+		return result, fmt.Errorf("unknown panel seat %s", seat)
+	}
+	if saved, ok := r.Votes[seat]; ok {
+		if saved.Verdict == "pending" {
+			return result, fmt.Errorf("seat already reserved")
+		}
+		return question.Result{Value: saved.value()}, nil
+	}
+	if r.Stage == "Outdated" {
+		return question.Result{Value: Reply{"unavailable", "Subject retired"}.value()}, nil
+	}
+	if r.Stage != "Judging" || fmt.Sprint(c.Input.Data["seq"]) != fmt.Sprint(r.Seq) {
+		return result, fmt.Errorf("panel is not judging")
+	}
+	if r.Votes == nil {
+		r.Votes = map[string]Reply{}
+	}
+	reply := Reply{"unavailable", "Maker conflict or unknown maker"}
+	if r.eligible(seat) {
+		r.Votes[seat] = Reply{Verdict: "pending"}
+		if err = save(ctx, tx, id, r, false); err != nil {
+			return result, err
+		}
+		if err = tx.Commit(); err != nil {
+			return result, err
+		}
+		if r.Provider == "panel-acp" {
+			r.Provider = seat + "-acp"
+		}
+		// Leave time for a typed timeout result before Temporal's hard deadline.
+		turn, cancel := context.WithTimeout(ctx, 270*time.Second)
+		reply, err = run(turn, r)
+		cancel()
+		if ctx.Err() != nil {
+			return result, ctx.Err()
+		}
+		if err != nil {
+			reply = Reply{"unavailable", err.Error()}
+		} else if !valid(reply.Verdict) {
+			reply = Reply{"unavailable", "Invalid verdict"}
+		}
+		tx, err = db.BeginTx(ctx, nil)
+		if err != nil {
+			return result, err
+		}
+		defer tx.Rollback()
+		r, err = load(ctx, tx, id)
+		if err != nil {
+			return result, err
+		}
+		if r.Votes[seat].Verdict != "pending" {
+			return result, fmt.Errorf("seat already settled")
+		}
+	}
+	r.Votes[seat] = reply
+	if err = save(ctx, tx, id, r, r.Stage == "Outdated"); err != nil {
+		return result, err
+	}
+	return question.Result{Value: reply.value()}, tx.Commit()
 }

@@ -18,6 +18,7 @@ Track evidence and reproduction steps in [Verification](docs/verification.md). K
 ## Design questions and follow-ups
 
 - [x] Try [Question](docs/v2.md#question) first. Register a typed activity, wait for a wake or a timer, reread records, and bound one pass. Test duplicate delivery against a replacement answer.
+- [x] Fan out to the [parallel review panel](docs/v2.md#parallel-review-panel), join named votes and resolve a split through a durable Question.
 - [x] Run [sandboxed ACP reviews](docs/agents.md#tested-macos-sandbox-permissions) with Codex, Claude and agy. Recheck native sessions after adapter upgrades.
 - [x] Try [Review](docs/v2.md#versioned-review). Exercise retirement of an outstanding verdict, independent reviewers and a late agent result.
 - [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Find an enforceable freshness boundary.

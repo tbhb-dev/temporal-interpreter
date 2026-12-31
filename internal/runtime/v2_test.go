@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"github.com/tbhb-dev/temporal-interpreter/internal/review"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -130,5 +132,50 @@ func TestInterruptWhileSelecting(t *testing.T) {
 	var result ir.Value
 	if err := env.GetWorkflowResult(&result); err != nil || result.Data["event"] != "withdraw" {
 		t.Fatal(err, result)
+	}
+}
+
+func TestPanelVotesOverlap(t *testing.T) {
+	var input ir.Value
+	loadExample(t, "panel-input", &input)
+	var started atomic.Int32
+	all := make(chan struct{})
+	result := runV2Example(t, "panel", "panel-input", func(ctx context.Context, _ string, c ir.Call) (question.Result, error) {
+		r, err := review.New(input, "fixture")
+		if err != nil {
+			return question.Result{}, err
+		}
+		switch c.Activity {
+		case "PanelVote":
+			if started.Add(1) == 3 {
+				close(all)
+			}
+			select {
+			case <-all:
+			case <-time.After(2 * time.Second):
+				return question.Result{}, fmt.Errorf("votes did not overlap")
+			}
+			return question.Result{Value: ir.Value{Tag: "Vote", Data: map[string]any{"verdict": "approve", "note": c.ID}}}, nil
+		case "TallyPanel":
+			r.Votes, err = review.Ballot(c.Input)
+			if err != nil {
+				return question.Result{}, err
+			}
+			for _, seat := range []string{"codex", "claude", "agy"} {
+				if r.Votes[seat].Note != seat {
+					return question.Result{}, fmt.Errorf("wrong ballot")
+				}
+			}
+			if err = r.Tally(c.Input); err != nil {
+				return question.Result{}, err
+			}
+		case "ReadPanel":
+		default:
+			return question.Result{}, fmt.Errorf("unexpected activity %s", c.Activity)
+		}
+		return question.Result{Value: r.Snapshot()}, nil
+	})
+	if result.Data["counted"] != true || started.Load() != 3 {
+		t.Fatal(result)
 	}
 }

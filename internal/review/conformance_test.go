@@ -3,6 +3,7 @@ package review
 import (
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -83,7 +84,7 @@ func TestV2Conformance(t *testing.T) {
 					_ = r.Advance(2)
 				case 5:
 					before := r
-					if err := r.Apply("ReadReview", Reply{}, 3); err != nil || before != r {
+					if err := r.Apply("ReadReview", Reply{}, 3); err != nil || !reflect.DeepEqual(before, r) {
 						t.Fatal("duplicate wake changed the record")
 					}
 				case 6:

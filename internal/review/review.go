@@ -25,6 +25,8 @@ type View struct {
 	Due      int64  `json:"due"`
 }
 type Record struct {
+	Policy string           `json:"policy,omitempty"`
+	Votes  map[string]Reply `json:"votes,omitempty"`
 	View
 	Input    Subject `json:"input"`
 	Provider string  `json:"provider"`
@@ -61,6 +63,7 @@ func Registry() ir.Registry {
 		}
 		r.Activities[name] = c
 	}
+	registerPanel(r, types)
 	return r
 }
 
@@ -74,8 +77,15 @@ func New(v ir.Value, provider string) (Record, error) {
 		return Record{}, err
 	}
 	a.Maker = strings.ToLower(strings.TrimSpace(a.Maker))
-	if v.Tag != "Subject" || a.Version < 1 || strings.TrimSpace(a.Subject) == "" || a.Maker == "operator" {
+	if (v.Tag != "Subject" && v.Tag != "PanelSubject") || a.Version < 1 || strings.TrimSpace(a.Subject) == "" || a.Maker == "operator" {
 		return Record{}, fmt.Errorf("expected a versioned subject with an independent operator")
+	}
+	if v.Tag == "PanelSubject" {
+		policy, _ := v.Data["policy"].(string)
+		if (policy != "unanimous" && policy != "majority") || (provider != "fixture" && provider != "panel-acp") {
+			return Record{}, fmt.Errorf("expected panel policy and fixture or panel-acp")
+		}
+		return Record{View: View{Stage: "Judging", Current: a.Version}, Input: a, Provider: provider, Reviewer: "panel", Policy: policy}, nil
 	}
 	switch provider {
 	case "fixture", "local-acp", "codex-acp", "claude-acp", "agy-acp":
@@ -115,7 +125,7 @@ func valid(v string) bool { return v == "approve" || v == "changes" }
 // No activity can turn it back into a verdict on a newer subject.
 func (r *Record) Apply(op string, reply Reply, now int64) error {
 	switch op {
-	case "ReadReview":
+	case "ReadReview", "ReadPanel":
 		return nil
 	case "ChooseReviewer":
 		if r.Stage != "Choosing" {
@@ -129,6 +139,9 @@ func (r *Record) Apply(op string, reply Reply, now int64) error {
 			r.Stage = "Judging"
 		}
 	case "Judge":
+		if r.Policy != "" {
+			return fmt.Errorf("expected panel votes")
+		}
 		if r.Stage != "Judging" && r.Stage != "Outdated" {
 			return fmt.Errorf("no judge pending")
 		}

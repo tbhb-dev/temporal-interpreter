@@ -61,7 +61,9 @@ export function QuestionPanel({
       <h4>
         Question <Badge>{q.pending ? "Checking" : q.stage}</Badge>
       </h4>
-      <b>{q.ask.text}</b>
+      <b style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
+        {q.ask.text}
+      </b>
       <p>
         {q.ask.subject} · v{q.version} · {q.ask.assignee}
       </p>

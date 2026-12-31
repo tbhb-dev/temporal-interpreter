@@ -53,6 +53,9 @@ func (s *server) startV2(ctx context.Context, id, revision string, raw json.RawM
 	if err != nil {
 		return err
 	}
+	if provider == "panel-acp" && p.EntryActivity() != "ReadPanel" {
+		return fmt.Errorf("live panel requires ReadPanel entry")
+	}
 	if _, err = p.Start(input, id, 0); err != nil {
 		return err
 	}
@@ -68,7 +71,7 @@ func (s *server) startV2(ctx context.Context, id, revision string, raw json.RawM
 	if _, err = tx.ExecContext(ctx, "INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", id, revision, b); err != nil {
 		return err
 	}
-	if p.EntryActivity() == "ReadReview" {
+	if review.IsRead(p.EntryActivity()) {
 		r, err := runtime.ReviewInput(ctx, input, provider)
 		if err != nil {
 			return err

@@ -2,6 +2,12 @@ import { Button, Badge } from "@radix-ui/themes";
 import { useState } from "react";
 
 export type Review = {
+  policy?: "unanimous" | "majority";
+  provider: string;
+  votes?: Record<
+    string,
+    { verdict: "approve" | "changes" | "unavailable" | "pending"; note: string }
+  >;
   stage: string;
   input: { version: number; maker: string };
   current: number;
@@ -15,10 +21,12 @@ export type Review = {
 
 export function ReviewPanel({
   r,
+  streams,
   open,
   advance,
 }: {
   r: Review;
+  streams: Record<string, string>;
   open: (id: string) => void;
   advance: () => Promise<void>;
 }) {
@@ -27,7 +35,7 @@ export function ReviewPanel({
   return (
     <div className="questionPanel">
       <h4>
-        Review{" "}
+        {r.policy ? "Review panel" : "Review"}{" "}
         <Badge color={retired ? "amber" : r.counted ? "green" : "iris"}>
           {r.stage}
         </Badge>
@@ -72,6 +80,48 @@ export function ReviewPanel({
         >
           Advance to v{r.current + 1}
         </Button>
+      )}
+      {r.policy && (
+        <section className="ballot">
+          <div className="panelSummary">
+            <Badge color="iris">
+              {r.policy === "unanimous" ? "Requires 3 of 3" : "Requires 2 of 3"}
+            </Badge>
+            <Badge color="gray">
+              {r.provider === "fixture" ? "Fixture" : "Live ACP"}
+            </Badge>
+          </div>
+          {["codex", "claude", "agy"].map((seat) => {
+            const vote = r.votes?.[seat];
+            const decision = vote?.verdict;
+            return (
+              <article key={seat}>
+                <div className="panelSummary">
+                  <strong>
+                    {{ codex: "Codex", claude: "Claude", agy: "agy" }[seat]}
+                  </strong>
+                  <Badge
+                    color={
+                      decision === "approve"
+                        ? "green"
+                        : decision === "changes"
+                          ? "amber"
+                          : decision === "unavailable"
+                            ? "red"
+                            : "gray"
+                    }
+                  >
+                    {decision ?? (retired ? "skipped" : "queued")}
+                  </Badge>
+                </div>
+                {vote?.note && <p>{vote.note}</p>}
+                {streams[seat] && decision === "pending" && (
+                  <pre>{streams[seat]}</pre>
+                )}
+              </article>
+            );
+          })}
+        </section>
       )}
     </div>
   );

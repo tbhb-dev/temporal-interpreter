@@ -55,6 +55,7 @@ type Binding struct {
 // The host supplies contracts. A graph cannot select a Temporal function,
 // loosen retry limits or redefine the record behind a registered port.
 type Contract struct {
+	ForkResult               Type // When set, every branch of this typed fork must run the same activity.
 	Types                    Types
 	Input, Output            Type
 	Attempts, TimeoutSeconds int

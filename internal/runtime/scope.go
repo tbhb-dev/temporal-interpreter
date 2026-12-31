@@ -110,7 +110,11 @@ func parallel(ctx workflow.Context, p *ir.Program, r RunV2, c ir.Call) (ir.Value
 		if b.Kind == "stage" {
 			futures[i] = child(ctx, r, b.ID, b.Input)
 		} else {
-			futures[i] = workflow.ExecuteActivity(ctx, store.InvokeV2, r.ID, b)
+			task := ctx
+			if b.Kind == "activity" {
+				task = activityContext(ctx, b)
+			}
+			futures[i] = workflow.ExecuteActivity(task, store.InvokeV2, r.ID, b)
 		}
 		if c.Kind == "race" {
 			sel.AddFuture(futures[i], func(f workflow.Future) {

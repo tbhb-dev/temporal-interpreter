@@ -17,6 +17,8 @@ import change from "../../../examples/change.json";
 import issue from "../../../examples/issue.json";
 import { Verify } from "../verify";
 import { ReviewPanel, type Review } from "../review";
+import panel from "../../../examples/panel.json";
+import panelInput from "../../../examples/panel-input.json";
 import review from "../../../examples/review.json";
 import subject from "../../../examples/subject.json";
 import batch from "../../../examples/batch.json";
@@ -86,8 +88,9 @@ function Studio() {
   const [text, write] = useState(""),
     [drafts, setDrafts] = useState<Record<string, string>>({}),
     [provider, setProvider] = useState("fixture");
+  const [streams, setStreams] = useState<Record<string, string>>({});
   const [runs, list] = useState<Run[]>([]),
-    [id, choose] = useState(""),
+    [id, setID] = useState(""),
     [run, inspect] = useState<Run>();
   const [edge, inspectEdge] = useState<EdgeSelection>();
   const [selection, setSelection] = useState(""),
@@ -107,6 +110,12 @@ function Studio() {
     inspectEdge(undefined);
     setSelection(id);
   }
+  function choose(key: string) {
+    setID(key);
+    const url = new URL(window.location.href);
+    url.hash = key ? "run/" + encodeURIComponent(key) : "";
+    window.history.replaceState(window.history.state, "", url);
+  }
   function load(d: unknown) {
     setProvider("fixture");
     choose("");
@@ -117,7 +126,11 @@ function Studio() {
   useEffect(() => {
     Promise.all([api("example"), api("revisions")])
       .then(([x, rows]) => {
-        load(x.definition);
+        const link = window.location.hash.match(/^#run\/([a-zA-Z0-9_-]+)$/);
+        if (link) {
+          write(pretty(x.definition));
+          open(link[1]);
+        } else load(x.definition);
         history(rows);
       })
       .catch(error);
@@ -125,6 +138,7 @@ function Studio() {
   useEffect(() => {
     let current = true;
     stream("");
+    setStreams({});
     inspect(undefined);
     function refresh() {
       api("runs")
@@ -148,6 +162,11 @@ function Studio() {
     feed.onmessage = (e) => {
       const { subject, data } = JSON.parse(e.data);
       if (subject === "runs." + id + ".output") stream((s) => s + data);
+      const prefix = "runs." + id + ".output-";
+      if (subject.startsWith(prefix)) {
+        const seat = subject.slice(prefix.length);
+        setStreams((old) => ({ ...old, [seat]: (old[seat] ?? "") + data }));
+      }
       if (subject.endsWith(".events")) refresh();
     };
     refresh();
@@ -184,15 +203,20 @@ function Studio() {
     ? raw.input
     : (d?.nodes.find((n) => n.id === d.entry)?.accept[0] ?? "");
 
-  const selectedProvider =
-    v2 && (tag !== "Subject" || !reviewProviders.includes(provider))
-      ? "fixture"
-      : provider;
+  const isPanel = v2 && tag === "PanelSubject";
+  const providers = !v2
+    ? allProviders
+    : isPanel
+      ? ["fixture", "panel-acp"]
+      : tag === "Subject"
+        ? reviewProviders
+        : ["fixture"];
+  const selectedProvider = providers.includes(provider) ? provider : "fixture";
   const fields = Object.entries(
     (v2 ? raw.types?.[tag]?.record : d?.types?.[tag]) ?? {},
   ).sort(([a], [b]) => a.localeCompare(b));
   const contract = JSON.stringify([tag, fields]);
-  const sample = [issue, change, ask, subject, batchInput].find(
+  const sample = [issue, change, ask, subject, panelInput, batchInput].find(
     (v) => v.tag === tag,
   );
   const defaults: Record<string, unknown> = sample?.data ?? {};
@@ -209,6 +233,12 @@ function Studio() {
   );
   const example = pretty({ tag, data });
   const input = drafts[contract] ?? example;
+  let panelDraft: typeof panelInput | undefined;
+  if (isPanel) {
+    try {
+      panelDraft = JSON.parse(input);
+    } catch {}
+  }
   const [validation, feedback] = useState<{
     message: string;
     contracts?: {
@@ -275,6 +305,7 @@ function Studio() {
             input: value,
             provider: selectedProvider,
           });
+          if (selectedProvider === "panel-acp") setProvider("fixture");
           open(result.id);
         } else tell("Saved revision " + revision.slice(0, 8));
       } else {
@@ -379,6 +410,7 @@ function Studio() {
                 load(
                   (
                     {
+                      panel,
                       review,
                       batch,
                       contest,
@@ -393,6 +425,7 @@ function Studio() {
             <option value="" disabled>
               Examples
             </option>
+            <option value="panel">Parallel review panel · v2</option>
             <option value="review">Versioned review · v2</option>
             <option value="contest">Build and race · v2</option>
             <option value="batch">Batch release · v2</option>
@@ -480,7 +513,10 @@ function Studio() {
                       Save
                     </Button>
                     <Button disabled={pending} onClick={() => act("run")}>
-                      <PlayIcon /> Run
+                      <PlayIcon />{" "}
+                      {selectedProvider === "panel-acp"
+                        ? "Run live panel"
+                        : "Run"}
                     </Button>
                   </>
                 )}
@@ -524,6 +560,7 @@ function Studio() {
                     def={d}
                     selected={selected}
                     events={events}
+                    votes={active?.review?.votes}
                     select={select}
                     edge={edge}
                     inspect={chooseEdge}
@@ -564,6 +601,7 @@ function Studio() {
                     {active?.review && (
                       <ReviewPanel
                         r={active.review}
+                        streams={streams}
                         open={open}
                         advance={() =>
                           command("review", {
@@ -692,18 +730,55 @@ function Studio() {
                 ) : (
                   <>
                     <h4>Run configuration</h4>
-                    {(!v2 || tag === "Subject") && (
+                    {(!v2 || tag === "Subject" || isPanel) && (
                       <label>
                         Agent provider
                         <select
                           value={selectedProvider}
                           onChange={(e) => setProvider(e.target.value)}
                         >
-                          {(v2 ? reviewProviders : allProviders).map((x) => (
+                          {providers.map((x) => (
                             <option key={x}>{x}</option>
                           ))}
                         </select>
                       </label>
+                    )}
+                    {isPanel && (
+                      <>
+                        <label>
+                          Consensus policy
+                          <select
+                            disabled={!panelDraft?.data?.policy}
+                            value={panelDraft?.data?.policy ?? ""}
+                            onChange={(e) =>
+                              setInput(
+                                pretty({
+                                  ...panelDraft,
+                                  data: {
+                                    ...panelDraft?.data,
+                                    policy: e.target.value,
+                                  },
+                                }),
+                              )
+                            }
+                          >
+                            <option value="unanimous">
+                              Unanimous · 3 of 3
+                            </option>
+                            <option value="majority">Majority · 2 of 3</option>
+                          </select>
+                        </label>
+                        <p>
+                          {selectedProvider === "panel-acp"
+                            ? "Live · up to three paid turns. Codex, Claude and agy receive the subject and pinned file manifest."
+                            : "Fixture · Codex approves. Claude and agy request changes."}
+                        </p>
+                        <p>
+                          {panelDraft?.data?.policy === "majority"
+                            ? "Two matching votes decide. All three must be eligible and respond."
+                            : "A split vote opens a Question with all three reviews."}
+                        </p>
+                      </>
                     )}
                     {tag === "Subject" && (
                       <p>
