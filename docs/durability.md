@@ -737,3 +737,18 @@ The earlier history event won in both buffered orders. In the timer-first case P
 The last control holds the Record Activity after its selecting transaction commits. Wait five seconds from observing that row, submit release and observe the signal before allowing Record to return. No timer had started by the signal. [The interpreter](../internal/runtime/scope.go) starts its relative timer only when it enters select after the Activity returns. The displayed duration alone cannot supply an absolute deadline from the row timestamp.
 
 These are local histories with deliberate event separation. They establish neither a simultaneous tie rule nor a wall-clock cutoff for requests. If a business decision expires at an absolute instant, specify where that instant is recorded and which observation of submission time counts.
+
+## Can the same wait record reopen an old step?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestRecordRedelivery$'`. [The fixture](../cmd/server/record_redelivery_test.go) approves step one and waits for release at step two. Read the stored events through the Studio API. Call [Record](../internal/runtime/store.go) directly with a previously returned event. This injects the duplicate at the store boundary. It does not demonstrate Temporal sending an old delivery on this schedule.
+
+| Intervention | Status | Last event | Decline step one | Release step two |
+| --- | --- | --- | --- | --- |
+| Enter step two | selecting | selecting | 409 | — |
+| Repeat step-one waiting | waiting | selecting | 200 | 409 |
+| Repeat step-two selecting | selecting | selecting | — | 200 |
+| Repeat step-one waiting after completion | completed | completed | 409 | — |
+
+The three-event trace remained identical during both repeats at step two. The workflow returned release. The terminal status guard protected the six-event completed run. Before completion, an insert conflict suppresses the event but the following UPDATE still writes status. The decision route looks for the highest waiting step and the selection route requires selecting status.
+
+A test-only SQL control fed INSERT RETURNING into the status update. A fresh event updated one run and its duplicate updated none. Reapplying the old wait at step two now preserved selecting and the stale decline got 409. After forcing the original regression, the same control also suppressed a duplicate of the current event. Preventing regression and rebuilding an already inconsistent projection require separate handling. This control covers identical event keys only. It excludes object writes, NATS and competing new events.

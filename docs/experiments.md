@@ -620,3 +620,9 @@ Both opposing votes received 200 while the worker was offline. Run detail stayed
 [Selection order across worker downtime](durability.md#which-clock-closes-a-selection)
 
 Both requests got HTTP 200. Signal at event 18 and timer at 20 yielded release. Reversing the order yielded timeout. Delaying the selecting Activity reply also let a four-second selection accept release after more than five seconds of visible wait.
+
+## 2026-12-31 · A duplicate event changed which command the API accepted
+
+[Replay the previous waiting record during a selection](durability.md#can-the-same-wait-record-reopen-an-old-step)
+
+A direct store redelivery left the trace unchanged and reset status to waiting. The old decline got 200 and the current release got 409. Conditioning the SQL status update on a new event prevented regression but could not repair it by repeating the current event.
