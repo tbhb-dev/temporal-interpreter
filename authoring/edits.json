@@ -1,0 +1,32 @@
+{
+  "shorter": {
+    "json": ["\"withinMinutes\": 5", "\"withinMinutes\": 2"],
+    "cue": ["withinMinutes: 5", "withinMinutes: 2"],
+    "jsonnet": ["retry: wait(5)", "retry: wait(2)"]
+  },
+  "route": {
+    "json": ["\"expired\": \"escalate\"", "\"expired\": \"escalate\",\n        \"withdrawn\": \"escalate\""],
+    "cue": ["on: expired: \"escalate\"", "on: expired: \"escalate\"\n        on: withdrawn: \"escalate\""],
+    "jsonnet": ["expired: 'escalate',", "expired: 'escalate',\n    withdrawn: 'escalate',"]
+  },
+  "zero": {
+    "json": ["\"withinMinutes\": 5", "\"withinMinutes\": 0"],
+    "cue": ["withinMinutes: 5", "withinMinutes: 0"],
+    "jsonnet": ["retry: wait(5)", "retry: wait(0)"]
+  },
+  "typo": {
+    "json": ["\"answered\": \"checkRevision\"", "\"answered\": \"checkRevison\""],
+    "cue": ["answered: \"checkRevision\"", "answered: \"checkRevison\""],
+    "jsonnet": ["answered: 'checkRevision'", "answered: 'checkRevison'"]
+  },
+  "expired": {
+    "json": ["\"escalate\": {}", "\"escalate\": {\"read\": \"reply\"}"],
+    "cue": ["escalate: {}", "escalate: {read: \"reply\"}"],
+    "jsonnet": ["escalate: {}", "escalate: { read: 'reply' }"]
+  },
+  "unknown": {
+    "json": ["\"answerOf\": \"review\"", "\"answerOf\": \"other\""],
+    "cue": ["answerOf: \"review\"", "answerOf: \"other\""],
+    "jsonnet": ["answerOf: 'review'", "answerOf: 'other'"]
+  }
+}

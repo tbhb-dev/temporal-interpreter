@@ -4,6 +4,11 @@
 
 The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its source, current implementation and acceptance test. The order favors interpreter compatibility and safe recovery before more live work.
 
+### Authoring
+
+- [x] [Compare two waits in JSON, CUE and Jsonnet](authoring/README.md) with identical expansion and workflow checks.
+- [ ] Contrast workflow-specific HCL blocks and source ranges with the same control.
+
 ### First
 
 - [x] [Connect Studio authoring and execution evidence](docs/studio.md). Explain decisions, bind typed values, fork visits offline, trace GitHub deliveries and preview structural edits.

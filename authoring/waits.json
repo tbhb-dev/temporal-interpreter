@@ -1,0 +1,25 @@
+{
+  "properties": {
+    "reply": {"answerOf": "review"}
+  },
+  "steps": {
+    "review": {
+      "receive": "review.answer",
+      "withinMinutes": 30,
+      "on": {
+        "answered": "checkRevision",
+        "expired": "escalate"
+      }
+    },
+    "retry": {
+      "receive": "review.answer",
+      "withinMinutes": 5,
+      "on": {
+        "answered": "checkRevision",
+        "expired": "escalate"
+      }
+    },
+    "checkRevision": {"read": "reply"},
+    "escalate": {}
+  }
+}

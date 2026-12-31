@@ -1,0 +1,180 @@
+package authoring
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"cuelang.org/go/cue"
+	"cuelang.org/go/cue/cuecontext"
+	cueerrors "cuelang.org/go/cue/errors"
+	jsonnet "github.com/google/go-jsonnet"
+)
+
+func export(lang, source string) ([]byte, cue.Value, error) {
+	var value cue.Value
+	switch lang {
+	case "cue":
+		value = cuecontext.New().CompileString(source, cue.Filename("waits.cue"))
+		if err := value.Validate(cue.Concrete(true)); err != nil {
+			return nil, value, fmt.Errorf("%s", cueerrors.Details(err, nil))
+		}
+		raw, err := value.MarshalJSON()
+		return raw, value, err
+	case "jsonnet":
+		vm := jsonnet.MakeVM()
+		vm.Importer(&jsonnet.MemoryImporter{})
+		out, err := vm.EvaluateAnonymousSnippet("waits.jsonnet", source)
+		return []byte(out), value, err
+	default:
+		return []byte(source), value, nil
+	}
+}
+
+// Fixture semantics only. Both entry waits listen for the same question.
+// Reading an answer requires an answered edge for that question on every
+// incoming path. Declaring the property itself does not read an answer.
+func problems(raw []byte) ([]string, error) {
+	var f struct {
+		Properties map[string]struct{ AnswerOf string }
+		Steps      map[string]struct {
+			Receive, Read string
+			WithinMinutes int
+			On            map[string]string
+		}
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return nil, err
+	}
+	var issues []string
+	for name, prop := range f.Properties {
+		if f.Steps[prop.AnswerOf].Receive != prop.AnswerOf+".answer" {
+			issues = append(issues, "properties."+name+".answerOf")
+		}
+	}
+	for name, w := range f.Steps {
+		if w.Receive == "" {
+			continue
+		}
+		if w.WithinMinutes <= 0 {
+			issues = append(issues, "steps."+name+".withinMinutes")
+		}
+		for event, to := range w.On {
+			dest, exists := f.Steps[to]
+			if !exists {
+				issues = append(issues, "steps."+name+".on."+event)
+				continue
+			}
+			if dest.Read == "" {
+				continue
+			}
+			prop, ok := f.Properties[dest.Read]
+			if !ok || event != "answered" || prop.AnswerOf+".answer" != w.Receive {
+				issues = append(issues, "steps."+to+".read")
+			}
+		}
+	}
+	slices.Sort(issues)
+	return slices.Compact(issues), nil
+}
+
+func read(t *testing.T, file string) string {
+	t.Helper()
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestWaits(t *testing.T) {
+	var edits map[string]map[string][2]string
+	if err := json.Unmarshal([]byte(read(t, "edits.json")), &edits); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, want string }{
+		{"base", ""}, {"shorter", ""}, {"route", ""}, {"zero", "steps.retry.withinMinutes"},
+		{"typo", "steps.retry.on.answered steps.review.on.answered"},
+		{"expired", "steps.escalate.read"},
+		{"unknown", "properties.reply.answerOf steps.checkRevision.read"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var control any
+			for _, lang := range []string{"json", "cue", "jsonnet"} {
+				source := read(t, "waits."+lang)
+				if tc.name != "base" {
+					edit := edits[tc.name][lang]
+					if edit[0] == "" || !strings.Contains(source, edit[0]) {
+						t.Fatal(lang, "missing edit")
+					}
+					source = strings.ReplaceAll(source, edit[0], edit[1])
+				}
+				raw, v, err := export(lang, source)
+				if tc.name == "zero" && lang != "json" {
+					if err == nil {
+						t.Fatal(lang, "accepted zero")
+					}
+					t.Logf("%s rejected at export: %v", lang, err)
+					continue
+				}
+				if err != nil {
+					t.Fatal(lang, err)
+				}
+				var tree any
+				if err := json.Unmarshal(raw, &tree); err != nil {
+					t.Fatal(lang, err)
+				}
+				if lang == "json" {
+					control = tree
+				} else if !reflect.DeepEqual(control, tree) {
+					t.Fatalf("%s differs: %s vs %v", lang, raw, control)
+				}
+				issues, err := problems(raw)
+				if err != nil || strings.Join(issues, " ") != tc.want {
+					t.Fatal(lang, issues, err)
+				}
+				if lang == "cue" {
+					for _, path := range append(issues, "steps.retry.withinMinutes") {
+						pos := v.LookupPath(cue.ParsePath(path)).Pos()
+						if tc.name == "typo" && strings.HasSuffix(path, "answered") && pos.Line() != 15 {
+							t.Fatal("lost shared source", pos)
+						}
+						t.Logf("%s -> %v", path, pos)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Conjunction with a default permits a different concrete value. Conjunction
+// with an explicitly set value constrains both instances.
+func TestIndependentDeadline(t *testing.T) {
+	src := read(t, "waits.cue")
+	first := strings.Replace(src, "review: #Wait & {", "review: #Wait & {\n        withinMinutes: 20", 1)
+	_, _, err := export("cue", first)
+	if err == nil || !strings.Contains(err.Error(), "conflicting values") {
+		t.Fatal("unexpected explicit deadline result", err)
+	}
+	t.Log(err)
+	shared := strings.Replace(src, "review: #Wait & {", "#Shared: #Wait & {", 1)
+	shared = strings.Replace(shared, "retry: review &", "review: #Shared & {withinMinutes: 20}\n    retry: #Shared &", 1)
+	control := strings.Replace(read(t, "waits.json"), "Minutes\": 30", "Minutes\": 20", 1)
+	for lang, source := range map[string]string{"cue": shared, "jsonnet": strings.Replace(read(t, "waits.jsonnet"), "review: wait()", "review: wait(20)", 1)} {
+		raw, _, err := export(lang, source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got, want any
+		if json.Unmarshal(raw, &got) != nil || json.Unmarshal([]byte(control), &want) != nil || !reflect.DeepEqual(got, want) {
+			t.Fatal(lang, string(raw))
+		}
+	}
+}
