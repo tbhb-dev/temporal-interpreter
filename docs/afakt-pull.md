@@ -238,3 +238,34 @@ For this model, compare every version in the possible merge interval. If eligibi
 [question]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/work-management/workflows/question/index.md
 [maker]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/work-management/workflows/build/maker.md
 [reviewer]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/work-management/workflows/review/reviewers.md
+
+## What does a repair branch lease remember?
+
+Run `go test -race -count=3 -v ./internal/runtime -run '^TestRepairLease$'`. [The Git fixture](../internal/runtime/repair_lease_test.go) uses a temporary source and bare destination. Git 2.56.0 here. Generate commits B and C with the same parent A. Check C's parent and push C with the explicit expected head A used by [PushCandidate](../internal/runtime/delivery.go). Observe the porcelain flag and destination ref independently.
+
+| Destination since observation | Git result | Final head |
+| --- | --- | --- |
+| Still A | Fast forward | C |
+| A → B | Rejected | B |
+| A → B → A | Fast forward | C |
+| A → missing | Rejected | Missing |
+| A → missing → A | Fast forward | C |
+| A → C | Already up to date | C |
+
+Git guarded the current value. A successful command also covered a case where someone else had already installed C. The first test harness discarded porcelain output when Git exited unsuccessfully. Capturing stdout on rejection verified the rejected flag as well as the unchanged ref.
+
+### Can another ref distinguish the return?
+
+Add an independent generation ref initially at G0. When modeling a cooperating writer, advance it to G1 on B and G2 on the return to A. The publisher expects G0 and has its own next generation P. Complete the other writer's moves before the push. Read back both refs even on nonzero exit.
+
+| Schedule | Push result | Branch | Generation |
+| --- | --- | --- | --- |
+| No change, atomic pair | Success | C | P |
+| Return, atomic pair | Failure | A | G2 |
+| Return, both updates without atomicity | Failure | C | G2 |
+| Return, atomic flag and both leases, send branch only | Success | C | G2 |
+| Return, writer skipped generation, atomic pair | Success | C | P |
+
+A failed non-atomic push still published the candidate. Naming a lease for the second ref without sending its update did not check the generation. Even the atomic pair missed the return when the other writer left generation untouched.
+
+This is a local transport comparison with synthetic commits and explicit ref transitions. The second ref is a control, with no change to the delivery path. It requires a destination supporting atomic pushes and coverage of all relevant transitions. Draft state, pull closure and plan revisions can change independently of either Git ref. The test does not exercise a live forge, approval or sandbox.

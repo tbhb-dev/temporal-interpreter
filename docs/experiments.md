@@ -669,3 +669,9 @@ Search the pinned README, cmd, web/src and Vite configuration with Git. Keep at 
 The extra relevant line from splitting found the Studio port but still missed its proxy. Filtering to the requested scope improved both approaches. The 4/5 allocation fits the observed distribution exactly. Moving one slot to API left an unused slot there and dropped the Studio port. Filling unused slots from the remaining results in query order recovered the port. With tests included both searches filled their allocations. Sharing alone freed no space and both Studio lines were missing.
 
 This measures retrieval and deterministic grouping on one small task. A full implementation plan would also need test updates. Excluding them here follows the scoring scope. The experiment counts lines, not tokens, and leaves model synthesis and human judgment of plan quality open.
+
+## 2026-12-31 · A repair lease accepted a branch that returned to A
+
+[Eleven local Git schedules](afakt-pull.md#what-does-a-repair-branch-lease-remember)
+
+A lease expecting A blocked B and a deleted branch. It accepted A after a rewind or recreation. An atomic pair with a generation update detected a cooperating writer's return. A non-atomic push reported failure while publishing the candidate. Naming the second lease without sending that ref did not block publication.
