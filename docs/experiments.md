@@ -486,3 +486,9 @@ An UPDATE checking for no readers marked an object even after blocking behind a 
 [Deadline validation and ten live schedules](durability.md#a-durable-retry-after-deadline)
 
 A recorded Retry-After survived worker replacement and an early wake across rollover. The negative control lost the hint before storage, then made a second HTTP request before the deadline in the same fetch visit. Pre-recording an outstanding read prevented the extra request but ended uncertain. One count cannot stand in for service requests, activity attempts and graph visits.
+
+## 2026-12-31 · A queued merge after a plan change
+
+[Compare trusted plan versions with bare wakes](afakt-pull.md#when-the-plan-changes-under-a-queued-pull)
+
+Both adapters discarded a held approval after duplicate notifications and proposed it after a missed pair. The destination rejected both stale proposals. An existing queue entry still merged when withdrawal lost. The fixture needed the saved plan 8 evidence to attribute the gap after a subsequent edit to plan 9.

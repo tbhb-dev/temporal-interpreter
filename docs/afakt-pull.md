@@ -2,7 +2,7 @@
 
 Design review of [afakt's work management workflows][overview] at `8eefaaed0a`, 2026-12-30. The workflow pages are drafts. The [settled points][settled] include afakt owning its domain records and their version history, and callers creating agents while afakt manages their launches. The rest of this note compares proposals. It does not change afakt or the running interpreter.
 
-**Working hypothesis.** Keep one owner per pull. Separate the lifetime of an invocation from the validity of its evidence. The independently proposed lifetime is a useful place to start. None of afakt's workflow designs has been tested. [Proposal 02](asynchronous-events.md) tests whether a retired invocation can resume a newer one in a small model with pre-correlated events. It does not establish which facts the new invocation may use or which delivery model works better.
+**Working hypothesis.** Keep one owner per pull. Separate the lifetime of an invocation from the validity of its evidence. The independently proposed lifetime is a useful place to start. The tests below exercise selected contracts in fixtures. [Proposal 02](asynchronous-events.md) tests whether a retired invocation can resume a newer one in a small model with pre-correlated events. It does not establish which facts the new invocation may use or which delivery model works better.
 
 ## The counterexample to a single generation check
 
@@ -152,7 +152,28 @@ Measure stale authorizations, missed withdrawals, duplicate launches, unnecessar
 3. Deliver the old verdict during the new review. Keep it in the audit history. Restart the owner and find the same open review by ID.
 4. Run both outcomes of withdrawal. With confirmation first, observe an unqueued pull awaiting review. With the forge merge first, run `CompareMerge`, record the missing approval and enter `ReviewingMerged`. A blocking finding opens one defect even after retry.
 
-This test needs a simulated forge with independent state. The existing [restart test](eventmodel/restart_test.go) remains the baseline for late activity replies. The record-driven cases above have not run.
+### When the plan changes under a queued pull
+
+[Run the comparison](../cmd/server/plan_change_test.go) with local Compose up.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestPlanChange$'
+```
+
+The typed adapter takes the maximum trusted plan version. The wake adapter invalidates any observation started before its latest wake. Both read the same PostgreSQL records. Both use the same eligibility query when proposing authorization. Each row ran with each adapter and repeated three times.
+
+| Plan 8 deliveries | First to consume the queue entry | Stale proposals / accepted per run | Recovery | Defects |
+| --- | --- | --- | --- | --- |
+| Two | Withdrawal | 0 / 0 | AwaitingReview | 0 |
+| Two | Merge | 0 / 0 | ReviewingMerged | 1 |
+| Neither | Withdrawal | 1 / 0 | AwaitingReview | 0 |
+| Neither | Merge | 1 / 0 | ReviewingMerged | 1 |
+
+Both adapters made four owner read attempts including the held read, one injected outage, recovery and reconstruction. A lost pair cost another destination query. Rejection supplied a reason to reconcile. Without a proposal or delivery that path would need an independent sweep. Recovery immediately found green CI for A and no plan 8 approval. Two attempts to create the open review returned one ID. A late verdict referenced only the plan 7 request.
+
+The old queue entry could still merge A after the destination refused fresh approval. The winning dequeue captured plan 8 and its missing approval. Advancing to plan 9 before comparison made a current-state lookup give the wrong plan. Replaying the comparison and the same blocking finding left one gap on 8 and one defect. A production comparison needs historical evidence or an explicit unknown outcome if ordering cannot be reconstructed.
+
+**Limits.** The fixture orders two deletes and drives simhub separately. It assumes a reliable snapshot at dequeue with no intervening change before merge. It cannot prove atomicity across services. It counts requests and defect rows, with one fixed job and no CI launcher, agent, check publication or operator delivery. Reconstruction discards local state and reads the tables again. The [worker restart test](eventmodel/restart_test.go) separately covers real Temporal worker loss.
 
 [overview]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/work-management/workflows/index.md
 [settled]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/work-management/index.md#settled-points
