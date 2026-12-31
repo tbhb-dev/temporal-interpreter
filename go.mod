@@ -14,6 +14,7 @@ require (
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/nats-io/nats.go v1.56.0
 	github.com/pressly/goose/v3 v3.30.2
+	github.com/tbhb-dev/faultlab v0.0.0
 	github.com/tbhb-dev/simhub v0.0.0
 	github.com/tbhb-dev/simllm v0.0.0
 	go.starlark.net v0.0.0-20261221180255-43101ead1d42
@@ -73,3 +74,5 @@ require (
 replace github.com/tbhb-dev/simhub => ./simhub
 
 replace github.com/tbhb-dev/simllm => ./simllm
+
+replace github.com/tbhb-dev/faultlab => ./faultlab

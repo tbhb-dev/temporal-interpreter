@@ -15,9 +15,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Test portable simulators offline
+      - name: Test portable simulators and fault harness offline
         run: |
-          for module in simhub simllm; do
+          for module in simhub simllm faultlab; do
             (cd "$module" && GOWORK=off GOPROXY=off go test -race ./...)
           done
       - run: go test ./...
