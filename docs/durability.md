@@ -704,3 +704,19 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test
 | Terminate | Terminated | Running |
 
 Cancellation allowed each workflow to save its final record. Termination closed the attached child through the parent close policy and left both initial records intact. No lost SQL reply was necessary. A running row alone cannot establish that a child remains alive. A diagnostic reader can check the recorded run directly and report unavailable history separately. The barrier controls script delivery. The test makes no claim about cleanup of external effects.
+
+## Two successful replies for one approval
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestDecisionDelivery$'`. The [two-gate fixture](../cmd/server/decision_delivery_test.go) exercises the existing Studio HTTP routes in process with PostgreSQL, a local Temporal server and InterpretV2. Stop the worker at gate one. POST each vote to the same pending step. Compare GET run detail before and after each submission, restart the worker and decode the actual signal payloads in history. When gate two appears, explicitly approve it.
+
+| Gate one submissions while stopped | HTTP replies | Signals for step one | Result |
+| --- | --- | --- | --- |
+| Approve, decline | 200, 200 | Approve, decline | Reached gate two, completed |
+| Decline, approve | 200, 200 | Decline, approve | Rejected at gate one |
+| Approve twice | 200, 200 | Approve twice | Reached gate two, completed |
+
+Each 200 echoed the submitted vote. The complete run detail stayed byte-identical while the worker was stopped. Only the first matching signal decided gate one. A future step before restart, an old step at gate two and a vote after closure returned 409 and added no signal.
+
+**Change just the order of the checks.** Hold the first decline after its SQL check and before its signal. Submit approval, restart the worker and wait for gate two. Release the old decline. It returned 200 and history recorded the step-one decline after the approval. A new step-one request now got 409. The [workflow](../internal/runtime/v2.go) discarded the stale step and completed on the separate step-two approval.
+
+The [HTTP response](../cmd/server/main.go) confirms signal submission. The run view during downtime cannot distinguish no vote, one vote and two opposing votes. Even a correct current-step check at intake leaves a window before delivery. A per-command explanation would need an identity and an outcome recorded where the vote is applied or discarded. Compare the [Update and inbox controls](#which-approval-did-the-receipt-acknowledge). This trial leaves the routes and Studio unchanged.

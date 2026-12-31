@@ -608,3 +608,9 @@ Passing a revision cut the start input from 2,167 to 195 bytes. A worker preload
 The first map evaluation failed and its failure row committed. All three terminal save deliveries reported an error. A second execution on the same path succeeded with total 7. The children handler still returned only the first execution's failed row. Losing all three saves before SQL instead left a running row that the rerun replaced.
 
 [Terminating the tree root](durability.md#two-closed-workflows-still-marked-running) closed both Temporal executions while both partition records still said running. Canceling the root instead left both records canceled.
+
+## 2026-12-31 · A decline got HTTP 200 after the next gate opened
+
+[Two approvals and a delayed vote](durability.md#two-successful-replies-for-one-approval)
+
+Both opposing votes received 200 while the worker was offline. Run detail stayed identical. The first delivered vote won. A decline checked at gate one and sent during gate two also received 200, while a fresh submission for gate one received 409. Neither decided gate two.
