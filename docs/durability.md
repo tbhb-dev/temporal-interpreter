@@ -470,3 +470,19 @@ Before starting a worker, commit the old command and send its ID. Change the wai
 **Implication for Studio.** Show received or accepted while waiting for the decision. Resolve a disconnected caller by matching the complete command to its stored receipt. Display the current generation and digest beside stale decisions. For a wait already owned by a database record, the inbox can acknowledge intake during worker downtime and preserve conflicts across executions. An Update can expose progress through a query when the worker is available. Neither path here changes Studio or grants publication authority.
 
 **Limits.** One synthetic invocation, one workflow chain per path and a fixed clock. The Update carries only the applied command across rollover. The inbox keeps every payload and terminal result. These examples use explicit wake delivery and controlled rollover after processing. They do not test lost signals during rollover, inbox recovery scans, retention, authorization or latency under contention.
+
+### A wake buffered behind rollover
+
+The [rollover probe](../cmd/server/inbox_rollover_test.go) isolates delivery from the approval predicate above. Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestInboxRollover$'`. Commit one pending command. Before polling the first workflow task, send the signals in the order below. The test workflow immediately continues as new on roll and deliberately leaves any trailing signals unread. Inspect the closed history, scan the table once and send a fresh wake for a pending row to the current execution.
+
+| Signals in old history | Old activities scheduled | Scan found pending | Activity attempts across both runs | Committed effects |
+| --- | ---: | --- | ---: | ---: |
+| yes, roll | 1 | No | 1 | 1 |
+| roll, yes | 0 | Yes | 1 | 1 |
+| roll alone | 0 | Yes | 1 | 1 |
+| roll, yes and lose recovery result | 0 | Yes | 2 | 1 |
+| Same loss with blind retry | 0 | Yes | 2 | 2 |
+
+Temporal accepted the wake behind roll. The SDK warned about an unhandled signal. To the database scanner that trace looked identical to no wake at all. Retiring the row as soon as signaling succeeds would lose work. Keep it discoverable through application and include the receipt in the local effect's transaction.
+
+Here the effect is one PostgreSQL increment. Guarding it with `applied=0` made the retry harmless after a post-commit error. A local receipt cannot make a separate remote effect atomic. The scanner handles one row at an explicit barrier. This leaves continuous dispatch, competing scanners and destination-side reconciliation outside the test.
