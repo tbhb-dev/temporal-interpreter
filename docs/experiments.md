@@ -23,6 +23,34 @@ Can a first-success race expand into ordinary branches and registered operations
 
 **Still open.** The reducer models replies, not external writes. The [Temporal driver](../internal/runtime/scope.go) requests cancellation when leaving the race. That does not establish when B observes it. The [current compiler](../internal/ir/parallel.go) restricts which operations can race directly. Compare the two implementations with an independently recorded write before drawing a conclusion about the language.
 
+### Can a publication permit expire safely?
+
+The [withdrawal experiment](afakt-gaps.md#two-tests-for-independent-work) asks when an external write begins. Suppose a yes from `MayWrite` authorizes one publish request at tick 0. Withdrawal commits at 1. The permit expires at 5. At 6, a fully current destination read sees every commit through tick 6. Assume no other outstanding work and no further checks once the read shows absence. These are proposed rules in a model, with no real registry or Temporal worker involved.
+
+| Worker checks expiry | Sends | Destination commits | Observed with worker expiry |
+| --- | --- | --- | --- |
+| 7 | — | — | Renewal refused because withdrawal already committed |
+| 4 | 7 | 8 | Worker stalled after its check. Release closed at 6 and missed the write |
+| 4 | 4 | 8 | Request was already in transit. Release closed at 6 and missed the write |
+
+Reproduce with Python 3. Each triple gives the planned times absent a refusal.
+
+```sh
+python3 - <<'PY'
+from itertools import combinations_with_replacement
+times = list(combinations_with_replacement(range(2, 11), 3))
+late = [(check, send, commit) for check, send, commit in times if commit > 6]
+missed = [t for t in late if t[0] < 5]
+print(len(times), len(late), len(missed))
+assert (7, 7, 8) in late and (7, 7, 8) not in missed
+assert (4, 7, 8) in missed and (4, 4, 8) in missed
+PY
+```
+
+Observed `165 130 78`. Of 165 schedules, 130 allowed an unseen late write without expiry and 78 still did with expiry. These counts depend on the chosen ticks and say nothing about production probabilities.
+
+Expiry reduces stale dispatches. It cannot establish absence at the destination. Even an extra read at 10 catches a commit at 8 and misses one at 11. For a hard guarantee, test whether the destination can atomically reject an obsolete generation at commit, including when withdrawal finds nothing to remove. Otherwise keep uncertain writes visible to reconciliation after withdrawal. The draft still needs to say who checks them and when that responsibility ends.
+
 ## 2026-12-30 · First walking skeleton
 
 This repository is independent of afakt. The question is whether a typed, executable graph is a good way to describe factory behavior. There is no dependency on afakt's architecture, deployment model, tooling or source tree. The graphs here are experiments. No proposed change to afakt follows automatically.
