@@ -342,3 +342,30 @@ At 05:44 UTC all sixteen checks passed together in `.local/durable-sixteen.log` 
 On December 31 the worker for queue `durable1798694682709306000` stopped at 05:24:46 UTC. The test observed TimerFired before restarting the worker at 09:44:43 UTC. The replacement issued exactly one reminder. The sweep recovered a withdrawal committed without a wake. The Question ended Withdrawn across four Temporal runs with zero pending commands. `TestDeadlineAcrossWorkerLoss` passed in 15,603.68 seconds (`.local/durable-soak.log`). This exercised worker loss while the test supervisor, Temporal and PostgreSQL stayed available.
 
 The scheduled follow-up ran once in a workspace without this checkout and paused. It made no changes. The local outage test ran independently. The additional checks in item 3 above remain open.
+
+### Read-only evidence report
+
+[Query and integration test](../internal/runtime/retention_report_test.go)
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^TestRetentionReport$'
+```
+
+Four exclusive fixture objects in RustFS, two initial Temporal chains sharing a patch, a late third chain and ten read-only PostgreSQL snapshots. Each chain registers the reference before submitting its start. Its queue waits for a worker, then rolls over once and verifies the same patch from an activity. The harness records closure only after seeing the new run ID and expected digest. The clock and retention windows are synthetic.
+
+For each consumer compute its close tick plus the longest of its namespace, replay and recovery windows. Keep the largest deadline across consumers. An open reference, hold or upload takes precedence. Unknown ownership never makes an object a candidate. For a known abandoned upload with no references, wait three ticks from confirmed abandonment. That confirmation is injected. A missing reference alone does not prove abandonment.
+
+| Tick | Shared patch | Reason |
+| --- | --- | --- |
+| 0 | live | A and B registered before either worker starts |
+| 4 and 5 | live | A closed at 1, B still open |
+| 11 and 14 | window | B closed at 7 with four ticks to retain. A's fourteen-tick replay window still applies |
+| 15 | candidate | A's deadline reached |
+| 16 | live | C arrived after the candidate report |
+| 23 | window | C closed at 17 with seven ticks for recovery |
+| 24 | hold | An independent hold remains |
+| 24 again | candidate | Hold released |
+
+The orphan fixture began as an upload, was marked abandoned at tick 2, stayed in grace at 4 and appeared as an orphan at 5. A separate in-flight upload and an object of unknown ownership stayed protected in all ten reports. The test verified all four bodies after the final report. Only teardown removes the keys created exclusively for that run.
+
+The query sees only an explicit inventory and temporary reference records. It neither scans the shared bucket nor discovers all consumers. It tests explicit patch references, not SDK storage claims. The late reader demonstrates why a report is insufficient authority for deletion. A separate candidate grace period, writer coordination and recovery from a crash between storage and metadata changes still need testing.

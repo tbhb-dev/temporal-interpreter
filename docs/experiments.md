@@ -407,3 +407,9 @@ A joined read waited on the owner while the other transaction retired the inbox 
 [Claim and launch comparison](simulators.md#which-reasons-survive-until-launch)
 
 After a green rerun, the review attached to a CI repair could still require work. A late dismissal left only the job. Comparing the complete active set at launch stopped obsolete work and refused to silently absorb a new finding. A separate decision recovered the three changed cases with surviving work. Launches here are PostgreSQL rows.
+
+## 2026-12-31 · A cleanup candidate became live again
+
+[Read-only report and timeline](durability.md#read-only-evidence-report)
+
+The first of two chains closed earlier but controlled the later deadline. A third chain registered after the shared patch appeared as a candidate, read it across rollover and extended retention. A known abandoned upload passed its grace period while unknown ownership stayed protected. All four fixture bodies verified after the report.
