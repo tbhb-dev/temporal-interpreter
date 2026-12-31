@@ -46,6 +46,9 @@ func (p *Program) scoped(n *node) error {
 	// Keep child histories bounded and side effects confined to the parent.
 	end := false
 	for _, part := range n.Body.Nodes {
+		if part.Subscribe != "" {
+			return fmt.Errorf("a subscription must be at the workflow entry")
+		}
 		switch part.Kind {
 		case "script", "branch":
 		case "end":

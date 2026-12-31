@@ -29,7 +29,7 @@ func (s *server) webhook() http.Handler {
 			return
 		}
 		if r.Header.Get("X-GitHub-Event") != "issues" {
-			w.WriteHeader(204)
+			s.acceptPull(w, r, raw)
 			return
 		}
 		var event struct {

@@ -90,10 +90,10 @@ Every listener binds to loopback. The UI uses Vite's same-origin proxy to reach 
 | 8092 | Go broker | Read-only issue requests for the test repo |
 | 7233, 8233 | Temporal CLI | Workflow service and UI |
 | 55432 | PostgreSQL | Revisions, runs and execution events |
-| 4222 | NATS | Live notifications, agent chunks and follow-up prompts |
+| 4222 | NATS | PR wakes, live notifications, agent chunks and follow-up prompts |
 | 19000, 19001 | RustFS | S3 API and console, workflow-io bucket |
 
-The public receiver handles signed `issues.opened` events for `tbhb-dev/temporal-interpreter-test` only. It always starts the bundled research example with the fixture provider. Editing a draft in the browser cannot change the public trigger. The app is also installed on the engine repo, whose events are ignored.
+The public receiver accepts signed deliveries only for `tbhb-dev/temporal-interpreter-test`. Opening an issue starts the fixture research example. Pull changes, completed Actions jobs and submitted or dismissed reviews drive the [pull owner](docs/afakt-pull.md#dispatching-a-pull-wake). The server pins the bundled graph for each PR. Editing a draft in the browser cannot change a public trigger. Webhooks can prepare fixture repairs only. An operator can explicitly [request a local Codex patch](docs/afakt-pull.md#one-local-repair).
 
 ## Verification
 

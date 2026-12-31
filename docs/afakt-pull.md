@@ -38,7 +38,7 @@ There is a distinction between afakt's [pull model][pulls], which describes aski
 
 ## Routing individual pull events
 
-In [Studio](http://127.0.0.1:5173/) choose **Pull events · v2**, pick an **Event fixture** and try **Verify** or **Run**. The [graph](../examples/pull-events.json) consumes one [normalized observation](../examples/pull-event-inputs.json) per execution. The entry is an ordinary first-match branch over a tagged union. A `case` narrows the type before CEL evaluates the guard and the edge builds its destination input.
+In [Studio](http://127.0.0.1:5173/) choose **Pull events · v2**, pick an **Event fixture** and try **Verify** or **Run**. The [graph](../examples/pull-events.json) consumes one [normalized observation](../examples/pull-event-inputs.json) per pass. The entry is an ordinary first-match branch over a tagged union. A `case` narrows the type before CEL evaluates the guard and the edge builds its destination input.
 
 | Try | Path | Evidence at the destination |
 | --- | --- | --- |
@@ -48,24 +48,38 @@ In [Studio](http://127.0.0.1:5173/) choose **Pull events · v2**, pick an **Even
 | Late CI or Late review | pullEvent → archiveStale | Original evidence for A when the current head is B |
 | Advisory failure, Green job, Approved or Sync | pullEvent → reconcile | Reassess the remaining requirements |
 
-The [routing test](../internal/ir/decision_test.go) covers all twelve inputs. Every leaf stops at a proposed action. There is no live subscription or repair launch in this example. The fixture supplies `head`, `required` and `repairOpen`. A real owner must derive those fields from trusted records. The SHA comparison alone misses A → B → A, dismissed reviews, obsolete job attempts and changes to the plan.
-
-For a live subscription, use the [completed job event](https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_job) so a required failure can be handled while other jobs still run. Normalize a [submitted pull review](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_review) with its state and reviewed commit. Reconcile again on dismissal or a rerun. Display the subscription as an event source with typed edges. The server owns the NATS connection. The compiled graph can reuse the branch above.
-
-**Coalesce wakes, preserve events.** If CI fails and a review requests changes before the owner reads, a single dirty flag cannot describe both reasons. Store each delivery in a per-pull inbox. Drain pending observations in sequence and make each disposition durable. Under the pull lock, verify the current generation and evidence, deduplicate the logical observation and either append a reason to the open repair or reserve one new repair and charge its budget once. Recheck before dispatch. Two callers can both read `repairOpen=false` so a graph guard alone cannot provide this guarantee.
+The [routing test](../internal/ir/decision_test.go) covers all twelve inputs. A manual run stops at the proposed action. The fixture supplies `head`, `required` and `repairOpen`. Only the host’s bundled subscription can reserve work.
 
 ## Dispatching a pull wake
 
-The live [GitHub receiver](../cmd/server/webhook.go) currently handles opened issues. For pulls, try the [Question and Review dispatcher](../cmd/server/v2.go) first. It can signal Temporal directly. NATS is optional.
+The [entry node](../examples/pull-events.json) declares `"subscribe":"github.pull.wake"`. The compiler accepts a literal subject on a top-level branch entry. The server activates only this approved subject from the bundled graph. A saved revision or browser edit never installs a subscriber. The same typed branch works for a manual fixture and for a long-lived owner.
 
-1. After verifying the delivery, commit the delivery ID and affected pull IDs to PostgreSQL. Advance a per-pull dirty sequence in the same transaction. A check event may affect several pulls. A delayed webhook must never set the current head back to an earlier value.
-2. For each dirty pull, dispatch [Signal-with-Start](https://docs.temporal.io/design-patterns/signal-with-start) to `pull/<repository-id>/<number>` with signal `wake`. Supply the pinned graph and stable pull identity as start arguments. A running owner receives the signal. A missing owner starts and reads the same record. Check the record before restarting a closed pull. Use signal-only for a command addressed exclusively to a particular live execution.
-3. If dispatch runs separately, publish the pull key on NATS after commit and let a subscriber perform step 2. A sweep redrives dirty rows even after a successful send. A crash between commit and publish or a signal during close must leave recoverable work. Acknowledge only the observed sequence after reconciliation, preserving newer changes. Independently refresh from the forge to detect events that never reached us.
-4. In the workflow, a [Go signal receive](https://docs.temporal.io/develop/go/workflows/message-passing) consumes the hint. Today [`wait` starts a fresh pass](v2.md#how-a-wake-returns-to-entry). The entry activity reads a typed snapshot. CEL routes from that snapshot. Several hints can share one read because the underlying deliveries are durable.
+1. The [separate listener](../cmd/server/webhook.go) verifies the signature. [Normalization](../internal/pull/event.go) retains the installation ID, repository ID, pull number when present, event identity and routing evidence. The service stores a digest and normalized fields before returning 202. A replay with the same delivery ID and different bytes gets 409.
+2. A [server dispatcher](../cmd/server/pulls.go) requests read-only pull access for the test repo. It reads current state on open, synchronize, close, reopen and [review](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_review) submission or dismissal. For a [completed job](https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_job), GitHub supplies the [pulls associated with the commit](https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit). A single job can affect several pulls. Exact job names in `PULL_REQUIRED_JOBS` count as required. The default is `slugify`. Failure means the job conclusion was `failure`. A failed lookup stays pending for retry.
+3. A [transaction](../internal/pull/inbox.go) pins the first graph revision, records the current head and closed flag, retires obsolete reservations and appends one observation per pull. A repeated job or review ID cannot create another reason. Commit precedes NATS publication. The message contains the owner ID only.
+4. The subscriber rechecks pending work before [Signal-with-Start](https://docs.temporal.io/design-patterns/signal-with-start) on `pull-<repository-id>-<number>`. A five-second database sweep recovers a crash between commit and publish, a lost notification or an ambiguous signal acknowledgment. The applicable tables are in [migration 004](../migrations/004_pulls.sql).
+5. The [Temporal owner](../internal/runtime/pull.go) drains coalesced signals and reads the next unprocessed observation. Each pass starts with fresh slots and the durable trace offset. The interpreter evaluates only branch and end nodes in this graph. A transaction locks the owner, checks generation and trace position, then saves the trace, disposition and repair reservation together. A superseded pass cannot spend the repair budget. The owner sleeps when caught up, exits on confirmed closure and continues as new after 40 iterations.
+6. A stable repair ID identifies the Temporal child. The child prepares a fixture request, including the initial typed reason. Additional evidence attaches to the same reservation even after preparation. The first two affected generations can reserve one repair each. The next records `budgetExhausted`. This is a spike policy. Studio shows the head, generation, reservations, recent dispositions and both reasons under one repair ID.
 
-**While work is running.** The current driver can block on an activity future. For the pull experiment, have the owner use a [selector](https://docs.temporal.io/develop/go/workflows/selectors) over wakes, deadlines and pending work. A wake marks a reread pending. Only the owner advances the interpreter. Drain queued wakes before acting on a completed read and read again if one arrived during it. Guard every privileged effect against fresh versions even if no signal has arrived.
+**Coalesce wakes, preserve events.** The signal carries no review or job data. Draining repeated signals is safe because the inbox stores each observation. The decision to spend a repair attempt is durable even if the worker disappears before scheduling the child. A second event can never grant itself another paid model turn.
 
-For example, B replaces A during a review. Mark eligibility stale immediately. After confirming B, retire A's invocation and request cancellation. Record a late A verdict against A. Reuse an already running B review by operation ID. A duplicate wake must neither spend another review turn nor replenish the repair allowance. Test both orders when a wake and completion are ready together.
+### Reproduce the failure experiment
+
+Run `PULL_INTEGRATION=1 go test -race -count=1 -run TestPullPipeline ./cmd/server` with Compose running. The [test](../cmd/server/pulls_test.go) uses an isolated schema, NATS subject and Temporal task queue. It signs HTTP requests with a test secret and replaces GitHub reads with controlled snapshots. It sends a job failure and a change request concurrently, duplicates both, suppresses the first notification, replaces the worker, advances the head, tries an old result, exhausts the repair budget and closes the PR. No App, agent or tunnel is needed.
+
+### One local repair
+
+Only use this for the test branch that lacks `slugify.mjs` and `slugify.test.mjs`. Check out its exact commit in a separate clone. Set `TEST_REPO` to that clone. Run the following once from the interpreter root with the prepared repair ID and full head SHA from the run detail.
+
+```sh
+.bin/flow propose-slugify "$REPAIR_ID" "$HEAD_SHA" --codex-acp
+```
+
+This explicitly spends a Codex turn using the operator's local login. The [CLI path](../internal/runtime/propose.go) checks the local HEAD and claims a current prepared reservation with failed slugify evidence before starting ACP. It supplies the bounded evidence and host tests, saves `.local/<repair-id>.patch` and applies the patch to a disposable worktree for sandboxed Node checks. It never pushes. An interrupted or ambiguous turn stays claimed for operator investigation. A passing patch still needs a fresh head and policy check before any future publication.
+
+### Limits
+
+This checks the current PR snapshot when processing an observed delivery. It does not poll for webhooks that never arrived. A successful empty commit association currently produces no inbox entry. Job names are a local allowlist, independent of GitHub branch protection. The observed generation changes on head or open-state changes. An unseen intermediate commit, A → B → A, superseded job attempts, dismissed review evidence and plan versions need stronger correlation. The fixture child completes quickly and the owner waits for it. A long-running agent needs a selector over wakes and outstanding work. The current paid command runs separately. The PR trace lives in PostgreSQL and has no RustFS object per step.
 
 ## Six workflows, different lifetimes
 

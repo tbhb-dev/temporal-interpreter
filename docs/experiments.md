@@ -167,3 +167,11 @@ The [replay suite](verification.md#temporal-history-replay) ran locally against 
 Several stored races had both activity results by the time the winner was recorded. To actually exercise cancellation, an isolated local queue ran the selective fixture with a heartbeating server branch and a web branch that waited for server startup. Web won and the service recorded a cancellation request. No provider call was needed. Cleanup after the request remains a separate experiment.
 
 An unconditional test timer broke replay at the first activity. A version marker preserved the older path while the fresh timer test advanced one second. The Go suite, vet and replay race checks passed locally. These captures preserve execution relationships but carry no trustworthy mapping to exact worker commits. Record the producing revision alongside future captures.
+
+## 2026-12-30 · Two deliveries, one repair
+
+[Pull event handling](afakt-pull.md#dispatching-a-pull-wake) now binds the bundled graph to NATS. The first signed local test deliberately had no subscriber. After the sweep, two concurrent reasons and their duplicates produced one prepared child. Replacing the Temporal worker and changing the head retired that reservation. The next job on the old commit took the stale path. A third affected generation exhausted the budget. The integration test passed again with the Go race detector. The Studio run detail returned the expected inbox and repair counts.
+
+The test branch [spike/pull-event-repair](https://github.com/tbhb-dev/temporal-interpreter-test/tree/spike/pull-event-repair) adds just an Actions workflow. Importing the missing slugify module reproduced the failure locally. The App listed the expected subscriptions and its read-only commit lookup succeeded. The GitHub identity used by the workspace PR tool lacked permission to create the draft. No public delivery was verified.
+
+One operator-approved Codex ACP turn used an isolated fixture reservation and the actual branch commit `e3b7180970c2963b452b64190b831e20d54949eb`. Its local proposal applied cleanly and passed the ten host acceptance checks. No repair was pushed. A separate local Studio fixture, `pull-42-8`, shows the NATS path with a simulated push, failed job, requested change and stale result. The two typed reasons share one reservation. The fixture uses no paid turn.

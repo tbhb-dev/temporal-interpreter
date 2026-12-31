@@ -13,11 +13,12 @@ import (
 	"time"
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
+	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
 	"github.com/tbhb-dev/temporal-interpreter/internal/verify"
 )
 
 func usage() {
-	log.Fatal("flow verify SCENARIO [DEFINITION INPUT] | model SCENARIO DEFINITION INPUT | question ID EVENT.json | review ID CHANGE.json | selection ID EVENT.json | interrupt ID EVENT.json | validate FILE | save FILE | revisions | run REVISION INPUT.json [fixture|factory-acp|panel-acp|local-acp|agy-acp|codex-acp|claude-acp|codex|agy|claude] | list | show ID | approve ID STEP | reject ID STEP | cancel ID | steer ID PROMPT")
+	log.Fatal("flow propose-slugify REPAIR_ID HEAD_SHA --codex-acp | verify SCENARIO [DEFINITION INPUT] | model SCENARIO DEFINITION INPUT | question ID EVENT.json | review ID CHANGE.json | selection ID EVENT.json | interrupt ID EVENT.json | validate FILE | save FILE | revisions | run REVISION INPUT.json [fixture|factory-acp|panel-acp|local-acp|agy-acp|codex-acp|claude-acp|codex|agy|claude] | list | show ID | approve ID STEP | reject ID STEP | cancel ID | steer ID PROMPT")
 }
 func file(path string) json.RawMessage {
 	b, err := os.ReadFile(path)
@@ -41,6 +42,22 @@ func main() {
 	path := "/runs"
 	var body any
 	switch a[0] {
+	case "propose-slugify":
+		if len(a) != 4 || a[3] != "--codex-acp" {
+			usage()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		store, err := runtime.Open(ctx, false)
+		if err != nil {
+			log.Fatal(err)
+		}
+		patch, err := store.ProposeSlugify(ctx, a[1], a[2])
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(patch)
+		return
 	case "question", "review", "selection", "interrupt":
 		path += "/" + arg(1) + "/" + a[0]
 		body = file(arg(2))

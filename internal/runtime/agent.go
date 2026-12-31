@@ -44,7 +44,9 @@ func (s *Store) agent(ctx context.Context, t Task, head, prompt, reviewOp string
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				activity.RecordHeartbeat(ctx, t.Call.Step)
+				if activity.IsActivity(ctx) {
+					activity.RecordHeartbeat(ctx, t.Call.Step)
+				}
 			}
 		}
 	}()

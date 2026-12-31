@@ -183,3 +183,20 @@ func TestPullEventRoutes(t *testing.T) {
 		})
 	}
 }
+
+func TestSubscriptionEntry(t *testing.T) {
+	for _, tc := range []struct {
+		index   int
+		subject string
+	}{{0, "github.*"}, {0, "a..b"}, {0, "runs.>"}, {1, "github.pull.wake"}} {
+		g := controlGraph(t, "pull-events")
+		g.Nodes[tc.index].Subscribe = tc.subject
+		raw, err := json.Marshal(g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = Compile(raw, Registry{}); err == nil {
+			t.Fatalf("accepted %q at %d", tc.subject, tc.index)
+		}
+	}
+}

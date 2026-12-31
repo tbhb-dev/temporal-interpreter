@@ -59,6 +59,25 @@ const allProviders = [...reviewProviders, "codex", "claude", "agy"];
 
 export const Route = createFileRoute("/")({ component: Studio, ssr: false });
 type Run = {
+  pull?: {
+    number: number;
+    head: string;
+    generation: number;
+    closed: boolean;
+    inbox: {
+      seq: number;
+      kind: string;
+      disposition: string | null;
+      reason?: string;
+      repair_id?: string;
+    }[];
+    repairs: {
+      id: string;
+      generation: number;
+      status: string;
+      proposal?: { status: string; tests?: string };
+    }[];
+  };
   question?: QuestionRecord;
   review?: Review;
   id: string;
@@ -497,7 +516,10 @@ function Studio() {
                 <i className={r.status} />
               </div>
               <small>
-                {r.id.slice(0, 8)} · {r.status}
+                {r.id.startsWith("pull-")
+                  ? "PR #" + r.id.split("-").at(-1)
+                  : r.id.slice(0, 8)}{" "}
+                · {r.status}
               </small>
               <time>{new Date(r.created).toLocaleString()}</time>
             </button>
@@ -637,6 +659,38 @@ function Studio() {
                     <h4>Run inspector</h4>
                     <code>{id}</code>
                     {active?.detail && <p>{active.detail}</p>}
+                    {active?.pull && (
+                      <>
+                        <h4>
+                          Pull #{active.pull.number} ·{" "}
+                          {active.pull.closed ? "closed" : "listening"}
+                        </h4>
+                        <code>
+                          {active.pull.head.slice(0, 12)} · generation{" "}
+                          {active.pull.generation}
+                        </code>
+                        <h4>Repairs · {active.pull.repairs.length}/2</h4>
+                        {active.pull.repairs.map((r) => (
+                          <div key={r.id}>
+                            <code>{r.id}</code>
+                            <p>
+                              Fixture · {r.status}
+                              {r.proposal && " · Codex " + r.proposal.status}
+                            </p>
+                            {r.proposal?.tests && <pre>{r.proposal.tests}</pre>}
+                          </div>
+                        ))}
+                        <h4>Recent deliveries</h4>
+                        {active.pull.inbox.map((item) => (
+                          <p key={item.seq}>
+                            <b>{item.reason ?? item.kind}</b> →{" "}
+                            {item.disposition ?? "pending"}
+                            <br />
+                            <code>{item.repair_id}</code>
+                          </p>
+                        ))}
+                      </>
+                    )}
                     {active?.review && (
                       <ReviewPanel
                         r={active.review}
@@ -733,6 +787,7 @@ function Studio() {
                     )}
                     {active &&
                       !active.question &&
+                      !active.pull &&
                       !["completed", "canceled", "failed", "rejected"].includes(
                         active.status,
                       ) && (

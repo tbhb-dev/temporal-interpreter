@@ -22,6 +22,7 @@ type Graph struct {
 	Nodes   []Node            `json:"nodes"`
 }
 type Node struct {
+	Subscribe   string               `json:"subscribe,omitempty"`
 	Mode        string               `json:"mode,omitempty"`
 	Groups      map[string]Condition `json:"groups,omitempty"`
 	Exit        string               `json:"exit,omitempty"`
@@ -116,6 +117,16 @@ func compile(g Graph, reg Registry, loopBody bool) (*Program, error) {
 		n := &node{Node: s, result: s.Input, path: fmt.Sprintf("/nodes/%d", i)}
 		if !ident.MatchString(n.ID) || p.nodes[n.ID] != nil {
 			return nil, fmt.Errorf("%s: invalid or duplicate node %q", n.path, n.ID)
+		}
+		if n.Subscribe != "" {
+			if n.ID != g.Entry.To || n.Kind != "branch" || len(n.Subscribe) > 128 {
+				return nil, fmt.Errorf("%s: subscribe needs a branch entry and literal subject", n.path)
+			}
+			for _, part := range strings.Split(n.Subscribe, ".") {
+				if !ident.MatchString(part) {
+					return nil, fmt.Errorf("%s: invalid subscription subject", n.path)
+				}
+			}
 		}
 		if n.Exit != "" && (!loopBody || n.Kind != "end" || n.Exit != "break" && n.Exit != "continue") {
 			return nil, fmt.Errorf("%s: break and continue require a loop body end", n.path)

@@ -71,6 +71,7 @@ export type RouteSpec = {
 };
 export type EdgeSelection = { source: string; key: string };
 export type Step = {
+  subscribe?: string;
   mode?: "first" | "all";
   groups?: Record<string, Condition>;
   exit?: "break" | "continue";
@@ -200,7 +201,11 @@ function CardNode({ data, selected }: NodeProps<Card>) {
       <div>
         <strong>{step.id}</strong>
         <small>
-          {data.handler ? "on " + data.handler : step.kind}{" "}
+          {step.subscribe
+            ? "NATS · " + step.subscribe
+            : data.handler
+              ? "on " + data.handler
+              : step.kind}{" "}
           {step.mode && " · " + step.mode} {data.exit && " · " + data.exit}
           {step.concurrency && "× " + step.concurrency}{" "}
           {step.maxVisits

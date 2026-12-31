@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,6 +24,7 @@ import (
 )
 
 type server struct {
+	pulls *pulls
 	*runtime.Store
 	temporal client.Client
 	example  engine.Definition
@@ -54,6 +56,9 @@ func main() {
 		log.Fatal(err)
 	}
 	if len(s.secret) > 0 {
+		if err = s.subscribePulls(); err != nil {
+			log.Fatal(err)
+		}
 		go serve("127.0.0.1:8091", s.webhook())
 	} else {
 		log.Print("webhooks disabled (no secret)")
@@ -271,7 +276,14 @@ func (s *server) api() http.Handler {
 	mux.HandleFunc("GET /api/revisions", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT * FROM revisions ORDER BY created DESC LIMIT 50) r"))
 	mux.HandleFunc("GET /api/runs", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT runs.*,revisions.name FROM runs JOIN revisions ON revision=revisions.id ORDER BY runs.created DESC LIMIT 100) r"))
 	mux.HandleFunc("GET /api/runs/{id}", s.query(`SELECT to_json(r) FROM (
- SELECT runs.*,revisions.definition,(SELECT state FROM questions WHERE run_id=runs.id) AS question,(SELECT state FROM reviews WHERE run_id=runs.id) AS review,coalesce((SELECT json_agg(payload ORDER BY step,created) FROM events WHERE run_id=runs.id),'[]') AS events
+ SELECT runs.*,revisions.definition,
+ (SELECT to_json(p) FROM (SELECT o.number,o.head,o.generation,o.closed,
+   coalesce((SELECT json_agg(j ORDER BY j.seq DESC) FROM (
+    SELECT i.seq,i.input->>'tag' AS kind,i.disposition,i.reason->>'tag' AS reason,i.repair_id
+    FROM pull_inbox i WHERE i.run_id=o.run_id ORDER BY i.seq DESC LIMIT 30) j),'[]') AS inbox,
+   coalesce((SELECT json_agg(r ORDER BY r.generation DESC) FROM pull_repairs r WHERE r.run_id=o.run_id),'[]') AS repairs
+  FROM pull_owners o WHERE o.run_id=runs.id) p) AS pull,
+ (SELECT state FROM questions WHERE run_id=runs.id) AS question,(SELECT state FROM reviews WHERE run_id=runs.id) AS review,coalesce((SELECT json_agg(payload ORDER BY step,created) FROM events WHERE run_id=runs.id),'[]') AS events
  FROM runs JOIN revisions ON revision=revisions.id WHERE runs.id=$1) r`))
 	mux.HandleFunc("POST /api/runs/{id}/question", s.questionEvent)
 	mux.HandleFunc("POST /api/runs/{id}/review", s.reviewEvent)
@@ -297,6 +309,10 @@ func (s *server) api() http.Handler {
 		send(w, d)
 	})
 	mux.HandleFunc("POST /api/runs/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.PathValue("id"), "pull-") {
+			http.Error(w, "pull ownership follows the forge", 409)
+			return
+		}
 		if err := s.temporal.CancelWorkflow(r.Context(), r.PathValue("id"), ""); err != nil {
 			fail(w, err)
 			return

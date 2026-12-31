@@ -17,7 +17,7 @@
     "ChangesRequested": {"record": {"review": "ReviewSubmitted"}}
   },
   "nodes": [
-    {"id":"pullEvent","kind":"branch","input":"PullEvent","routes":[
+    {"id":"pullEvent","kind":"branch","subscribe":"github.pull.wake","input":"PullEvent","routes":[
       {"case":"Pushed","to":"refreshHead"},
       {"case":"JobCompleted","when":"out.checked != out.head","to":"archiveStale"},
       {"case":"ReviewSubmitted","when":"out.reviewed != out.head","to":"archiveStale"},
