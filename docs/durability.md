@@ -531,3 +531,21 @@ VISIBILITY_INTEGRATION=1 mise x aqua:temporalio/cli@1.9.1 -- go test -race -coun
 The last row surprised us. The predecessor's query handler read the same variable the workflow changed while preparing its successor. The new value appeared on the old run even though only the successor accepted the command. A query by run ID does not reconstruct an earlier decision point. Preserve historical receipts and their subject separately.
 
 For Studio, use a filtered list to discover candidates and show which run supplied a diagnostic query. Keep a timed-out query distinct from an absent wait. Present the business receipt against the submitted generation even when another run is current. The fixture uses the [approval decision function](../cmd/server/approval_update_test.go), a separate probe workflow and no Studio changes. It waits for known list results and does not measure index propagation latency.
+
+## Can Studio reconstruct a Question receipt?
+
+Run [TestQuestionReceipt](../cmd/server/question_receipt_test.go) with Compose up and `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestQuestionReceipt$'`. This calls the actual Question store directly in a fresh schema. The [HTTP handler](../cmd/server/v2.go) returns the freshness flag from Submit as accepted. A fresh submission can still be rejected by AcceptAnswer.
+
+Open a reserved Question. Two identical answers lack the required local presence. Give them distinct delivery IDs. Process the first to rejection. Receive the second, then withdraw before its AcceptAnswer call can commit. That call returns Superseded. Withdraw removes the pending candidate. Repeat with the IDs exchanged.
+
+| Order | Receipt for a | Receipt for b | Latest state |
+| --- | --- | --- | --- |
+| a then b | Rejected | Withdrawn | Withdrawn |
+| b then a | Withdrawn | Rejected | Withdrawn |
+| Valid a then valid replacement b, same text | Applied | Applied | Answered |
+
+The first two cases produced **identical evidence** when comparing the Question state and dirty flag, deliveries by ID, effect results by token and wakes by sequence. The comparison ignores run IDs and clock fields. Delivery rows retain both payloads. Their keys do not establish order. Candidate identity disappears before the store saves the settled state. The effect snapshot omits it too. A viewer cannot reliably assign the rejection to a delivery from those records alone.
+
+A test-only trigger retained the prior candidate ID as it disappeared and recorded the outcome in the same transaction. The two orders now differed. Repeating submissions and replaying the same activity token produced no extra receipt. A forced receipt key collision rolled back acceptance. The candidate remained pending at answer version zero, with no wake or acceptance effect. Removing the injected collision allowed the same activity to succeed and the second valid command to replace the answer.
+
+This covers answer candidates and a withdrawal during validation. A production receipt would need a reason and the relevant subject and answer versions. The experiment adds no migration, listener or UI. It gives no basis for inventing missing historical outcomes.

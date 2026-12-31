@@ -534,3 +534,9 @@ A late write for the correct review ID overrode a newer negative conclusion. A s
 [Three visibility and rollover probes](durability.md#which-run-is-waiting-for-approval)
 
 A wait category survived rollover and remained searchable after approval unless explicitly cleared. Updating the old run variable while building the next input made a pinned query on the predecessor show the successor's digest. Passing a separate value preserved the old digest. Only the successor had the applied receipt.
+
+## 2026-12-31 · Which answer was rejected?
+
+[Exchange two command IDs and compare durable state](durability.md#can-studio-reconstruct-a-question-receipt)
+
+The normalized Question records were identical after a rejection and withdrawal in either command order. Recording the candidate ID as it disappeared distinguished the outcomes. A receipt collision rolled back the answer and left the command pending for retry.
