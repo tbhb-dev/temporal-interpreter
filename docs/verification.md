@@ -68,6 +68,23 @@ The historical results drove the same decisions in both mutations. An activity r
 
 All 26 InvokeV2 calls across the ten completed histories matched on the current implementation. The sleeping prefix is also checked. Canceled startup uses the separate SDK-only test. This comparison omits other commands, retry policy and the code behind the registered operations. It cannot establish whether an external service would accept a request.
 
+### A parent can replay with a different child definition
+
+[Compare four parent and child history pairs](../internal/runtime/replay_child_test.go) with `go test -race -count=3 -v ./internal/runtime -run '^TestReplayChildBoundary$'`.
+
+For the contest stage and three loop visits, pair each parent initiation with its completion by event ID. Match the completed child's workflow and run IDs to its own history. Check the logical run, scope, canonical graph revision, input and pass limit across the handoff. Compare the child's returned result, including loop exit, with the result received by the parent. All four saved pairs agreed. The original parent code also reproduced the four starts.
+
+Change only the loop body's increment from one to two inside a test worker. Replay that parent and run the same worker afresh in the SDK test environment with the original captured input and the real script operation.
+
+| Worker | Parent replay result | Child starts with changed revision during replay | Fresh result |
+| --- | ---: | ---: | ---: |
+| Original | 3 | 0 of 3 | 3 |
+| Increment by two | 3 | 3 of 3 | 4 |
+
+The changed replay passed SDK, route, InvokeV2 and final value comparisons. The parent had no direct InvokeV2 calls. Its children supplied the saved results. Replaying the original children separately would still use the old definitions from their own starts. Comparing what the candidate parent now sends across the boundary exposed the change. The different fresh result shows why that distinction matters.
+
+The mutation deliberately replaces a pinned definition in memory. The normal interpreter does not do this. The test covers completed Scoped calls in the two captures and uses an in-memory test worker for fresh results. It does not cover failed children or compare child scheduling options.
+
 ## Reading a result
 
 | Result | What was checked |

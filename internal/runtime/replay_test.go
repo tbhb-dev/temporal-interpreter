@@ -49,9 +49,10 @@ func recordedStep(e Event) replayStep {
 
 type replayTrace struct {
 	interceptor.WorkerInterceptorBase
-	steps  []replayStep
-	calls  []replayCall
-	result any
+	steps    []replayStep
+	calls    []replayCall
+	children []childStart
+	result   any
 }
 
 type replayInbound struct {

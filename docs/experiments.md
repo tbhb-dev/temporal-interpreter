@@ -564,3 +564,9 @@ A fresh ReadQuestion activity and a rejected replacement both moved an older ans
 [Two negative controls on the saved Review history](verification.md#same-routes-and-result-different-activity-inputs)
 
 Changing the logical run ID altered four activity calls. Replacing the subject altered two. Both mutations preserved SDK compatibility, route traces and the final result. The replay suite now compares the target, token, operation and typed input of InvokeV2 calls against the histories.
+
+## 2026-12-31 · Child code changed under a compatible parent replay
+
+[Cross-check child definitions at dispatch](verification.md#a-parent-can-replay-with-a-different-child-definition)
+
+Incrementing by two instead of one left the saved loop replay at 3 but produced 4 with fresh children. The parent replay sent a different graph revision on all three starts. All four unmodified parent and child pairs agreed on IDs, inputs and results.
