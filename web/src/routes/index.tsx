@@ -16,6 +16,7 @@ import { json } from "@codemirror/lang-json";
 import change from "../../../examples/change.json";
 import issue from "../../../examples/issue.json";
 import { Verify } from "../verify";
+import { subscribe } from "../events";
 import { ReviewPanel, type Review } from "../review";
 import selective from "../../../examples/selective.json";
 import selectiveInput from "../../../examples/selective-input.json";
@@ -255,14 +256,13 @@ function Studio() {
           })
           .catch(error);
     }
-    const feed = new EventSource("/api/events");
-    feed.onopen = () => {
-      online(true);
-      refresh();
-    };
-    feed.onerror = () => online(false);
-    feed.onmessage = (e) => {
-      const { subject, data } = JSON.parse(e.data);
+    const unsubscribe = subscribe((value) => {
+      if (typeof value === "boolean") {
+        online(value);
+        if (value) refresh();
+        return;
+      }
+      const { subject, data } = JSON.parse(value);
       if (subject === "runs." + id + ".output") stream((s) => s + data);
       const prefix = "runs." + id + ".output-";
       if (subject.startsWith(prefix)) {
@@ -270,12 +270,12 @@ function Studio() {
         setStreams((old) => ({ ...old, [seat]: (old[seat] ?? "") + data }));
       }
       if (subject.endsWith(".events")) refresh();
-    };
+    });
     refresh();
     const timer = setInterval(refresh, 5000);
     return () => {
       current = false;
-      feed.close();
+      unsubscribe();
       clearInterval(timer);
     };
   }, [id]);

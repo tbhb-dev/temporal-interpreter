@@ -195,3 +195,11 @@ The replacement was marked ready. The repository merge tool checked `--expect-he
 The commit for PR #3 carried the outer Codex session's Git attribution. The earlier ACP client discarded its sessions. We cannot reconstruct the builder or reviewer launches from their text. That run remains historical evidence, with no retroactive approval.
 
 Setup-only sessions with the installed adapters reported Codex ACP 2.18.0 with `gpt-6.3-astra` and low effort, Claude ACP 0.120.1 with `default` for both fields, and Antigravity ACP 1.6.6 with `gemini-4-neon` and high effort. The Claude usage fallback was tested with a synthetic completed-turn transcript. No paid turn was needed. A synthetic message passed the installed `tbhbdev identity trailer` and `identity check` commands. The hooks retained the ACP line and added the outer session as a second author. The [local review fixture](http://127.0.0.1:5173/#run/93b47153-09e8-4b06-b8bd-a84b08a4632b) linked its verdict to a PostgreSQL session record without issuing a real trailer.
+
+### A seventh Studio tab stalled before navigation
+
+The run API and HTML responded in under 100 ms while a new Chrome tab hung. In an isolated Chrome profile the first six tabs each held an HTTP/1.1 event stream. The seventh timed out waiting for the document. A separate HTTP client could still connect. Restarting the Go API had also left open browser connections at the Vite proxy without corresponding upstream connections.
+
+Studio now shares one EventSource through a [SharedWorker](../web/src/events.worker.ts). Browsers without that API connect only while visible. The development proxy closes an interrupted downstream stream so EventSource can reconnect. Vite explicitly allows the bundled examples folder because preloaded imports sometimes arrived before Vite discovered them after a restart.
+
+To reproduce, open the same completed run in eight tabs of one browser profile. Check the run inspector and Live indicator in every tab. Close the first tab, reload the last, and start another local fixture. In the isolated retest, tab seven was ready in 506 ms. With five-second polling disabled in the test browser, all seven remaining tabs received the new run in 409 ms.
