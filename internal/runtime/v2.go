@@ -31,9 +31,9 @@ func (s *Store) InvokeV2(ctx context.Context, id string, c ir.Call) (question.Re
 		out, err := script(engine.Node{ID: c.ID, Returns: c.Returns, Code: c.Code}, c.Input)
 		return question.Result{Value: out}, err
 	}
-	if review.IsRead(c.Activity) || c.Input.Tag == "Review" || c.Activity == "TallyPanel" {
-		result, err := review.Execute(ctx, s.DB, id, c, s.judge(id, c))
-		if err == nil && c.Activity == "PanelVote" {
+	if review.IsRead(c.Activity) || c.Input.Tag == "Review" || c.Activity == "TallyPanel" || c.Input.Tag == "FactoryState" || c.Activity == "DecidePatch" {
+		result, err := review.Execute(ctx, s.DB, id, c, s.judge(id, c), s.factory(id, c))
+		if err == nil && (c.Activity == "PanelVote" || c.Activity == "ReviewPatch") {
 			s.NATS.Publish("runs."+id+".events", []byte(c.ID))
 		}
 		return result, err
@@ -42,8 +42,8 @@ func (s *Store) InvokeV2(ctx context.Context, id string, c ir.Call) (question.Re
 }
 
 func activityContext(ctx workflow.Context, c ir.Call) workflow.Context {
-	opts := workflow.ActivityOptions{StartToCloseTimeout: time.Duration(c.Contract.TimeoutSeconds) * time.Second, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: int32(c.Contract.Attempts)}}
-	if c.Activity == "Judge" || c.Activity == "PanelVote" {
+	opts := workflow.ActivityOptions{StartToCloseTimeout: time.Duration(c.Contract.TimeoutSeconds) * time.Second, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: int32(c.Contract.InfraAttempts)}}
+	if c.Activity == "Judge" || c.Activity == "PanelVote" || c.Activity == "BuildPatch" || c.Activity == "FixPatch" || c.Activity == "ReviewPatch" {
 		opts.HeartbeatTimeout = 15 * time.Second
 	}
 	return workflow.WithActivityOptions(ctx, opts)

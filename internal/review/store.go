@@ -119,12 +119,16 @@ func consume(ctx context.Context, tx *sql.Tx, id string, r *Record) error {
 
 type Runner func(context.Context, Record) (Reply, error)
 
-func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (question.Result, error) {
-	if c.Activity == "PanelVote" {
+func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner, patch FactoryRunner) (question.Result, error) {
+	if c.Activity == "PanelVote" || c.Activity == "ReviewPatch" {
 		return vote(ctx, db, id, c, run)
 	}
 	var result question.Result
 	var reply Reply
+	var candidate Evidence
+	var patchError error
+	isPatch := c.Activity == "FetchIssue" || c.Activity == "BuildPatch" || c.Activity == "FixPatch" || c.Activity == "TestPatch"
+	tally := c.Activity == "TallyPanel" || c.Activity == "DecidePatch"
 	// Never hold a row lock across a model turn. The final transaction below
 	// rechecks eligibility against any invalidation committed during the turn.
 	launched := false
@@ -147,15 +151,35 @@ func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) 
 		if err != sql.ErrNoRows {
 			return result, err
 		}
-		if c.Activity == "TallyPanel" {
+		if tally {
 			if r.Stage == "Outdated" {
 				return question.Result{Superseded: true}, nil
 			}
 			if err = r.Tally(c.Input); err != nil {
 				return result, err
 			}
-		} else if !IsRead(c.Activity) && fmt.Sprint(c.Input.Data["seq"]) != fmt.Sprint(r.Seq) && !(launched && r.Stage == "Outdated") {
+		} else if !IsRead(c.Activity) && fmt.Sprint(c.Input.Data["seq"]) != fmt.Sprint(r.Seq) && !(launched && !isPatch && r.Stage == "Outdated") {
 			return question.Result{Superseded: true}, nil
+		}
+		if isPatch && !launched {
+			if !r.CanRun(c.Activity) || r.Factory.Pending != "" {
+				return result, fmt.Errorf("factory effect not eligible")
+			}
+			r.Factory.Pending = c.Token
+			if err = save(ctx, tx, id, r, false); err != nil {
+				return result, err
+			}
+			if err = tx.Commit(); err != nil {
+				return result, err
+			}
+			turn, cancel := context.WithTimeout(ctx, 270*time.Second)
+			candidate, patchError = patch(turn, r)
+			cancel()
+			if ctx.Err() != nil {
+				return result, ctx.Err()
+			}
+			launched = true
+			continue
 		}
 		if c.Activity == "Judge" && !launched {
 			if r.Policy != "" || r.Stage != "Judging" || !r.independent(r.Reviewer) || r.Reviewer == "operator" || r.Current != r.Input.Version {
@@ -179,12 +203,19 @@ func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) 
 				return result, err
 			}
 		}
-		if c.Activity != "TallyPanel" {
+		if isPatch {
+			if r.Factory.Pending != c.Token {
+				return result, fmt.Errorf("lost factory reservation")
+			}
+			if err = r.ApplyPatch(c.Activity, candidate, patchError); err != nil {
+				return result, err
+			}
+		} else if !tally {
 			if err = r.Apply(c.Activity, reply, time.Now().Unix()); err != nil {
 				return result, err
 			}
 		}
-		if c.Activity == "AskOperator" {
+		if c.Activity == "AskOperator" || c.Activity == "AskFactory" {
 			if err = ask(ctx, tx, id, &r); err != nil {
 				return result, err
 			}
@@ -221,6 +252,9 @@ func vote(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (qu
 	if r.Policy == "" || !slices.Contains(seats, seat) {
 		return result, fmt.Errorf("unknown panel seat %s", seat)
 	}
+	if r.Factory != nil && (c.Activity != "ReviewPatch" || c.Input.Data["digest"] != r.Factory.Latest().Digest || !r.Factory.Latest().Passed) {
+		return result, fmt.Errorf("untested or stale patch")
+	}
 	if saved, ok := r.Votes[seat]; ok {
 		if saved.Verdict == "pending" {
 			return result, fmt.Errorf("seat already reserved")
@@ -237,7 +271,7 @@ func vote(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (qu
 		r.Votes = map[string]Reply{}
 	}
 	reply := Reply{"unavailable", "Maker conflict or unknown maker"}
-	if r.eligible(seat) {
+	if r.eligible(seat) || (r.Factory != nil && seat == "codex") {
 		r.Votes[seat] = Reply{Verdict: "pending"}
 		if err = save(ctx, tx, id, r, false); err != nil {
 			return result, err
@@ -245,7 +279,7 @@ func vote(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (qu
 		if err = tx.Commit(); err != nil {
 			return result, err
 		}
-		if r.Provider == "panel-acp" {
+		if r.Provider == "panel-acp" || r.Provider == "factory-acp" {
 			r.Provider = seat + "-acp"
 		}
 		// Leave time for a typed timeout result before Temporal's hard deadline.

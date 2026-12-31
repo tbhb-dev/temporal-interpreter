@@ -25,8 +25,9 @@ type View struct {
 	Due      int64  `json:"due"`
 }
 type Record struct {
-	Policy string           `json:"policy,omitempty"`
-	Votes  map[string]Reply `json:"votes,omitempty"`
+	Factory *Factory         `json:"factory,omitempty"`
+	Policy  string           `json:"policy,omitempty"`
+	Votes   map[string]Reply `json:"votes,omitempty"`
 	View
 	Input    Subject `json:"input"`
 	Provider string  `json:"provider"`
@@ -53,12 +54,12 @@ func Registry() ir.Registry {
 		"ReviewStage": {Enum: []string{"Choosing", "Judging", "Checking", "Asking", "Finished", "Outdated", "Withdrawn"}},
 	}
 	for _, name := range []string{"ReadReview", "ChooseReviewer", "Judge", "CheckVerdict", "AskOperator"} {
-		c := ir.Contract{Input: "Review", Output: "Review", Attempts: 3, TimeoutSeconds: 10, Types: types}
+		c := ir.Contract{Input: "Review", Output: "Review", InfraAttempts: 3, TimeoutSeconds: 10, Types: types}
 		if name == "ReadReview" {
 			c.Input = "Subject"
 		}
 		if name == "Judge" {
-			c.Attempts = 1
+			c.InfraAttempts = 1
 			c.TimeoutSeconds = 300
 		}
 		r.Activities[name] = c
@@ -68,6 +69,9 @@ func Registry() ir.Registry {
 }
 
 func New(v ir.Value, provider string) (Record, error) {
+	if v.Tag == "FactoryIssue" {
+		return newFactory(v, provider)
+	}
 	var a Subject
 	b, err := json.Marshal(v.Data)
 	if err != nil {
@@ -95,6 +99,9 @@ func New(v ir.Value, provider string) (Record, error) {
 	return Record{View: View{Stage: "Choosing", Current: a.Version}, Input: a, Provider: provider}, nil
 }
 func (r Record) Snapshot() ir.Value {
+	if r.Factory != nil {
+		return r.factorySnapshot()
+	}
 	b, _ := json.Marshal(r.View)
 	var data map[string]any
 	if err := ir.Decode(b, &data); err != nil {
@@ -125,7 +132,7 @@ func valid(v string) bool { return v == "approve" || v == "changes" }
 // No activity can turn it back into a verdict on a newer subject.
 func (r *Record) Apply(op string, reply Reply, now int64) error {
 	switch op {
-	case "ReadReview", "ReadPanel":
+	case "ReadFactory", "ReadReview", "ReadPanel":
 		return nil
 	case "ChooseReviewer":
 		if r.Stage != "Choosing" {
@@ -161,6 +168,8 @@ func (r *Record) Apply(op string, reply Reply, now int64) error {
 			r.Failures++
 			r.Stage = "Choosing"
 		}
+	case "AskFactory":
+		return r.askFactory(now)
 	case "AskOperator":
 		if r.Stage != "Asking" {
 			return fmt.Errorf("not asking")
@@ -179,6 +188,12 @@ func (r *Record) Answer(answer string, withdrawn bool) error {
 	}
 	if withdrawn {
 		r.Stage = "Withdrawn"
+	} else if r.Factory != nil {
+		if strings.TrimSpace(answer) == "" {
+			return fmt.Errorf("missing next steps")
+		}
+		r.Stage = "Finished"
+		r.Note = "Operator guidance: " + answer
 	} else {
 		r.Verdict = strings.ToLower(strings.TrimSpace(answer))
 		r.Note = "Operator answer"

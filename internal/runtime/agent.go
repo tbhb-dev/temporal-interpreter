@@ -30,7 +30,7 @@ func (s *Store) research(ctx context.Context, t Task) (string, error) {
 func (s *Store) agent(ctx context.Context, t Task, head, prompt, reviewOp string) (string, error) {
 	isReview := reviewOp != ""
 	topic := "runs." + t.RunID + ".output"
-	if reviewOp == "PanelVote" {
+	if reviewOp == "PanelVote" || reviewOp == "ReviewPatch" {
 		topic += "-" + t.Call.ID
 	}
 	emit := func(chunk string) { s.NATS.Publish(topic, []byte(chunk)) }
@@ -66,12 +66,14 @@ func (s *Store) agent(ctx context.Context, t Task, head, prompt, reviewOp string
 	var cmd *exec.Cmd
 
 	if isReview && t.Provider != "local-acp" {
-		// Live reviewers receive a manifest and an empty cwd, never checkout hooks or project settings.
-		manifest, e := exec.CommandContext(ctx, "git", "-C", repo, "ls-tree", "-rl", head).Output()
-		if e != nil || len(manifest) > 16384 {
-			return "", fmt.Errorf("cannot supply bounded tree manifest")
+		// Live agents receive a manifest or patch text and an empty working directory.
+		if reviewOp == "Judge" || reviewOp == "PanelVote" {
+			manifest, e := exec.CommandContext(ctx, "git", "-C", repo, "ls-tree", "-rl", head).Output()
+			if e != nil || len(manifest) > 16384 {
+				return "", fmt.Errorf("cannot supply bounded tree manifest")
+			}
+			prompt += "\nPinned tree (mode, type, blob, size in bytes, path)\n" + string(manifest) + "\nUse only this manifest. No tools are available. State any limits in note."
 		}
-		prompt += "\nPinned tree (mode, type, blob, size in bytes, path)\n" + string(manifest) + "\nUse only this manifest. No tools are available. State any limits in note."
 		cmd, err = reviewSandbox(ctx, t.Provider, dir, scratch)
 	} else {
 		git := func(args ...string) error {

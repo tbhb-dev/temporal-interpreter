@@ -17,6 +17,11 @@ Track evidence and reproduction steps in [Verification](docs/verification.md). K
 
 ## Design questions and follow-ups
 
+- [ ] Prototype [grouped routes](docs/v2.md#grouped-routes-planned) with nested AND, OR and NOT, shared guards and explicit first-match or all-matches selection. Show the group tree in the edge inspector and trace. Verify typed joins when some branches are skipped.
+- [ ] Add typed [break and continue](docs/v2.md#loop-exits-planned) inside sequential loop bodies. Preserve visit limits, reject out-of-scope exits and check skipped steps on replay.
+- [x] Build [a patch from a GitHub issue](docs/v2.md#software-factory), execute trusted checks, collect two independent approvals and exercise a bounded repair.
+- [x] Separate [service resilience](docs/v2.md#resilience-boundaries) from Temporal infrastructure retries. Exercise Failsafe-go on the issue read and inject recovered, exhausted and denied reads in Verify.
+
 - [x] Try [Question](docs/v2.md#question) first. Register a typed activity, wait for a wake or a timer, reread records, and bound one pass. Test duplicate delivery against a replacement answer.
 - [x] Fan out to the [parallel review panel](docs/v2.md#parallel-review-panel), join named votes and resolve a split through a durable Question.
 - [x] Run [sandboxed ACP reviews](docs/agents.md#tested-macos-sandbox-permissions) with Codex, Claude and agy. Recheck native sessions after adapter upgrades.

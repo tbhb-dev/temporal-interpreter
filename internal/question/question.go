@@ -64,7 +64,7 @@ func Registry() ir.Registry {
 		if name == "ReadQuestion" {
 			input = "Ask"
 		}
-		acts[name] = ir.Contract{Input: input, Output: "Snapshot", Attempts: 3, TimeoutSeconds: 10}
+		acts[name] = ir.Contract{Input: input, Output: "Snapshot", InfraAttempts: 3, TimeoutSeconds: 10}
 	}
 	return ir.Registry{Types: types, Activities: acts}
 }

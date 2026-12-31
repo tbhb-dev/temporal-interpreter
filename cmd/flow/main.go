@@ -17,7 +17,7 @@ import (
 )
 
 func usage() {
-	log.Fatal("flow verify SCENARIO [DEFINITION INPUT] | model SCENARIO DEFINITION INPUT | question ID EVENT.json | review ID CHANGE.json | selection ID EVENT.json | interrupt ID EVENT.json | validate FILE | save FILE | revisions | run REVISION INPUT.json [fixture|panel-acp|local-acp|agy-acp|codex-acp|claude-acp|codex|agy|claude] | list | show ID | approve ID STEP | reject ID STEP | cancel ID | steer ID PROMPT")
+	log.Fatal("flow verify SCENARIO [DEFINITION INPUT] | model SCENARIO DEFINITION INPUT | question ID EVENT.json | review ID CHANGE.json | selection ID EVENT.json | interrupt ID EVENT.json | validate FILE | save FILE | revisions | run REVISION INPUT.json [fixture|factory-acp|panel-acp|local-acp|agy-acp|codex-acp|claude-acp|codex|agy|claude] | list | show ID | approve ID STEP | reject ID STEP | cancel ID | steer ID PROMPT")
 }
 func file(path string) json.RawMessage {
 	b, err := os.ReadFile(path)

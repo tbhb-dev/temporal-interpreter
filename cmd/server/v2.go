@@ -53,6 +53,9 @@ func (s *server) startV2(ctx context.Context, id, revision string, raw json.RawM
 	if err != nil {
 		return err
 	}
+	if provider == "factory-acp" && p.EntryActivity() != "ReadFactory" {
+		return fmt.Errorf("expected factory entry")
+	}
 	if provider == "panel-acp" && p.EntryActivity() != "ReadPanel" {
 		return fmt.Errorf("live panel requires ReadPanel entry")
 	}

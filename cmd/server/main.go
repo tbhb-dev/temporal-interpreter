@@ -94,13 +94,16 @@ func (s *server) save(ctx context.Context, d engine.Definition) (string, error) 
 
 func (s *server) start(ctx context.Context, id, revision string, input engine.Value, provider string) error {
 	switch provider {
-	case "fixture", "panel-acp", "local-acp", "codex", "agy", "agy-acp", "codex-acp", "claude-acp", "claude":
+	case "fixture", "factory-acp", "panel-acp", "local-acp", "codex", "agy", "agy-acp", "codex-acp", "claude-acp", "claude":
 	default:
 		return errors.New("unknown provider")
 	}
 	var raw []byte
 	if err := s.DB.QueryRowContext(ctx, "SELECT definition FROM revisions WHERE id=$1", revision).Scan(&raw); err != nil {
 		return err
+	}
+	if provider == "factory-acp" && (!v2(raw) || input.Tag != "FactoryIssue") {
+		return errors.New("factory-acp requires a factory issue")
 	}
 	if provider == "panel-acp" && (!v2(raw) || input.Tag != "PanelSubject") {
 		return errors.New("panel-acp requires a panel subject")

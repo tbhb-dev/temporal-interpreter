@@ -5,6 +5,7 @@
 | Provider | What happens | Verified |
 | --- | --- | --- |
 | fixture | Returns deterministic text inside the activity | Full run, default for browser and webhook |
+| factory-acp | Codex build, local Node checks and three concurrent patch reviews | One issue completed with independent Claude and agy approvals |
 | local-acp | Node test double reads the detached checkout and counts results from the issue broker | Full run through sandbox, ACP, GitHub App and approval |
 | codex-acp | [Codex ACP 2.18.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.18.0) | Native login and one successful sandboxed Review turn |
 | claude-acp | [Claude Agent ACP 0.120.1](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1) | Native login and a counted sandboxed Review verdict |
@@ -20,6 +21,14 @@ The two upstream adapter releases were checked on 2026-12-30 and pinned in [agen
 Select `codex-acp`, `claude-acp` or `agy-acp` for a live model turn. The server pins the sibling test repository commit before launching. The worker runs `git ls-tree -rl` against that exact commit and sends the subject and a manifest of at most 16 KiB. This includes paths, blob IDs and sizes. The reviewer starts in an empty directory, with no checkout or project hooks. A verdict assesses the manifest and cannot establish source correctness. Keep private data out of this example. The unauthenticated API must stay on loopback. Graph definitions and webhook deliveries cannot choose a live provider.
 
 The [parallel review panel](v2.md#parallel-review-panel) uses the same sandbox per branch. Only the explicit `panel-acp` provider can launch live reviewers there. The API pins one checkout commit for all three. Agent text streams on separate `runs.ID.output-codex`, `runs.ID.output-claude` and `runs.ID.output-agy` subjects. Partial text is transient. Reopening an execution reloads the durable vote and note from PostgreSQL.
+
+### Factory boundary
+
+The [factory](v2.md#software-factory) is restricted to the test repository and issue 1. Run the normal worker with Node 26 on macOS. For live work install the pinned adapters, sign in to each provider and run `mise exec -- .bin/broker` separately. The worker uses the broker for one fixed issue path. No ACP prompt contains the broker key. The worker snapshots the title and body once. An edit to the GitHub issue after that read does not refresh a run.
+
+The builder gets the issue and tests in its prompt and returns a JSON object containing module source. Reviewers get the issue body, test output, base revision and exact patch. Each provider uses its own native login and scratch directory. The host creates both files in a disposable detached Git worktree, refuses existing paths and stores the resulting patch. The fixture replaces issue and agent responses while exercising the same Git and Node path.
+
+Test checks the digest, applies the patch in a fresh checkout and launches Node with the [test sandbox](../internal/runtime/test-js.sb), a minimal environment, a five-second deadline and an 8 KiB output cap. The profile permits reads of the two named files in the checkout. It gives the module no network, provider login or child process access. The module and assertions share a JavaScript process. A hostile implementation could fake the expected output. Keep this experiment scoped to the disposable test repository. A stronger oracle would compare returned values outside the process under test.
 
 ### Tested macOS sandbox permissions
 

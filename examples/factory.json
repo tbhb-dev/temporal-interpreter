@@ -1,0 +1,38 @@
+{
+ "version":2,"name":"Software factory","input":"FactoryIssue","entry":{"to":"readFactory"},"budget":30,
+ "types":{
+   "FactoryIssue":{"record":{"number":"int"}},
+   "FactoryStage":{"enum":["Loading","Building","Testing","Judging","Fixing","Asking","Finished","Withdrawn","Outdated"]},
+   "FactoryState":{"record":{"stage":"FactoryStage","seq":"int","due":"int","fetchAttempts":"int","round":"int","patch":"string","digest":"string","tests":"string","passed":"bool","ready":"bool"}},
+   "Decision":{"enum":["approve","changes","unavailable"]},
+   "Vote":{"record":{"verdict":"Decision","note":"string"}},
+   "Ballot":{"record":{"codex":"Vote","claude":"Vote","agy":"Vote"}}
+ },
+ "nodes":[
+  {"id":"readFactory","kind":"activity","activity":"ReadFactory","input":"FactoryIssue","routes":[
+    {"when":"out.stage == 'Loading'","to":"issue"},
+    {"when":"out.stage == 'Asking'","to":"ask"},
+    {"when":"out.ready","to":"ready"},{"to":"held"}]},
+  {"id":"issue","kind":"activity","activity":"FetchIssue","input":"FactoryState","routes":[
+    {"when":"out.stage == 'Building'","to":"build"},{"to":"ask"}]},
+  {"id":"build","kind":"activity","activity":"BuildPatch","input":"FactoryState","routes":[
+    {"when":"out.stage == 'Testing'","to":"test"},{"to":"ask"}]},
+  {"id":"test","kind":"activity","activity":"TestPatch","input":"FactoryState","routes":[
+    {"when":"out.stage == 'Judging'","to":"panel"},
+    {"when":"out.stage == 'Fixing'","to":"fix"},{"to":"ask"}]},
+  {"id":"panel","kind":"fork","input":"FactoryState","returns":"Ballot","routes":[{"to":"codex"},{"to":"claude"},{"to":"agy"}]},
+  {"id":"codex","kind":"activity","activity":"ReviewPatch","input":"FactoryState","routes":[{"to":"ballot"}]},
+  {"id":"claude","kind":"activity","activity":"ReviewPatch","input":"FactoryState","routes":[{"to":"ballot"}]},
+  {"id":"agy","kind":"activity","activity":"ReviewPatch","input":"FactoryState","routes":[{"to":"ballot"}]},
+  {"id":"ballot","kind":"join","input":"Ballot","routes":[{"to":"decide"}]},
+  {"id":"decide","kind":"activity","activity":"DecidePatch","input":"Ballot","routes":[
+    {"when":"out.ready","to":"ready"},{"when":"out.stage == 'Fixing'","to":"fix"},{"to":"ask"}]},
+  {"id":"fix","kind":"activity","activity":"FixPatch","input":"FactoryState","maxVisits":1,
+    "exhausted":{"to":"ask","send":{"ref":"limit.attempted"}},
+    "routes":[{"when":"out.stage == 'Testing'","to":"test"},{"to":"ask"}]},
+  {"id":"ask","kind":"activity","activity":"AskFactory","input":"FactoryState","routes":[{"to":"sleep"}]},
+  {"id":"sleep","kind":"wait","input":"FactoryState","until":"due"},
+  {"id":"ready","kind":"end","input":"FactoryState"},
+  {"id":"held","kind":"end","input":"FactoryState"}
+ ]
+}

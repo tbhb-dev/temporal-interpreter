@@ -55,10 +55,11 @@ type Binding struct {
 // The host supplies contracts. A graph cannot select a Temporal function,
 // loosen retry limits or redefine the record behind a registered port.
 type Contract struct {
-	ForkResult               Type // When set, every branch of this typed fork must run the same activity.
-	Types                    Types
-	Input, Output            Type
-	Attempts, TimeoutSeconds int
+	ForkResult     Type // When set, every branch of this typed fork must run the same activity.
+	Types          Types
+	Input, Output  Type
+	InfraAttempts  int // Temporal delivery only. Service retries belong inside the activity.
+	TimeoutSeconds int
 }
 type Registry struct {
 	Types      Types
@@ -229,7 +230,7 @@ func (p *Program) kind(n *node, reg Registry) error {
 		}
 	case "activity":
 		c, ok := reg.Activities[n.Activity]
-		if !ok || c.Input != n.Input || !ts.port(c.Output) || c.Attempts < 1 || c.TimeoutSeconds < 1 {
+		if !ok || c.Input != n.Input || !ts.port(c.Output) || c.InfraAttempts < 1 || c.TimeoutSeconds < 1 {
 			return fmt.Errorf("unknown activity or incompatible contract for %q", n.Activity)
 		}
 		schemas := c.Types

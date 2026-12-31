@@ -24,8 +24,8 @@ func v2Example(t *testing.T, name string) map[string]json.RawMessage {
 	if name == "review" {
 		input = "subject"
 	}
-	if name == "panel" {
-		input = "panel-input"
+	if name == "panel" || name == "factory" {
+		input = name + "-input"
 	}
 	if name == "batch" {
 		input = "batch-input"
@@ -51,7 +51,7 @@ func checkV2(t *testing.T, r map[string]json.RawMessage, m *Model) Report {
 
 func TestV2VerificationCoverage(t *testing.T) {
 	covered := map[string]bool{}
-	for _, name := range []string{"fix-loop.v2", "parallel", "question", "question-offer", "review", "contest", "batch", "panel"} {
+	for _, name := range []string{"fix-loop.v2", "parallel", "question", "question-offer", "review", "contest", "batch", "panel", "factory"} {
 		r := v2Example(t, name)
 		var m Model
 		report := checkV2(t, r, &m)
@@ -68,6 +68,9 @@ func TestV2VerificationCoverage(t *testing.T) {
 			}
 		}
 		if name == "parallel" && (report.Outcomes["merge"] == 0 || report.Outcomes["stop"] == 0 || !slices.Contains(report.Covered, "review")) {
+			t.Fatal(report)
+		}
+		if name == "factory" && (report.Outcomes["ready"] == 0 || report.Outcomes["held"] == 0 || !slices.Contains(report.Covered, "fix")) {
 			t.Fatal(report)
 		}
 		if name == "question" && !slices.Contains(report.Covered, "remind") {
@@ -175,5 +178,16 @@ func TestInterruptedStage(t *testing.T) {
 	got := checkV2(t, r, nil)
 	if got.Outcomes["withdrawn"] != 1 || len(got.Trace) != 1 || got.Trace[0].Phase != "interrupted" || got.Trace[0].Output.Data["event"] != "withdraw" {
 		t.Fatal(got)
+	}
+}
+
+func TestFactoryFetchFaultsStopBeforeBuild(t *testing.T) {
+	for _, fetch := range []string{"denied", "exhausted"} {
+		r := v2Example(t, "factory")
+		r["scenario"] = json.RawMessage(`{"effects":{"issue":[{"fetch":"` + fetch + `"}]},"forbid":["build"],"expect":["@waiting"]}`)
+		report := checkV2(t, r, nil)
+		if report.Status != "exhaustive" || report.Outcomes["@waiting"] != 1 || !slices.Contains(report.Covered, "ask") {
+			t.Fatal(fetch, report)
+		}
 	}
 }

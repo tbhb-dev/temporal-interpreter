@@ -12,7 +12,7 @@ import (
 
 var seats = []string{"codex", "claude", "agy"}
 
-func IsRead(op string) bool { return op == "ReadReview" || op == "ReadPanel" }
+func IsRead(op string) bool { return op == "ReadReview" || op == "ReadPanel" || op == "ReadFactory" }
 
 func registerPanel(reg ir.Registry, base ir.Types) {
 	types := maps.Clone(base)
@@ -21,9 +21,10 @@ func registerPanel(reg ir.Registry, base ir.Types) {
 	types["Decision"] = ir.Decl{Enum: []string{"approve", "changes", "unavailable"}}
 	types["Vote"] = ir.Decl{Record: ir.Fields{"verdict": "Decision", "note": "string"}}
 	types["Ballot"] = ir.Decl{Record: ir.Fields{"codex": "Vote", "claude": "Vote", "agy": "Vote"}}
-	reg.Activities["ReadPanel"] = ir.Contract{Types: types, Input: "PanelSubject", Output: "Review", Attempts: 3, TimeoutSeconds: 10}
-	reg.Activities["PanelVote"] = ir.Contract{Types: types, Input: "Review", Output: "Vote", Attempts: 1, TimeoutSeconds: 300, ForkResult: "Ballot"}
-	reg.Activities["TallyPanel"] = ir.Contract{Types: types, Input: "Ballot", Output: "Review", Attempts: 3, TimeoutSeconds: 10}
+	registerFactory(reg, types)
+	reg.Activities["ReadPanel"] = ir.Contract{Types: types, Input: "PanelSubject", Output: "Review", InfraAttempts: 3, TimeoutSeconds: 10}
+	reg.Activities["PanelVote"] = ir.Contract{Types: types, Input: "Review", Output: "Vote", InfraAttempts: 1, TimeoutSeconds: 300, ForkResult: "Ballot"}
+	reg.Activities["TallyPanel"] = ir.Contract{Types: types, Input: "Ballot", Output: "Review", InfraAttempts: 3, TimeoutSeconds: 10}
 }
 
 // The record owns provider selection. Graph edits cannot request a paid turn.
@@ -57,6 +58,9 @@ func (r *Record) Tally(v ir.Value) error {
 	if v.Tag != "Ballot" || r.Policy == "" || r.Stage != "Judging" || r.Input.Version != r.Current || len(votes) != len(seats) || !maps.Equal(votes, r.Votes) {
 		return fmt.Errorf("panel evidence mismatch")
 	}
+	if r.Factory != nil {
+		return r.decidePatch()
+	}
 	approvals := 0
 	complete := true
 	for _, seat := range seats {
@@ -89,6 +93,9 @@ func (r *Record) Tally(v ir.Value) error {
 }
 
 func (r Record) questionText() string {
+	if r.Factory != nil {
+		return r.factoryQuestion()
+	}
 	text := fmt.Sprintf("Review v%d. Reply approve or changes.", r.Input.Version)
 	if r.Policy == "" {
 		return text

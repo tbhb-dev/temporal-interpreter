@@ -4,7 +4,7 @@ A standalone spike for afakt. A Go interpreter executes versioned, typed graphs 
 
 [Work list](TODO.md) · [Workflow verification](docs/verification.md) · [Afakt workflow gaps](docs/afakt-gaps.md)
 
-**[Try IR v2](docs/v2.md)** in Studio under **Examples**. Run a [parallel review panel](docs/v2.md#parallel-review-panel), retire an in-flight review, join two builds and race mirrors, try a bounded batch loop or answer a durable Question. [Fork a simulation](docs/verification.md#interactive-debugger) to change an event at a breakpoint. The [type proposal](docs/types-and-dataflow.md) and [events experiment](docs/asynchronous-events.md) explain the design. V1 remains available for the agent and policy workflow.
+**[Try IR v2](docs/v2.md)** in Studio under **Examples**. Build and download a tested patch in the [software factory](docs/v2.md#software-factory), run a [parallel review panel](docs/v2.md#parallel-review-panel), retire an in-flight review, join two builds and race mirrors, try a bounded batch loop or answer a durable Question. [Fork a simulation](docs/verification.md#interactive-debugger) to change an event at a breakpoint. The [type proposal](docs/types-and-dataflow.md) and [events experiment](docs/asynchronous-events.md) explain the design. V1 remains available for the agent and policy workflow.
 
 **[Open the studio](http://127.0.0.1:5173/) · [Temporal UI](http://127.0.0.1:8233/) · [IR and execution model](docs/interpreter.md) · [Experiment log and handoff](docs/experiments.md) · [Agents and security boundaries](docs/agents.md)**
 
@@ -48,7 +48,7 @@ Run these in separate terminals. Start the server first so goose can apply the m
 pnpm --dir web dev
 ```
 
-For the installed GitHub App, use `mise exec -- .bin/server` instead of the plain server command. Start `mise exec -- .bin/broker` in another terminal for v1 research or the local ACP fixture. [Live v2 reviewers](docs/agents.md#live-review-boundary) use native logins and run without the broker. Keep the worker and UI free of App credentials. The server omits the webhook listener when the secret is unset. The fixture works without a broker, App, tunnel, or sibling checkout.
+For the installed GitHub App, use `mise exec -- .bin/server` instead of the plain server command. Start `mise exec -- .bin/broker` in another terminal for v1 research, the local ACP fixture or a live factory issue read. [Live v2 reviewers](docs/agents.md#live-review-boundary) use native logins and run without the broker. Keep the worker and UI free of App credentials. The server omits the webhook listener when the secret is unset. The research fixture works without a broker, App, tunnel, or sibling checkout. The factory fixture needs the test checkout and macOS sandbox for its real Node tests.
 
 The existing named tunnel and DNS record are already provisioned. Run a connector only when receiving public webhooks. Never point it at the API, UI, or broker.
 

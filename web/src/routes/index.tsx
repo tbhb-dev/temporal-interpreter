@@ -17,6 +17,8 @@ import change from "../../../examples/change.json";
 import issue from "../../../examples/issue.json";
 import { Verify } from "../verify";
 import { ReviewPanel, type Review } from "../review";
+import factory from "../../../examples/factory.json";
+import factoryInput from "../../../examples/factory-input.json";
 import panel from "../../../examples/panel.json";
 import panelInput from "../../../examples/panel-input.json";
 import review from "../../../examples/review.json";
@@ -203,22 +205,31 @@ function Studio() {
     ? raw.input
     : (d?.nodes.find((n) => n.id === d.entry)?.accept[0] ?? "");
 
+  const isFactory = v2 && tag === "FactoryIssue";
   const isPanel = v2 && tag === "PanelSubject";
   const providers = !v2
     ? allProviders
-    : isPanel
-      ? ["fixture", "panel-acp"]
-      : tag === "Subject"
-        ? reviewProviders
-        : ["fixture"];
+    : isFactory
+      ? ["fixture", "factory-acp"]
+      : isPanel
+        ? ["fixture", "panel-acp"]
+        : tag === "Subject"
+          ? reviewProviders
+          : ["fixture"];
   const selectedProvider = providers.includes(provider) ? provider : "fixture";
   const fields = Object.entries(
     (v2 ? raw.types?.[tag]?.record : d?.types?.[tag]) ?? {},
   ).sort(([a], [b]) => a.localeCompare(b));
   const contract = JSON.stringify([tag, fields]);
-  const sample = [issue, change, ask, subject, panelInput, batchInput].find(
-    (v) => v.tag === tag,
-  );
+  const sample = [
+    issue,
+    change,
+    ask,
+    subject,
+    panelInput,
+    factoryInput,
+    batchInput,
+  ].find((v) => v.tag === tag);
   const defaults: Record<string, unknown> = sample?.data ?? {};
   const data = Object.fromEntries(
     fields.map(([key, type]) => {
@@ -305,7 +316,11 @@ function Studio() {
             input: value,
             provider: selectedProvider,
           });
-          if (selectedProvider === "panel-acp") setProvider("fixture");
+          if (
+            selectedProvider === "panel-acp" ||
+            selectedProvider === "factory-acp"
+          )
+            setProvider("fixture");
           open(result.id);
         } else tell("Saved revision " + revision.slice(0, 8));
       } else {
@@ -410,6 +425,7 @@ function Studio() {
                 load(
                   (
                     {
+                      factory,
                       panel,
                       review,
                       batch,
@@ -425,6 +441,7 @@ function Studio() {
             <option value="" disabled>
               Examples
             </option>
+            <option value="factory">Software factory · v2</option>
             <option value="panel">Parallel review panel · v2</option>
             <option value="review">Versioned review · v2</option>
             <option value="contest">Build and race · v2</option>
@@ -514,9 +531,11 @@ function Studio() {
                     </Button>
                     <Button disabled={pending} onClick={() => act("run")}>
                       <PlayIcon />{" "}
-                      {selectedProvider === "panel-acp"
-                        ? "Run live panel"
-                        : "Run"}
+                      {selectedProvider === "factory-acp"
+                        ? "Run live factory"
+                        : selectedProvider === "panel-acp"
+                          ? "Run live panel"
+                          : "Run"}
                     </Button>
                   </>
                 )}
@@ -730,7 +749,7 @@ function Studio() {
                 ) : (
                   <>
                     <h4>Run configuration</h4>
-                    {(!v2 || tag === "Subject" || isPanel) && (
+                    {(!v2 || tag === "Subject" || isPanel || isFactory) && (
                       <label>
                         Agent provider
                         <select
@@ -742,6 +761,19 @@ function Studio() {
                           ))}
                         </select>
                       </label>
+                    )}
+                    {isFactory && (
+                      <>
+                        <p>
+                          {selectedProvider === "factory-acp"
+                            ? "Live · up to eight paid turns. Codex builds a patch for test issue #1. All three reviewers receive the issue, diff and test results."
+                            : "Fixture · the first patch fails the local Node checks. Watch the repair and re-test without calling GitHub or a model."}
+                        </p>
+                        <p>
+                          One repair allowed. Claude and agy must both approve.
+                          Codex is advisory. The patch stays local.
+                        </p>
+                      </>
                     )}
                     {isPanel && (
                       <>

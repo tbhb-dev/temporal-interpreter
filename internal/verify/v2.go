@@ -35,6 +35,8 @@ type injection struct {
 	Command   *question.Event `json:"command,omitempty"`
 }
 type effect struct {
+	Fetch    string              `json:"fetch,omitempty"`
+	Passed   *bool               `json:"passed,omitempty"`
 	Reply    *review.Reply       `json:"reply,omitempty"`
 	Version  int                 `json:"version,omitempty"`
 	Signal   string              `json:"signal,omitempty"`
@@ -190,13 +192,19 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 			}
 			matched = true
 			next := w
+			if w.Review.Factory != nil {
+				factory := *w.Review.Factory
+				factory.Rounds = slices.Clone(factory.Rounds)
+				next.Review.Factory = &factory
+			}
 			next.State = w.State.Fork()
 			inj := s.Inject[c.Step]
 			if inj.After < 0 || inj.After > 31536000 ||
 				inj.Signal != "" && c.Kind != "select" ||
 				inj.Command != nil && !isQuestion ||
 				(inj.Version != 0 || o.Version != 0 || o.Reply != nil) && !isReview ||
-				o.Reply != nil && c.Activity != "Judge" {
+				o.Reply != nil && c.Activity != "Judge" || o.Passed != nil && c.Activity != "TestPatch" ||
+				o.Fetch != "" && c.Activity != "FetchIssue" {
 				return fmt.Errorf("invalid injection or effect at %s", c.ID)
 			}
 			next.Now += inj.After
@@ -334,7 +342,7 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 }
 
 func (o effect) validFor(k string) bool {
-	if o.Visit < 0 || o.Fail && (o.Output != nil || o.Reply != nil) {
+	if o.Visit < 0 || o.Fail && (o.Output != nil || o.Reply != nil || o.Passed != nil || o.Fetch != "") {
 		return false
 	}
 	if o.Output != nil && !slices.Contains([]string{"stage", "try", "loop", "foreach", "script", "race"}, k) {
@@ -347,7 +355,7 @@ func (o effect) validFor(k string) bool {
 		(o.Branches == nil || k == "fork") &&
 		(o.Signal == "" || k == "select") &&
 		(o.Winner == "" || k == "race") &&
-		((o.Reply == nil && o.Version == 0) || k == "activity")
+		((o.Fetch == "" && o.Passed == nil && o.Reply == nil && o.Version == 0) || k == "activity")
 }
 
 func (w *passWorld) receive(e question.Event, f *Frame) (bool, error) {
@@ -451,7 +459,7 @@ func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o
 		if err != nil {
 			return out, "", "", err
 		}
-		if p.EntryActivity() == "ReadPanel" && out.Tag == "Ballot" {
+		if (p.EntryActivity() == "ReadPanel" || p.EntryActivity() == "ReadFactory") && out.Tag == "Ballot" {
 			next.Review.Votes, err = review.Ballot(out)
 			if err != nil {
 				return out, "", "", err
@@ -473,9 +481,38 @@ func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o
 				}
 				reply = *o.Reply
 			}
-			if c.Activity == "TallyPanel" {
+			switch c.Activity {
+			case "TallyPanel", "DecidePatch":
 				err = next.Review.Tally(c.Input)
-			} else {
+			case "FetchIssue":
+				ev := review.Evidence{Title: "Simulated issue", Attempts: 1}
+				var cause error
+				switch o.Fetch {
+				case "":
+				case "recovered":
+					ev.Attempts = review.IssueAttempts
+				case "exhausted":
+					ev.Attempts = review.IssueAttempts
+					cause = fmt.Errorf("temporary issue read failure")
+				case "denied":
+					cause = fmt.Errorf("issue broker HTTP 403")
+				default:
+					return out, "", "", fmt.Errorf("unknown fetch outcome %q", o.Fetch)
+				}
+				err = next.Review.ApplyPatch(c.Activity, ev, cause)
+			case "BuildPatch", "FixPatch", "TestPatch":
+				var ev review.Evidence
+				if c.Activity == "TestPatch" {
+					if o.Passed == nil {
+						return out, "", "", fmt.Errorf("missing test outcome")
+					}
+					ev.Digest, _ = c.Input.Data["digest"].(string)
+					ev.Passed, ev.Tests = *o.Passed, "Simulated acceptance checks"
+				} else {
+					ev.Source, ev.Patch, ev.Digest = "module", "diff", fmt.Sprintf("candidate-%d", c.Step)
+				}
+				err = next.Review.ApplyPatch(c.Activity, ev, nil)
+			default:
 				err = next.Review.Apply(c.Activity, reply, next.Now)
 			}
 			if err != nil {

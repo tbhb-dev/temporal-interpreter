@@ -1,0 +1,13 @@
+(version 1)
+(deny default)
+(import "system.sb")
+; One trusted runner and a generated module. No adapter, home, subprocess or network.
+(allow process-exec (literal (param "NODE")))
+(allow sysctl-read)
+(allow file-map-executable (literal (param "NODE")) (subpath "/System") (subpath "/usr"))
+(allow file-read-metadata)
+(allow file-read* (literal (param "NODE")) (subpath "/System") (subpath "/usr")
+ (subpath "/private/etc") (subpath "/dev") (literal (param "WORK"))
+ (literal (string-append (param "WORK") "/slugify.mjs"))
+ (literal (string-append (param "WORK") "/slugify.test.mjs")))
+(allow file-write* (literal "/dev/null"))

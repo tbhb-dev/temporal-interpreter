@@ -1,0 +1,15 @@
+{
+ "expect":["ready","held"],
+ "effects":{
+   "issue":[{},{"fetch":"recovered"},{"fetch":"exhausted"},{"fetch":"denied"}],
+   "test":[{"passed":false},{"passed":true}],
+   "panel":[
+     {"branches":{"codex":{"tag":"Vote","data":{"verdict":"approve","note":"Simulated vote"}},"claude":{"tag":"Vote","data":{"verdict":"changes","note":"Simulated vote"}},"agy":{"tag":"Vote","data":{"verdict":"changes","note":"Simulated vote"}}}},
+     {"branches":{"codex":{"tag":"Vote","data":{"verdict":"approve","note":"Simulated vote"}},"claude":{"tag":"Vote","data":{"verdict":"approve","note":"Simulated vote"}},"agy":{"tag":"Vote","data":{"verdict":"approve","note":"Simulated vote"}}}},
+     {"branches":{"codex":{"tag":"Vote","data":{"verdict":"changes","note":"Simulated vote"}},"claude":{"tag":"Vote","data":{"verdict":"approve","note":"Simulated vote"}},"agy":{"tag":"Vote","data":{"verdict":"approve","note":"Simulated vote"}}}},
+     {"branches":{"codex":{"tag":"Vote","data":{"verdict":"approve","note":"Simulated vote"}},"claude":{"tag":"Vote","data":{"verdict":"approve","note":"Simulated vote"}},"agy":{"tag":"Vote","data":{"verdict":"unavailable","note":"Simulated vote"}}}}
+   ],
+   "decide":[{},{"version":2}]
+ },
+ "wakes":[[{"kind":"answer","text":"Follow up manually"},{"kind":"withdraw"}]]
+}
