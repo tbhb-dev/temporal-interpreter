@@ -179,3 +179,43 @@ In the late case with both IDs retained, open R9 on the same head after an answe
 ### What a consumer knows
 
 The conflict describes observed publication history. It does not count currently valid approvals. An earlier successful result remains in Temporal history and a consumer could have acted before the second copy arrived. The experiment explicitly starts each lookup. It cannot guarantee discovery without later reads, retract a downstream action, or establish what to do after dismissal. No duplicate is edited or removed. The array assumes small sets and retained state. The graph and normal worker are unchanged.
+
+## Does dismissal restore eligibility?
+
+[Downstream consumer](../cmd/server/approval_consumer_test.go) · [Receipt history](../cmd/server/receipt_conflict_test.go)
+
+A record of publication survives dismissal. In the single-review case the publisher still said posted while the consumer counted zero active approvals. Neither result contradicts the other. They answer different questions.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^TestApprovalConsumer$'
+```
+
+Each case starts from a stored verdict, a v2 fixture publication on A and one successful POST. A separate test consumer reads the simulated reviews, records matching IDs in PostgreSQL and can issue a simulated merge PUT conditioned on A. It never posts a replacement. A copy is a second fixture event with the same intent. The test inspects committed state independently just before the PUT and again after syncing reads.
+
+Compare two candidate rules. The first needs exactly one active matching approval. The second also vetoes a known publication conflict. Both assume a fixed reviewer and request. Neither checks CI or any other merge prerequisite. The test grants no actual merge authority.
+
+| Schedule | Active at read | History at read | Decision |
+| --- | ---: | --- | --- |
+| One approval | 1 | posted | Merge |
+| Two approvals | 2 | conflict | Hold |
+| Observe both, then dismiss either | 1 | conflict | Merge under active count |
+| Observe both, dismiss second, apply veto | 1 | conflict | Hold |
+| Dismiss both after observing them | 0 | conflict | Hold |
+| Dismiss the only review | 0 | posted | Hold |
+| Second copy already dismissed at first scan, apply veto | 1 | posted | Merge if recording only active IDs |
+| Same list, include dismissed IDs in history | 1 | conflict | Hold |
+
+The last pair exposes a limit of retaining observations. The union cannot preserve an ID the reader discards. Counting a dismissed copy as evidence of publication while excluding it from current approvals changed the decision. That assumes a trusted matching marker survives dismissal. A dismissed record alone need not establish its earlier verdict.
+
+### What changed between the read and the write?
+
+All four cases use the historical veto and read one matching approval without a known conflict. Only the head is checked by simhub at commit.
+
+| Fault | Active on current head at PUT | HTTP | Merged |
+| --- | ---: | ---: | --- |
+| Hold reads before dismissal | 0 | 200 | Yes |
+| Dismiss after a current GET | 0 | 200 | Yes |
+| Duplicate after a current GET | 2 | 200 | Yes |
+| Push B after a current GET | 0 | 409 | No |
+
+A later read found the late duplicate and recorded the conflict after the merge. In the push case the final scan still found an approval on A, which says nothing about B. A rule about current eligibility needs a check covering the relevant state at the destination if it must hold at commit. These results characterize the simulator's SHA precondition and two proposed consumers. They make no claim about GitHub branch protections or afakt policy.

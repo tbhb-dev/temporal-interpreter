@@ -371,3 +371,9 @@ Delay the original POST, read an empty list, authorize one resend, finish the re
 [Schedule, evidence and limits](fault-campaign.md#what-survives-a-late-duplicate)
 
 The first-match publisher reported review 1 even after a current GET returned both 1 and 2. Keeping all observed IDs per intent exposed the conflict. A delayed response containing only 1 or no matches could not erase it. A new same-head request retained its own review 3. Earlier callers still saw success before the duplicate appeared. A consumer needs a separate rule for acting on that provisional evidence.
+
+## 2026-12-31 · Approval history and merge eligibility
+
+[Thirteen schedules and reproduction](fault-campaign.md#does-dismissal-restore-eligibility)
+
+After observing a duplicate, dismissing either copy left one active approval and two historical IDs. A veto on historical conflicts held the merge. Counting current approvals alone permitted it. If dismissal preceded the first scan, retaining only active IDs missed the conflict. A late dismissal or duplicate still passed simhub's SHA check, while a changed head returned 409. No real merge was attempted.
