@@ -528,3 +528,9 @@ Moving main to a parallel change kept the review diff while changing the integra
 [Order check writes and retain signed dismissal evidence](durability.md#a-delayed-green-check-after-dismissal)
 
 A late write for the correct review ID overrode a newer negative conclusion. A simulated revision check rejected it. A frozen list plus a forgotten or missing dismissal manufactured a newer green decision that all three destinations accepted. A synchronized read repaired the state.
+
+## 2026-12-31 · An approval listed before the worker started
+
+[Three visibility and rollover probes](durability.md#which-run-is-waiting-for-approval)
+
+A wait category survived rollover and remained searchable after approval unless explicitly cleared. Updating the old run variable while building the next input made a pinned query on the predecessor show the successor's digest. Passing a separate value preserved the old digest. Only the successor had the applied receipt.

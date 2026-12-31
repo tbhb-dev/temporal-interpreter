@@ -508,3 +508,26 @@ Each schedule left exactly one forge review. A synchronized comparison cleared g
 Two separate obligations follow for this model. First, ensure an earlier check update cannot replace a later one. A dismissal retains the original review ID, so equality does not order those writes. Second, prevent a stale listing from issuing a newer success against an observed dismissal. The fixture assumes dismissal is final for that ID. If the webhook is missing too, neither local rule detects the change until another source reveals it.
 
 The destination comparison is hypothetical. The fixture supplies a trusted sequence and one fixed subject. It makes no assertion that a live Checks API supports conditional writes or orders different runs. Signature verification uses a fixture secret and the GitHub Go library. No App, production webhook listener or real merge participates.
+
+## Which run is waiting for approval?
+
+[Visibility test](../cmd/server/wait_visibility_test.go) using Temporal CLI 1.9.1 and its in-memory server 1.32.0. The SDK starts and stops a separate local server on a free port. Only that process receives two keyword attributes, FixtureKind=release and FixtureWait=approval. No workflow arguments, digests or operator text go in either attribute.
+
+```sh
+VISIBILITY_INTEGRATION=1 mise x aqua:temporalio/cli@1.9.1 -- go test -race -count=3 -v ./cmd/server -run '^TestWaitVisibility$'
+```
+
+1. Start a run with both attributes before any worker polls. The approval list already found it. A direct wait query reached the 300 ms caller deadline. The label alone cannot confirm a worker is ready.
+2. Start the worker and roll from A generation 1 to B generation 2. The new run inherited both attributes. Filtering only by workflow ID, kind and wait returned two rows. Adding Running selected the successor.
+3. Query the predecessor by run ID and query the current execution by workflow ID. Submit A against the successor and receive stale. Submit B and receive applied. The current query showed that command. The predecessor never reported the applied command.
+4. Leave the workflow running after the decision so closure cannot clean up a stale list entry. Poll for visibility convergence.
+
+| Handoff and index behavior | Old run query | Current query | Running approval rows after application |
+| --- | --- | --- | ---: |
+| Copy the next state, retain category | A / 1 | B / 2 | 1 |
+| Copy the next state, explicitly unset category | A / 1 | B / 2 | 0 |
+| Mutate the queried state before rollover, unset category | B / 2 | B / 2 | 0 |
+
+The last row surprised us. The predecessor's query handler read the same variable the workflow changed while preparing its successor. The new value appeared on the old run even though only the successor accepted the command. A query by run ID does not reconstruct an earlier decision point. Preserve historical receipts and their subject separately.
+
+For Studio, use a filtered list to discover candidates and show which run supplied a diagnostic query. Keep a timed-out query distinct from an absent wait. Present the business receipt against the submitted generation even when another run is current. The fixture uses the [approval decision function](../cmd/server/approval_update_test.go), a separate probe workflow and no Studio changes. It waits for known list results and does not measure index propagation latency.

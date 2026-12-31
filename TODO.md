@@ -67,6 +67,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Drop a release during a build](docs/durability.md#independent-work-after-parent-loss). Delay stop confirmation and crash Release while cancellation is outstanding. Identify who still owns cleanup.
 - [x] [Compare Temporal Updates with a durable command plus wake](docs/durability.md#which-approval-did-the-receipt-acknowledge).
 - [x] [Recover an accepted wake left unread at rollover](docs/durability.md#a-wake-buffered-behind-rollover) and retry after loss of the application result.
+- [x] [Compare approval visibility, direct queries and receipts](docs/durability.md#which-run-is-waiting-for-approval) before worker startup and across rollover.
 - [ ] Show command receipts, stale decisions and active waits in Studio.
 
 ### Agent work
