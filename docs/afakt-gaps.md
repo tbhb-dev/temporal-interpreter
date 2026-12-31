@@ -29,7 +29,22 @@ Checked 2026-12-31 against [the spike at `cdddff0`](https://github.com/tbhb-dev/
 | Child, list, agent | [Foreach](../internal/runtime/scope.go) joins its children and [excludes activities from its body](../internal/ir/scope.go). [Pull](../internal/runtime/pull.go) carries a reservation across rollover. [Review](../examples/review.json) waits inside Judge. None demonstrates a replacement parent finding live work by record ID. | Try idempotent start, inspect and request-stop operations keyed by record ID. Compose “start what's missing” by claiming one ready item at a time. Record each ID before waiting and observe actual termination separately. |
 | Finish, permit | The [host](../internal/runtime/v2.go) tries to record cancellation. That alone cannot guarantee that a grant ends or a queued merge is removed. | Recheck the permit inside every effect attempt. Persist cleanup obligations so another pass can finish them. Test who owns cleanup if the parent disappears. |
 
-**First test for the boundary.** Start a publication, lose the start acknowledgement and replace the release workflow. Redeliver the wake, then withdraw the release while the publication is still running. Count launches, identify which execution receives the stop and check when the release can report that work stopped. If registered operations and a wait preserve those observations across replay and rollover, this case gives us no reason to add a special child node.
+### Two tests for independent work
+
+These are proposed fault injections against the drafts. Try both with registered operations, durable records and a wait. Compare the external effects and the evidence for completion across replay and parent replacement.
+
+**1. Withdraw a release while a publication is writing.** Create the [publication record][publication] first. Lose the start acknowledgement, replace Release and redeliver the wake. The running Publication survives. Starting by `publication/<record ID>` must find it and wake it. Count concurrent executions per record, since a later run with the same ID is valid.
+
+Commit the [withdrawal][channels] during a write. The release record immediately says `withdrawn`. Release enters `withdrawing` and cancels its agent and review. Publication continues. Every new [permit][conditions] to publish must fail. Let the in-flight write arrive, lose its reply and require a destination read. Publication must [take the release out][publication-attempts]. Before Release finishes, check each destination for a publication record of `withdrawn` or `skipped`, or an operator decision to leave it there. All required defect items must also exist.
+
+In a second run, use a destination that already has the release and no active Publication. [Crash after withdrawal][release-faults] before the first start. The scan of unsettled releases must restart Release, which starts the missing Publication.
+
+**2. Drop a release while its build is running.** Choose a release that no destination could have. Drop it and request cancellation of the [build keyed by release ID and try number][release-activities]. Delay confirmation from the build system. The [release workflow][release] must stay open until the build has stopped, even if the cancellation request was accepted. This build is an external job, so the test also exercises cleanup outside Temporal's child lifecycle.
+
+**Open questions for the draft owners**
+
+- If Release fails after the drop and before confirmation, who resumes cleanup? The [settlement rule][release-settlement] always counts `dropped` as settled, so the scan of unsettled releases would miss it.
+- If `MayWrite` returns yes, the worker pauses, withdrawal commits and only then the worker sends the request, was that write already under way? A read immediately before a call leaves this interval open. Test permit time and dispatch time separately.
 
 ## Which workflow needs what
 
@@ -232,6 +247,9 @@ The state diagrams, and most pages outside the `workflows` folders, weren't part
 [attempt-faults]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/change-management/workflows/attempt/faults.md
 [attempt-stop]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/change-management/workflows/attempt/going-back.md
 [release]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/release-management/workflows/release/index.md
+[release-settlement]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/release-management/workflows/index.md#settled-releases
+[release-activities]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/release-management/workflows/release/activities.md#L27-L28
+[release-faults]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/release-management/workflows/release/faults.md#L40
 [channels]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/release-management/workflows/release/channels.md
 [publication]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/release-management/workflows/publication/index.md
 [publication-attempts]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/release-management/workflows/publication/attempts.md

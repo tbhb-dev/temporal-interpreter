@@ -42,7 +42,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Invalidate immediately, debounce expensive reads and test a missed webhook.
 - [x] [Force Continue-As-New](docs/durability.md#rollover) with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
 - [x] [Call an independently versioned child workflow](docs/temporal-roadmap.md#reusable-child-workflows) with typed inputs and outputs, pinned revisions and explicit cancellation and parent-close behavior.
-- [ ] [Find running work after parent replacement](docs/afakt-gaps.md#what-changed-in-v2). Lose the start acknowledgement, redeliver the wake and require one launch and a confirmed stop by record ID.
+- [ ] [Withdraw a release during publication](docs/afakt-gaps.md#two-tests-for-independent-work). Recover a lost start reply without concurrent duplicates, reconcile a late write and recover a crash before the first start.
+- [ ] [Drop a release during a build](docs/afakt-gaps.md#two-tests-for-independent-work). Delay stop confirmation and crash Release while cancellation is outstanding. Identify who still owns cleanup.
 - [ ] Compare Temporal Updates with a durable command plus wake. Show command receipts, stale decisions and active waits in Studio.
 
 ### Agent work
