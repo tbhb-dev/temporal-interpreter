@@ -74,7 +74,11 @@ func activityContext(ctx workflow.Context, c ir.Call) workflow.Context {
 // Each pass has fresh visit counters and output slots. Only the durable
 // domain record and monotone trace position survive a wake or timer.
 func InterpretV2(ctx workflow.Context, r RunV2) (result ir.Value, err error) {
-	p, err := ir.Compile(r.Definition, review.Registry())
+	return interpretV2(ctx, r, review.Registry())
+}
+
+func interpretV2(ctx workflow.Context, r RunV2, registry ir.Registry) (result ir.Value, err error) {
+	p, err := ir.Compile(r.Definition, registry)
 	if err != nil {
 		return result, err
 	}

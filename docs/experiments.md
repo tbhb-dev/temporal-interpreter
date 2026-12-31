@@ -23,6 +23,23 @@ Can a first-success race expand into ordinary branches and registered operations
 
 **Still open.** The reducer models replies, not external writes. The [Temporal driver](../internal/runtime/scope.go) requests cancellation when leaving the race. That does not establish when B observes it. The [current compiler](../internal/ir/parallel.go) restricts which operations can race directly. Compare the two implementations with an independently recorded write before drawing a conclusion about the language.
 
+### First success on a live Temporal queue
+
+Run `DURABILITY_INTEGRATION=1 go test -count=1 -v ./internal/runtime -run '^Test(FirstSuccessDelivery|RaceBoundary)$'` with local Temporal. The [experiment](../internal/runtime/race_boundary_test.go) compares [race](../internal/runtime/testdata/race/primitive.json) with [registered operations and a branch](../internal/runtime/testdata/race/expanded.json). Both must return the first success once and request cancellation of the other branch. Test A and B winning separately. Both jobs have started before we report a result.
+
+| Observation | Race | Start twice, read a FIFO, branch and stop |
+| --- | --- | --- |
+| Duplicate winner delivery | Temporal rejected the second completion with `NotFound` | Left in the external inbox |
+| Stop recipient | History identifies the losing activity | The external stop operation names the loser |
+| When the caller continued | Before the late write | After the stop call returned, before the late write |
+| Late success after one injected external write | Temporal rejected the completion with `NotFound` | Behind the duplicate in the inbox |
+| History events in this run | 55 | 107 |
+
+All four histories replayed with matching steps and results. The unit test also sends an initial failure, a conflicting success for the same branch and then a success for its sibling. Only the sibling wins.
+
+**Limits.** The test substitutes asynchronous completions for script execution and simulates the external service with task tokens, a local file and a volatile inbox. The write is deliberately injected after the caller returns. It demonstrates what cancellation permits, not how often a service ignores it. The expansion handles successful replies only. It depends on an ordered inbox, an explicit stop and independent jobs. A plain fork would wait for both. An operation can implement these semantics if it owns the lifecycle. Ordinary routing alone cannot preserve the native cancellation command or the visibility of late replies. Keep the primitive for now. Failure aggregation, a crash during stop and an explicit cleanup guarantee remain open.
+
+
 ### Can a publication permit expire safely?
 
 The [withdrawal experiment](afakt-gaps.md#two-tests-for-independent-work) asks when an external write begins. Suppose a yes from `MayWrite` authorizes one publish request at tick 0. Withdrawal commits at 1. The permit expires at 5. At 6, a fully current destination read sees every commit through tick 6. Assume no other outstanding work and no further checks once the read shows absence. These are proposed rules in a model, with no real registry or Temporal worker involved.

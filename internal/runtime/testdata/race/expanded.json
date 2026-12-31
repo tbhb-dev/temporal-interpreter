@@ -1,0 +1,14 @@
+{
+  "version":2,"name":"First successful receipt","input":"Reply","entry":{"to":"A"},"budget":7,
+  "types":{"Reply":{"record":{"name":"string"}}},
+  "nodes":[
+    {"id":"A","kind":"activity","activity":"StartA","input":"Reply","routes":[{"to":"B"}]},
+    {"id":"B","kind":"activity","activity":"StartB","input":"Reply","routes":[{"to":"read"}]},
+    {"id":"read","kind":"activity","activity":"ReadNext","input":"Reply","routes":[{"to":"choose"}]},
+    {"id":"choose","kind":"branch","input":"Reply","routes":[
+      {"when":"input.name == 'A'","to":"stopB"},{"to":"stopA"}]},
+    {"id":"stopA","kind":"activity","activity":"StopA","input":"Reply","routes":[{"to":"done"}]},
+    {"id":"stopB","kind":"activity","activity":"StopB","input":"Reply","routes":[{"to":"done"}]},
+    {"id":"done","kind":"end","input":"Reply"}
+  ]
+}

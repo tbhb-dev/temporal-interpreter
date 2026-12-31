@@ -1,0 +1,11 @@
+{
+  "version":2,"name":"First success","input":"Reply","entry":{"to":"pick"},"budget":4,
+  "types":{"Reply":{"record":{"name":"string"}}},
+  "nodes":[
+    {"id":"pick","kind":"race","input":"Reply","returns":"Reply","routes":[{"to":"A"},{"to":"B"}]},
+    {"id":"A","kind":"script","input":"Reply","returns":"Reply","code":"def run(tag, data):\n    return {'name':'A'}","routes":[{"to":"winner"}]},
+    {"id":"B","kind":"script","input":"Reply","returns":"Reply","code":"def run(tag, data):\n    return {'name':'B'}","routes":[{"to":"winner"}]},
+    {"id":"winner","kind":"join","input":"Reply","routes":[{"to":"done"}]},
+    {"id":"done","kind":"end","input":"Reply"}
+  ]
+}
