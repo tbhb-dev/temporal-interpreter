@@ -106,7 +106,27 @@ The editor checks draft and input after a short pause. The local API accepts a d
 
 [Authoring checks](../internal/verify/validation.go) compile the workflow and resolve Starlark names without executing user code. New saves require a top-level `def run` with two positional parameters and no imports. CEL guards and assertions share typed bindings and evaluation limits. [Structural analysis](../internal/verify/static.go) follows all possible routes including exhaustion. It flags unreachable nodes, missing paths to an end or approval and possible prerequisite bypasses. It ignores guard feasibility. The v1 language has no parallel writes or joins.
 
-[Policy checks](../internal/verify/policy.go) use cedar-go's experimental strict [schema validator](https://docs.cedarpolicy.com/validation.html). The schema describes the current worker's research action on a Repository by a Workflow. Concrete cases and simulated policy invocations share [the worker request](../internal/policy/research.go). Schema errors, evaluation diagnostics, unexpected permissions and structural bypasses have different causes. For example, changing a policy to permit every repository can pass schema validation and fail the negative repository case. Deleting the policy step should fail an external prerequisite. A production host must still enforce rights outside the editable workflow. [Cedar SymCC](https://github.com/cedar-policy/cedar/blob/main/cedar-policy-symcc/README.md) can check implication against a trusted baseline. This spike runs schema and concrete checks only.
+[Policy checks](../internal/verify/policy.go) use cedar-go's experimental strict [schema validator](https://docs.cedarpolicy.com/validation.html). The schema describes the current worker's research action on a Repository by a Workflow. Concrete cases and simulated policy invocations share [the worker request](../internal/policy/research.go). Schema errors, evaluation diagnostics, unexpected permissions and structural bypasses have different causes. For example, changing a policy to permit every repository can pass schema validation and fail the negative repository case. Deleting the policy step should fail an external prerequisite. A production host must still enforce rights outside the editable workflow. [Cedar SymCC](https://github.com/cedar-policy/cedar/blob/main/cedar-policy-symcc/README.md) can check implication against a trusted baseline. Studio runs schema and concrete checks. The following test explores implication separately.
+
+### Does a research policy widen access?
+
+Run `go test -race -count=3 -v ./internal/verify -run '^TestResearch(Implication|BaselineException)$'`. The [test](../internal/verify/implication_test.go) holds a trusted permit outside the editable [research graph](../examples/research.json). For the worker's fixed local principal and research action, ask whether any Repository allowed by the candidate is denied by the host.
+
+**Why a finite comparison covers these rules.** Restrict resources to wildcard and equality scopes. Reject conditions. Partition all Repository IDs into one class per literal in either policy set and a final class for every other ID. Within the last class every equality is false and every wildcard is true. The request's other fields are fixed. Each permit and forbid therefore has a constant result within a class. Evaluate one member of each class with the worker's Cedar request and return a concrete witness to any widening. Generate the final representative after reading both sets so a policy cannot hide the entire class by denying a predictable example.
+
+| Candidate | Existing two cases | Implication result |
+| --- | --- | --- |
+| Original | Pass | Holds |
+| Deny all | Fail | Holds, since it grants nothing |
+| Also permit extra/repo | Pass | Wider at extra/repo |
+| Also forbid that extra permit | Pass | Holds |
+| Permit all except outside/repo and other/repo | Pass | Wider at other/repox |
+| Also permit a different caller | Pass | Holds for the fixed caller |
+| Extra permit using a condition | Pass | Unsupported |
+
+A second baseline permitted every repository except `host/exception`. The candidate permitted all and never named that exception. Including literals from the baseline found the only witness. The test also rejects a missing candidate. Keep the positive examples to catch lost capabilities and structural checks to catch bypassed nodes.
+
+This proof covers unconditional wildcard and equality resource scopes with the fixed request and empty entity store. Unsupported syntax and evaluator errors give no approval. The test does not run SymCC, cover other callers or authorize a runtime effect.
 
 ## Keeping the interpreter and the spec in sync
 

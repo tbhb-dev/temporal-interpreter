@@ -115,4 +115,4 @@ Track evidence and reproduction steps in [Verification](docs/verification.md). K
 - [x] Compare v2 with an [independent transition model](spec/V2.tla). Include activity completion order, duplicate wake hints and commands arriving mid-pass.
 - [x] Deliver Question wake records to a real waiter and exercise supersession during an in-flight effect.
 - [x] Review [the 12 candidate workflows](docs/afakt-gaps.md) and identify the first shared gaps.
-- [ ] Compare a candidate Cedar policy with a trusted baseline using symbolic implication. Keep the trusted check outside editable graphs.
+- [x] [Check research policy implication by partitioning repository IDs](docs/verification.md#does-a-research-policy-widen-access). Keep the trusted baseline outside the editable graph. Limited to unconditional wildcard and equality resource scopes.
