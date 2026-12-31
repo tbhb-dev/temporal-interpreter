@@ -444,3 +444,29 @@ Measure database submission through commit, then commit through Question workflo
 All nine executions peaked at two concurrent held requests and counted eight HTTP calls, two per input. Temporal retries were disabled. Each process exit left two timeouts and zero extra requests. In isolation the Question always completed while the calls were still held or the worker was absent. A fast database receipt alone did not predict answer latency.
 
 **Limits.** These are local observations with deliberately different release points and extra slots on the isolated worker. They establish ordering under saturation. They do not estimate throughput or a latency guarantee. Process exit closes local sockets. A remote service could still finish work. The fixture models an active session with HTTP and does not exercise a model sandbox, a machine outage or cross-worker quotas.
+
+## Which approval did the receipt acknowledge?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestApproval(Update|Inbox)$'` with local Compose. The [test workflows](../cmd/server/approval_update_test.go) share a decision rule for one approval. A command names an invocation, evidence digest, generation and expiry. The waiting invocation is publish. Evidence advances from A at generation 1 to B at generation 2. Expiry at the fixture clock tick is too late.
+
+### Tracked Update
+
+Start without a worker. A 300 ms caller deadline elapsed without an acceptance receipt. Start the worker and send the same Update ID again. Discard the accepted handle, query the active wait and send the duplicate. While the handler was blocked the query still showed A with no decision. Advance to B and release the handler. It reported stale. The current command applied and a fresh handle recovered its result.
+
+The first timeout check was too strict. One run received a service cancellation before the local context reported its own deadline. Check the SDK's typed timeout or cancellation result. It leaves the server outcome unknown.
+
+| Same business ID, different payloads | Reply for B | Reply for A | Stored approval |
+| --- | --- | --- | --- |
+| Use business ID as Update ID, send B then A | applied | applied | B |
+| Continue-As-New carrying B, send A then B | conflict | conflict | B |
+| Include a digest of the command in the Update ID, either run | already applied | conflict | B |
+
+The misleading replies came from reusing a transport result. The second payload did not change the decision. The alternate transport ID lets both commands reach the same business check. It still needs a record of the accepted command across rollover. New command IDs with obsolete evidence, expired evidence and a second current approval returned stale, expired and closed respectively.
+
+### PostgreSQL command plus wake
+
+Before starting a worker, commit the old command and send its ID. Change the waiting evidence to B. Submit the current command twice and try a different payload under its ID. Both identical submissions returned received. The conflicting payload returned conflict before execution. Start the worker. A transaction locks the current evidence, checks the command and commits state and receipt together. The old command returned stale. The B command returned applied after two wakes and again after a third wake across rollover. Reusing the ID for A still returned conflict.
+
+**Implication for Studio.** Show received or accepted while waiting for the decision. Resolve a disconnected caller by matching the complete command to its stored receipt. Display the current generation and digest beside stale decisions. For a wait already owned by a database record, the inbox can acknowledge intake during worker downtime and preserve conflicts across executions. An Update can expose progress through a query when the worker is available. Neither path here changes Studio or grants publication authority.
+
+**Limits.** One synthetic invocation, one workflow chain per path and a fixed clock. The Update carries only the applied command across rollover. The inbox keeps every payload and terminal result. These examples use explicit wake delivery and controlled rollover after processing. They do not test lost signals during rollover, inbox recovery scans, retention, authorization or latency under contention.
