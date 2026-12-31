@@ -64,9 +64,22 @@ Run `go test -race -count=3 -v ./internal/runtime -run '^TestReplay'`. Two [test
 | Redirect the logical run ID | Passed | Matched | All four calls |
 | Replace the subject text | Passed | Matched | The first and fourth calls, both ReadReview |
 
-The historical results drove the same decisions in both mutations. An activity running for real would have received a different target or subject. The [interceptor](../internal/runtime/replay_test.go) now snapshots the target run, operation token, kind, activity, code and JSON input at scheduling time and compares them to the saved InvokeV2 payloads in order. Only the two negative controls expect differences. A failure identifies call positions without printing argument bodies.
+The historical results drove the same decisions in both mutations. An activity running for real would have received a different target or subject. The [interceptor](../internal/runtime/replay_test.go) now snapshots the target run, operation token, kind, activity, code and JSON input at scheduling time and compares them to the saved InvokeV2 payloads in order. The negative controls assert the exact affected positions. A failure identifies call positions without printing argument bodies.
 
-All 26 InvokeV2 calls across the ten completed histories matched on the current implementation. The sleeping prefix is also checked. Canceled startup uses the separate SDK-only test. This comparison omits other commands, retry policy and the code behind the registered operations. It cannot establish whether an external service would accept a request.
+All 26 InvokeV2 calls across the ten completed histories matched on the current implementation. The sleeping prefix is also checked. Canceled startup uses the separate SDK-only test. This comparison omits other commands, retry backoff and the code behind the registered operations. It cannot establish whether an external service would accept a request.
+
+### Same operation key, different delivery limits
+
+Run `go test -race -count=3 -v ./internal/runtime -run '^TestReplayDeliveryDrift$'`. Assemble a separate [test registry](../internal/runtime/replay_arguments_test.go) for each worker. Keep the graph, handler, operation name and contract version fixed. Change one ReadReview setting at a time. Both appearances of ReadReview had the same arguments as the capture in every case.
+
+| ReadReview v1 settings | SDK replay | Calls with different limits | Fresh activity after a transient failure |
+| --- | --- | ---: | --- |
+| Three attempts, 10 s timeout, no heartbeat | Passed | 0 | Completed on attempt 2 |
+| One attempt | Passed | 2 | Failed on attempt 1 |
+| 12 s start-to-close timeout | Passed | 2 | Completed on attempt 2 |
+| 2 s heartbeat timeout | Passed | 2 | Completed on attempt 2 |
+
+The replay interceptor now compares those three options against the scheduled activity events. The independent SDK test activity uses the interpreter's activityContext with the candidate contract. It fails once, then succeeds if redelivered. It neither calls the review store nor simulates a timeout. The two timeout controls establish detection of changed settings only. A graph revision and an operation name alone did not pin the retry behavior across these registries.
 
 ### A parent can replay with a different child definition
 

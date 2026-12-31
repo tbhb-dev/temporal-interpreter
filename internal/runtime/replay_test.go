@@ -86,7 +86,9 @@ func (o *replayOutbound) ExecuteActivity(ctx workflow.Context, name string, args
 	case "InvokeV2":
 		call := args[1].(ir.Call)
 		o.trace.steps = append(o.trace.steps, replayStep{Node: call.ID, Phase: "invoke"})
-		o.trace.calls = append(o.trace.calls, replayArguments(args[0].(string), call))
+		opts := workflow.GetActivityOptions(ctx)
+		limits := replayLimits{opts.StartToCloseTimeout, opts.HeartbeatTimeout, opts.RetryPolicy.MaximumAttempts}
+		o.trace.calls = append(o.trace.calls, replayArguments(args[0].(string), call, limits))
 	}
 	return o.Next.ExecuteActivity(ctx, name, args...)
 }
@@ -131,7 +133,8 @@ func checkReplay(t *testing.T, h *historypb.History, got *replayTrace, wantDrift
 				t.Fatal(err)
 			}
 			want = append(want, replayStep{Node: c.ID, Phase: "invoke"})
-			calls = append(calls, replayArguments(id, c))
+			limits := replayLimits{a.StartToCloseTimeout.AsDuration(), a.HeartbeatTimeout.AsDuration(), a.RetryPolicy.GetMaximumAttempts()}
+			calls = append(calls, replayArguments(id, c, limits))
 		}
 	}
 	if !slices.Equal(got.steps, want) {
@@ -147,7 +150,7 @@ func checkReplay(t *testing.T, h *historypb.History, got *replayTrace, wantDrift
 		}
 	}
 	if !slices.Equal(drift, wantDrift) {
-		t.Errorf("InvokeV2 argument changes at %v, expected %v", drift, wantDrift)
+		t.Errorf("InvokeV2 argument or limit changes at %v, expected %v", drift, wantDrift)
 	}
 	end := h.Events[len(h.Events)-1].GetWorkflowExecutionCompletedEventAttributes()
 	if end == nil {

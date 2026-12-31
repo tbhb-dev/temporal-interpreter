@@ -570,3 +570,9 @@ Changing the logical run ID altered four activity calls. Replacing the subject a
 [Cross-check child definitions at dispatch](verification.md#a-parent-can-replay-with-a-different-child-definition)
 
 Incrementing by two instead of one left the saved loop replay at 3 but produced 4 with fresh children. The parent replay sent a different graph revision on all three starts. All four unmodified parent and child pairs agreed on IDs, inputs and results.
+
+## 2026-12-31 · Replaying a changed retry budget
+
+[Four worker registries with identical activity arguments](verification.md#same-operation-key-different-delivery-limits)
+
+SDK replay accepted changing ReadReview from three attempts to one. A fresh activity with one transient failure stopped on its first attempt. The original settings recovered on the second. Replay now compares the scheduled retry limit and start-to-close and heartbeat timeouts.
