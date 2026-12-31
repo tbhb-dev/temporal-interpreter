@@ -516,3 +516,9 @@ All six exporters preserved the guard. Four fixture mappings located the escaped
 [Five busy schedules and four overlapping read orders](afakt-pull.md#a-busy-owner-and-two-outstanding-reads)
 
 A cap bought two ticks at the cost of two discarded reads on a stream of distinct deliveries. Filtering replays helped when the same delivery recurred. After a missed push, accepting the last response and accepting the highest request number each installed the old head in one order. The next quiet read repaired the view.
+
+## 2026-12-31 · Same head, different review scope
+
+[Git and simhub across nine publication schedules](simulators.md#the-review-diff-and-the-integrated-tree)
+
+Moving main to a parallel change kept the review diff while changing the integrated tree. Moving it to an ancestor of the reviewed head changed the diff while keeping the integrated tree. The simulator accepted an approval in both cases after a stale read or a late base change.

@@ -1,0 +1,133 @@
+package runtime
+
+import (
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/google/go-github/v88/github"
+	"github.com/tbhb-dev/simhub"
+)
+
+// The proposed review is about the three-dot diff. A separate integration
+// check is about the tree that would land on main.
+func TestReviewBase(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := gitText(t.Context(), dir, args...)
+		if err != nil {
+			t.Fatal(args, err)
+		}
+		return strings.TrimSpace(out)
+	}
+	git("init", "-q", "--object-format=sha1")
+	commit := func(parent, name string) string {
+		t.Helper()
+		args := []string{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit-tree", "--no-gpg-sign"}
+		if parent != "" {
+			git("read-tree", parent)
+			args = append(args, "-p", parent)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "--", name)
+		return git(append(args, "-m", name, git("write-tree"))...)
+	}
+	base := commit("", "base")
+	common := commit(base, "shared")
+	head := commit(common, "topic")
+	parallel := commit(base, "other")
+	type evidence struct{ fork, patch, tree string }
+	inspect := func(tip string) evidence {
+		return evidence{git("merge-base", tip, head), git("diff", "--no-ext-diff", "--no-textconv", tip+"..."+head), git("merge-tree", "--write-tree", tip, head)}
+	}
+	reviewed := inspect(base)
+	for _, tc := range []struct {
+		name, tip                 string
+		patchChanged, treeChanged bool
+	}{
+		{"unchanged", base, false, false},
+		{"parallel", parallel, false, true},
+		{"absorbed", common, true, false},
+	} {
+		current := inspect(tc.tip)
+		if (current.patch != reviewed.patch) != tc.patchChanged || (current.fork != reviewed.fork) != tc.patchChanged || (current.tree != reviewed.tree) != tc.treeChanged {
+			t.Fatal(tc, current, reviewed)
+		}
+		for _, order := range []string{"before", "held", "after"} {
+			t.Run(tc.name+"/"+order, func(t *testing.T) {
+				h, err := simhub.Run(simhub.Scenario{Repo: "org/repo", RepoID: 1, Installation: 1, Steps: []simhub.Step{
+					{Op: "open", Number: 1, SHA: base}, {Op: "merge", Number: 1, SHA: base},
+					{Op: "open", Number: 2, SHA: head}, {Op: "open", Number: 3, SHA: tc.tip},
+				}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.Drain()
+				srv := httptest.NewServer(h)
+				defer srv.Close()
+				url := srv.URL + "/"
+				gh, err := github.NewClient(github.WithHTTPClient(srv.Client()), github.WithURLs(&url, &url))
+				if err != nil {
+					t.Fatal(err)
+				}
+				apply := func(step simhub.Step) {
+					t.Helper()
+					if err := h.Apply(step); err != nil {
+						t.Fatal(err)
+					}
+				}
+				move := func() {
+					if tc.tip != base {
+						apply(simhub.Step{Op: "merge", Number: 3, SHA: tc.tip})
+					}
+				}
+				if order == "held" {
+					apply(simhub.Step{Op: "hold"})
+				}
+				if order != "after" {
+					move()
+				}
+				pr, _, err := gh.PullRequests.Get(t.Context(), "org", "repo", 2)
+				if err != nil || pr.GetHead().GetSHA() != head {
+					t.Fatal(pr, err)
+				}
+				if order == "after" {
+					move()
+				}
+				var id int64
+				if pr.GetBase().GetSHA() == base {
+					r, _, err := gh.PullRequests.CreateReview(t.Context(), "org", "repo", 2, &github.PullRequestReviewRequest{CommitID: &head, Event: github.Ptr("APPROVE"), Body: github.Ptr("fixture request 7")})
+					if err != nil {
+						t.Fatal(err)
+					}
+					id = r.GetID()
+				}
+				if order == "held" {
+					apply(simhub.Step{Op: "sync"})
+				}
+				p, _, err := gh.PullRequests.Get(t.Context(), "org", "repo", 2)
+				if err != nil || p.GetBase().GetSHA() != tc.tip || p.GetHead().GetSHA() != head {
+					t.Fatal(p, err)
+				}
+				reviews, _, err := gh.PullRequests.ListReviews(t.Context(), "org", "repo", 2, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				posted := tc.tip == base || order != "before"
+				if posted {
+					if len(reviews) != 1 || id == 0 || reviews[0].GetID() != id || reviews[0].GetCommitID() != head || reviews[0].GetState() != "APPROVED" {
+						t.Fatal(id, reviews)
+					}
+				} else if id != 0 || len(reviews) != 0 {
+					t.Fatal(id, reviews)
+				}
+				t.Logf("patch changed=%t integrated tree changed=%t review ID=%d", tc.patchChanged, tc.treeChanged, id)
+			})
+		}
+	}
+}

@@ -365,3 +365,21 @@ Compare spending the frozen claim with requiring an exact match between the clai
 The original repair row survives all ten cases, including retirement. An attached reason can outlive the reason that started the repair. Launching only from the child's original input would miss it. A frozen claim launched in all five changed-after-claim cases, including two with no surviving work. The exact comparison withheld all five. Three still needed a new decision. The checked policy's final launch used only the current reasons and never spent the same repair twice.
 
 The experiment joins sorted fixture identifiers. It assumes immutable reason contents, all relevant deliveries observed, and no changes during the final SQL statement. An actual launch would need to bind the full inputs and authority, then handle loss between recording intent and starting work. This does not establish that old permission transfers to a new claim.
+
+## The review diff and the integrated tree
+
+Run [TestReviewBase](../internal/runtime/review_base_test.go) with `go test -race -count=3 -v ./internal/runtime -run '^TestReviewBase$'`. It creates a disposable Git repository, then uses its commit IDs in simhub. The Go GitHub client talks only to a loopback server.
+
+Start at B. Add a shared file in S and a topic file in H on top of S. Separately add another file in P on top of B. Review H against B. Keep H throughout. Compare Git's merge base, the actual three-dot diff and the tree from `git merge-tree --write-tree` after a second pull advances main.
+
+| Main at publication | Merge base with H | Reviewed diff now | Integrated tree now | Approval IDs observed for fresh / frozen / late change |
+| --- | --- | --- | --- | --- |
+| B, no competitor | B | Same | Same | 1 / 1 / 1 |
+| P, parallel file | B | Same | Different | None / 1 / 1 |
+| S, shared commit absorbed | S | Different | Same | None / 1 / 1 |
+
+Each cell uses a new forge. A fresh read of a changed base stopped the fixture before POST. Freezing the old view or moving main between GET and POST yielded an approval in all four changed cases. After synchronizing reads, ListReviews returned the same ID, APPROVED state and H as the receipt. That establishes publication on H. It cannot establish which base the review covered.
+
+For this input, pinning the three-dot diff alone would miss a changed integration result. Pinning only the integrated tree would miss a change to the scope of review. A conservative exact base check stopped both when visible. Whether a particular review can be reused depends on what it certifies. Keep that separate from rerunning integration checks.
+
+**Limits.** The local graph is conflict-free with one merge base. Simhub moves the base ref to the competing head and accepts a review by commit ID. No required check, live App, branch protection or external review participates. The fixture tests a preflight rule, without invoking the delivery CLI or changing its existing base pin.
