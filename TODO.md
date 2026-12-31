@@ -63,7 +63,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Record ACP launch identity](docs/agents.md#acp-identity-and-trailers), retain host-written trailers with the builder and reviewers, and check provider independence before publishing a repair.
 - [ ] Publish attributed review decisions through the Reviews App. Recheck head and merge base, preserve GitHub review IDs, and reconcile review webhooks and the required `conclusion` check.
 - [x] [Persist a fixture turn, validate typed tool requests and recheck Cedar decisions at dispatch](docs/agents.md#rechecking-a-stored-tool-proposal).
-- [ ] Verify provider identity against authorship history.
+- [x] [Compare tip attribution with provider and session independence over a synthetic commit range](docs/agents.md#who-contributed-before-the-tip).
 - [ ] Fan out bounded, source-linked research against a pinned head and measure whether synthesis improves Plan.
 
 ### Operations

@@ -89,6 +89,27 @@ CHECK_NATIVE_ACP=setup go test -count=1 -run TestNativeReviewSessions ./internal
 
 Use `PULL_INTEGRATION=1 go test -race -count=1 ./internal/identity ./internal/review ./internal/runtime ./cmd/server` to exercise the temporary Git and PostgreSQL attribution checks, including a replaced trailer, stale subject and unrelated workflow. The tests never submit a GitHub review. Publishing through the Reviews App, checking all authors in a PR and reconciling GitHub's review decision remain separate work.
 
+### Who contributed before the tip?
+
+On macOS with local PostgreSQL run `PULL_INTEGRATION=1 go test -race -count=2 -v ./internal/runtime -run '^Test(AuthorHistory|DeliveryAttribution)$'`. The [range test](../internal/runtime/author_history_test.go) creates disposable Git histories and stores synthetic launch records through the existing session writer. Each reviewer is bound to the digest of the full base-to-tip diff. The current [delivery identity check](../internal/runtime/delivery.go) accepted the final builder and both reviewers in all eight cases.
+
+The comparison assumes a trusted commit-to-launch map. For every commit reachable from the tip beyond the base, resolve the mapped builder against the workflow, operation, node and parent. Compare the actual trailer with the host record. Check that builder against both reviewers using the same independence predicate. Authors may share a provider with each other.
+
+| Earlier contribution | Range decision |
+| --- | --- |
+| Same provider as final builder, independent of both reviewers | Eligible |
+| Earlier author and reviewer both use Anthropic in separate sessions | Overlap |
+| Earlier author and reviewer share a session identifier | Overlap |
+| Earlier harness differs but its model and the reviewer both use Google | Overlap |
+| No mapping despite a plausible trailer | Unknown |
+| Trailer copied from a different recorded launch | Unverified |
+| Reviewer provider contributed earlier, final builder replaced all its text | Overlap |
+| Earlier contribution is in the base itself | Eligible |
+
+A range rule answers whether a provider participated in the proposed history. It can exclude a reviewer even when no contributed lines remain. A rule concerned with the surviving diff would need different evidence. Moving the base also changes the set under review.
+
+**Limits.** This isolates attribution. The map is supplied by the fixture. Session metadata and trailers alone cannot establish a historical mapping. The histories are linear with one recorded builder per commit. No merge commits, rewrites, coauthors, provider accounts, actual model sessions or publication are exercised.
+
 ## Rechecking a stored tool proposal
 
 Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestToolTurn$'` with Compose. The [fixture](../cmd/server/tool_turn_test.go) stores one synthetic turn before dispatch. Only a typed Research proposal can request an effect. Its destination records a row in another transaction. No native tool or provider runs.
