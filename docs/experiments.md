@@ -63,6 +63,24 @@ The [graph](../internal/runtime/testdata/race/settled.json) opts into a typed fi
 
 This covers expected diagnostic failures with the current fork. Consumers must inspect the finding before treating a completed check as passing. A flat three-way outcome that also collects infrastructure failures would change the fork contract. Keep that question separate from partial diagnostic reports, especially for required checks.
 
+### Undoing an interrupted workspace setup
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^TestWorkspaceCompensation$'`. The [workflow fixture](../internal/runtime/compensation_test.go) owns one fresh temporary directory per run. It registers directory removal before creating the directory, then file removal before attempting the write. On failure a disconnected workflow context executes those steps in reverse order. Each cleanup step gets at most two explicit calls with SDK retries disabled. The caller decodes the cause, every cleanup error and the remaining steps from the terminal error details.
+
+| Injection | Observed cleanup calls in order | Reported cleanup errors | State when the caller returned |
+| --- | --- | ---: | --- |
+| Cancel before writing | unlink, rmdir | 0 | Absent |
+| Cancel after writing | unlink, rmdir | 0 | Absent |
+| Lose write acknowledgment | unlink, rmdir | 0 | Absent |
+| Also lose unlink acknowledgment | unlink, unlink, rmdir | 1 | Absent |
+| Instead lose rmdir acknowledgment | unlink, rmdir, rmdir | 1 | Absent |
+| Lose write acknowledgment and deny unlink | unlink, unlink | 2 | File and directory pending |
+| Cancel after writing and deny unlink | unlink, unlink | 2 | File and directory pending |
+
+The caller still received cancellation on the cancellation paths and a setup failure on the other paths. The file could be absent because the write never happened or because the first unlink succeeded. Both allowed directory removal. After two denials the original file still held the run's marker. The workflow left both steps pending, and test teardown reclaimed the private directory.
+
+**Boundary.** A lost acknowledgment here means the activity changed disk and then returned an error. Cancellation was delivered at a barrier with no writer in flight. This leaves the [detached writer problem](#when-can-the-next-writer-reuse-a-workspace) open. An absent file is sufficient only with exclusive ownership and no later creation. The fixture has no recovery daemon and makes no attempt to undo a forge operation.
+
 ### Can a publication permit expire safely?
 
 The [withdrawal experiment](afakt-gaps.md#two-tests-for-independent-work) asks when an external write begins. Suppose a yes from `MayWrite` authorizes one publish request at tick 0. Withdrawal commits at 1. The permit expires at 5. At 6, a fully current destination read sees every commit through tick 6. Assume no other outstanding work and no further checks once the read shows absence. These are proposed rules in a model, with no real registry or Temporal worker involved.

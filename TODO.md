@@ -70,7 +70,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare first success with explicit operations](docs/experiments.md#first-success-on-a-live-temporal-queue) and replay both winner orders.
 - [x] [Register versioned operations](docs/v2.md#registering-an-operation) with typed effects, heartbeat limits and exact worker bindings.
 - [x] [Separate loser cleanup from race completion and try typed findings for independent checks](docs/experiments.md#when-can-the-next-writer-reuse-a-workspace).
-- [ ] Test idempotent compensation for reversible workspace effects, including failed cleanup.
+- [x] [Test idempotent compensation for reversible workspace effects, including failed cleanup](docs/experiments.md#undoing-an-interrupted-workspace-setup).
 
 ## Verification spike
 
