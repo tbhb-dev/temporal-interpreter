@@ -1,0 +1,14 @@
+{
+  "Push": {"tag":"Pushed","data":{"pull":"42/7","head":"B"}},
+  "Failed job": {"tag":"JobCompleted","data":{"pull":"42/7","head":"B","checked":"B","job":"test","failed":true,"required":true,"repairOpen":false}},
+  "Changes requested": {"tag":"ReviewSubmitted","data":{"pull":"42/7","head":"B","reviewed":"B","review":"r1","state":"changes_requested","repairOpen":false}},
+  "Review during fix": {"tag":"ReviewSubmitted","data":{"pull":"42/7","head":"B","reviewed":"B","review":"r2","state":"changes_requested","repairOpen":true}},
+  "Job during fix": {"tag":"JobCompleted","data":{"pull":"42/7","head":"B","checked":"B","job":"lint","failed":true,"required":true,"repairOpen":true}},
+  "Late CI": {"tag":"JobCompleted","data":{"pull":"42/7","head":"B","checked":"A","job":"test","failed":true,"required":true,"repairOpen":false}},
+  "Late review": {"tag":"ReviewSubmitted","data":{"pull":"42/7","head":"B","reviewed":"A","review":"r3","state":"changes_requested","repairOpen":false}},
+  "Advisory failure": {"tag":"JobCompleted","data":{"pull":"42/7","head":"B","checked":"B","job":"optional","failed":true,"required":false,"repairOpen":false}},
+  "Green job": {"tag":"JobCompleted","data":{"pull":"42/7","head":"B","checked":"B","job":"test","failed":false,"required":true,"repairOpen":false}},
+  "Approved": {"tag":"ReviewSubmitted","data":{"pull":"42/7","head":"B","reviewed":"B","review":"r4","state":"approved","repairOpen":false}},
+  "Close": {"tag":"Closed","data":{"pull":"42/7"}},
+  "Sync": {"tag":"SyncRequested","data":{"pull":"42/7"}}
+}

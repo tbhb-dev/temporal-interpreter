@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "name": "Pull events",
+  "input": "PullEvent",
+  "entry": {"to": "pullEvent"},
+  "budget": 3,
+  "types": {
+    "PullEvent": {"union": ["Pushed", "JobCompleted", "ReviewSubmitted", "Closed", "SyncRequested"]},
+    "Pushed": {"record": {"pull": "string", "head": "string"}},
+    "JobCompleted": {"record": {"pull": "string", "head": "string", "checked": "string", "job": "string", "failed": "bool", "required": "bool", "repairOpen": "bool"}},
+    "ReviewSubmitted": {"record": {"pull": "string", "head": "string", "reviewed": "string", "review": "string", "state": "ReviewState", "repairOpen": "bool"}},
+    "ReviewState": {"enum": ["approved", "changes_requested", "commented"]},
+    "Closed": {"record": {"pull": "string"}},
+    "SyncRequested": {"record": {"pull": "string"}},
+    "RepairReason": {"union": ["FailedCI", "ChangesRequested"]},
+    "FailedCI": {"record": {"job": "JobCompleted"}},
+    "ChangesRequested": {"record": {"review": "ReviewSubmitted"}}
+  },
+  "nodes": [
+    {"id":"pullEvent","kind":"branch","input":"PullEvent","routes":[
+      {"case":"Pushed","to":"refreshHead"},
+      {"case":"JobCompleted","when":"out.checked != out.head","to":"archiveStale"},
+      {"case":"ReviewSubmitted","when":"out.reviewed != out.head","to":"archiveStale"},
+      {"case":"JobCompleted","when":"out.required && out.failed","to":"fix",
+       "send":{"make":"FailedCI","fields":{"job":{"ref":"out"}}}},
+      {"case":"ReviewSubmitted","when":"out.state == 'changes_requested'","to":"fix",
+       "send":{"make":"ChangesRequested","fields":{"review":{"ref":"out"}}}},
+      {"case":"Closed","to":"confirmClosure"},
+      {"to":"reconcile"}
+    ]},
+    {"id":"fix","kind":"branch","input":"RepairReason","routes":[
+      {"case":"FailedCI","when":"out.job.repairOpen","to":"attachEvidence"},
+      {"case":"ChangesRequested","when":"out.review.repairOpen","to":"attachEvidence"},
+      {"to":"startFix"}
+    ]},
+    {"id":"refreshHead","kind":"end","input":"Pushed"},
+    {"id":"archiveStale","kind":"end","input":"PullEvent"},
+    {"id":"confirmClosure","kind":"end","input":"Closed"},
+    {"id":"reconcile","kind":"end","input":"PullEvent"},
+    {"id":"startFix","kind":"end","input":"RepairReason"},
+    {"id":"attachEvidence","kind":"end","input":"RepairReason"}
+  ]
+}

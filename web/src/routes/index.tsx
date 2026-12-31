@@ -19,6 +19,8 @@ import { Verify } from "../verify";
 import { ReviewPanel, type Review } from "../review";
 import selective from "../../../examples/selective.json";
 import selectiveInput from "../../../examples/selective-input.json";
+import pullEvents from "../../../examples/pull-events.json";
+import pullInputs from "../../../examples/pull-event-inputs.json";
 import iteration from "../../../examples/iteration.json";
 import iterationInput from "../../../examples/iteration-input.json";
 import factory from "../../../examples/factory.json";
@@ -248,7 +250,10 @@ function Studio() {
       ];
     }),
   );
-  const example = pretty({ tag, data });
+  const isPullEvent = v2 && tag === "PullEvent";
+  const example = pretty(
+    isPullEvent ? pullInputs["Failed job"] : { tag, data },
+  );
   const input = drafts[contract] ?? example;
   let panelDraft: typeof panelInput | undefined;
   if (isPanel) {
@@ -431,6 +436,7 @@ function Studio() {
                 load(
                   (
                     {
+                      pullEvents,
                       selective,
                       iteration,
                       factory,
@@ -449,6 +455,7 @@ function Studio() {
             <option value="" disabled>
               Examples
             </option>
+            <option value="pullEvents">Pull events · v2</option>
             <option value="selective">Selective checks · v2</option>
             <option value="iteration">Loop exits · v2</option>
             <option value="factory">Software factory · v2</option>
@@ -774,6 +781,37 @@ function Studio() {
                           ))}
                         </select>
                       </label>
+                    )}
+                    {isPullEvent && (
+                      <>
+                        <label>
+                          Event fixture
+                          <select
+                            value={
+                              Object.values(pullInputs).some(
+                                (event) => pretty(event) === input,
+                              )
+                                ? input
+                                : ""
+                            }
+                            onChange={(e) => setInput(e.target.value)}
+                          >
+                            <option value="" disabled>
+                              Custom input
+                            </option>
+                            {Object.entries(pullInputs).map(([name, event]) => (
+                              <option key={name} value={pretty(event)}>
+                                {name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <p>
+                          Compare Failed job and Changes requested, then try
+                          Review during fix. Each run simulates one delivery and
+                          stops before launching a repair.
+                        </p>
+                      </>
                     )}
                     {tag === "Files" && (
                       <p>

@@ -132,3 +132,54 @@ func TestRaceFallback(t *testing.T) {
 		t.Fatal("all failed must fail")
 	}
 }
+
+func TestPullEventRoutes(t *testing.T) {
+	p := compileControl(t, controlGraph(t, "pull-events"))
+	raw, err := os.ReadFile("../../examples/pull-event-inputs.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inputs map[string]Value
+	if err := Decode(raw, &inputs); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"Push": "refreshHead", "Late CI": "archiveStale", "Late review": "archiveStale",
+		"Failed job": "startFix", "Changes requested": "startFix",
+		"Review during fix": "attachEvidence", "Job during fix": "attachEvidence",
+		"Green job": "reconcile", "Advisory failure": "reconcile", "Approved": "reconcile",
+		"Close": "confirmClosure", "Sync": "reconcile",
+	}
+	if len(inputs) != len(want) {
+		t.Fatal("every event fixture needs an expected route")
+	}
+	for name, target := range want {
+		t.Run(name, func(t *testing.T) {
+			input := inputs[name]
+			s, err := p.Start(input, name, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for !s.Done() {
+				call, err := p.Current(s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if call.Kind == "end" {
+					if call.ID != target {
+						t.Fatalf("got %s, want %s", call.ID, target)
+					}
+					if target == "startFix" || target == "attachEvidence" {
+						reason := map[string]string{"JobCompleted": "FailedCI", "ReviewSubmitted": "ChangesRequested"}
+						if call.Input.Tag != reason[input.Tag] {
+							t.Fatalf("lost repair reason: %v", call.Input)
+						}
+					}
+				}
+				if _, err := p.Complete(s, call.Token, call.Input, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}

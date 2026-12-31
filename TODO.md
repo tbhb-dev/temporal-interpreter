@@ -13,6 +13,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 ### Long-lived pulls
 
+- [x] [Route typed CI and review events](docs/afakt-pull.md#routing-individual-pull-events) into a shared repair decision in Studio with stale and in-progress fixtures.
+- [ ] Bind the event source to NATS and a durable per-pull inbox. Race a job failure against a requested change, duplicate both deliveries and restart the owner. Require two reasons, one repair reservation and one budget charge.
 - [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Invalidate immediately, debounce expensive reads and test a missed webhook.
 - [ ] Force Continue-As-New with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
 - [ ] [Call an independently versioned child workflow](docs/temporal-roadmap.md#reusable-child-workflows) with typed inputs and outputs, pinned revisions and explicit cancellation and parent-close behavior.

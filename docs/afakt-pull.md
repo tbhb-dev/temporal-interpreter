@@ -36,6 +36,24 @@ A wake can arrive while a read or an agent is outstanding. Coalesce wakes into a
 
 There is a distinction between afakt's [pull model][pulls], which describes asking the forge to merge an expected head, and its [workflow design][merges], which enables automatic merge and controls a required check. Test the latter first. It exposes a race the atomic service in Proposal 02 cannot represent. A local decision to withdraw a check does not prove the forge has received it. [Pull faults][faults] describe the operator-visible consequences.
 
+## Routing individual pull events
+
+In [Studio](http://127.0.0.1:5173/) choose **Pull events · v2**, pick an **Event fixture** and try **Verify** or **Run**. The [graph](../examples/pull-events.json) consumes one [normalized observation](../examples/pull-event-inputs.json) per execution. The entry is an ordinary first-match branch over a tagged union. A `case` narrows the type before CEL evaluates the guard and the edge builds its destination input.
+
+| Try | Path | Evidence at the destination |
+| --- | --- | --- |
+| Failed job | pullEvent → fix → startFix | `FailedCI` with the job |
+| Changes requested | pullEvent → fix → startFix | `ChangesRequested` with the review |
+| Review during fix or Job during fix | pullEvent → fix → attachEvidence | Same typed reason, repair already open |
+| Late CI or Late review | pullEvent → archiveStale | Original evidence for A when the current head is B |
+| Advisory failure, Green job, Approved or Sync | pullEvent → reconcile | Reassess the remaining requirements |
+
+The [routing test](../internal/ir/decision_test.go) covers all twelve inputs. Every leaf stops at a proposed action. There is no live subscription or repair launch in this example. The fixture supplies `head`, `required` and `repairOpen`. A real owner must derive those fields from trusted records. The SHA comparison alone misses A → B → A, dismissed reviews, obsolete job attempts and changes to the plan.
+
+For a live subscription, use the [completed job event](https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_job) so a required failure can be handled while other jobs still run. Normalize a [submitted pull review](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_review) with its state and reviewed commit. Reconcile again on dismissal or a rerun. Display the subscription as an event source with typed edges. The server owns the NATS connection. The compiled graph can reuse the branch above.
+
+**Coalesce wakes, preserve events.** If CI fails and a review requests changes before the owner reads, a single dirty flag cannot describe both reasons. Store each delivery in a per-pull inbox. Drain pending observations in sequence and make each disposition durable. Under the pull lock, verify the current generation and evidence, deduplicate the logical observation and either append a reason to the open repair or reserve one new repair and charge its budget once. Recheck before dispatch. Two callers can both read `repairOpen=false` so a graph guard alone cannot provide this guarantee.
+
 ## Dispatching a pull wake
 
 The live [GitHub receiver](../cmd/server/webhook.go) currently handles opened issues. For pulls, try the [Question and Review dispatcher](../cmd/server/v2.go) first. It can signal Temporal directly. NATS is optional.
