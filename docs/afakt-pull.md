@@ -117,7 +117,33 @@ Replay through simhub, the GitHub Go client, the observation parser and the pull
 
 The full routes were refreshHead, startFix and confirmClosure for pull 2 and refreshHead and reconcile for pull 3. A sweep refreshed the view. It did not fabricate a missing close delivery. A real owner must act on the observed closed state to retire work.
 
-**Limits.** This is a replay of recorded facts. The schedule, installation and delivery IDs are synthetic. Job associations were already known. Counts exclude association work. No live forge request, repair or webhook registration runs in the test. A delayed read here sees a quiet window. Continuous arrivals, overlapping reads and a slow response racing a newer observation require separate tests.
+**Limits.** This is a replay of recorded facts. The schedule, installation and delivery IDs are synthetic. Job associations were already known. Counts exclude association work. No live forge request, repair or webhook registration runs in the test. A delayed read here sees a quiet window.
+
+### A busy owner and two outstanding reads
+
+[Run the two clocked comparisons](../internal/runtime/pull_overlap_test.go) with `go test -race -count=3 -v ./internal/runtime -run '^Test(BusyPull|OverlappingPullReads)$'`.
+
+Give one pull a delivery every tick from 0 to 11. Open A at 0 and push B at 4. Fill the remaining slots with distinct job successes or replay the latest head notification. Each accepted delivery invalidates the whole view. Wait two quiet ticks and optionally cap the wait at three ticks from the first pending delivery. Apply each GET two ticks after starting it. Process a simultaneous delivery first.
+
+| Input and rule | GETs | Discarded | First usable B |
+| --- | ---: | ---: | ---: |
+| Distinct, quiet only | 1 | 0 | 15 |
+| Distinct, capped | 3 | 2 | 13 |
+| Distinct, capped and filter repeats | 3 | 2 | 13 |
+| Replayed, capped | 3 | 2 | 13 |
+| Replayed, capped and filter repeats | 2 | 1 | 8 |
+
+The cap scheduled reads at 3, 7 and 11. Only the last survived. It bounds the wait to start a read, with no guarantee of a usable result under sustained invalidations. In the filtered replay the response due at 4 lost to the push, then the read at 6 survived. The filter assumes stable observation keys and that the original delivery has already been recorded.
+
+For the overlap test, issue GET 1 and GET 2 before a push. Serve one before the push and one after. Deliver response 2 first. The two reads begin in the same local epoch.
+
+| Order at the forge | Push notification | Last response wins | Highest request number wins |
+| --- | --- | --- | --- |
+| 1 then 2 | Lost | A | B |
+| 2 then 1 | Lost | B | A |
+| Either | Received before replies | Both discarded | Both discarded |
+
+Each quiet follow-up GET saw B. A local sequence orders requests, while the forge can process them in either order. If the replies disagree, a fresh read can resolve this fixture. The trial assumes current reads at service time. A frozen replica could keep returning A. These are staged HTTP responses with a test clock, no real network timing, job association work or authorization decisions.
 
 ## Six workflows, different lifetimes
 

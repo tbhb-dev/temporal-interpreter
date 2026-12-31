@@ -510,3 +510,9 @@ CUE and HCL retained earlier declarations after deleting a retry expression. Bot
 [Underline score in review.score >= 3](../authoring/locations/README.md#underlining-score-inside-a-workflow-guard)
 
 All six exporters preserved the guard. Four fixture mappings located the escaped token after decoding, with template-specific assumptions for Jsonnet. Splitting the name across two literals eliminated a single edit range. HCL block decoding accepted a number as text, while checking the expression before conversion exposed its original type.
+
+## 2026-12-31 · A deadline for starting a read
+
+[Five busy schedules and four overlapping read orders](afakt-pull.md#a-busy-owner-and-two-outstanding-reads)
+
+A cap bought two ticks at the cost of two discarded reads on a stream of distinct deliveries. Filtering replays helped when the same delivery recurred. After a missed push, accepting the last response and accepting the highest request number each installed the old head in one order. The next quiet read repaired the view.
