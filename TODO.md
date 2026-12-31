@@ -26,7 +26,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Interrupt responses after a real sandboxed MCP tool](docs/simulators.md#tool-experiment) in all three harnesses. Count actual executions and retries independently.
 - [x] [Test early EOF and broken connections in ACP reviews](docs/simulators.md#review-experiment). Reproduce a plausible approval without a Gemini finish event and check a test-only completion receipt.
 - [x] [Drive a simulated PR through a sandboxed repair](docs/simulators.md#simulated-repair-and-uncertain-publication). Lose the write acknowledgement and confirm one published change after reads catch up.
-- [x] [Compare Afakt's agy stream-json contract with provider completion](docs/simulators.md#what-afakts-workload-output-can-prove) using identical approval text with and without a finish event.
+- [x] [Compare afakt's agy stream-json contract with provider completion](docs/simulators.md#what-afakts-workload-output-can-prove) using identical approval text with and without a finish event.
 - [ ] Bind a tool-written verdict to the exact decision call and numbered workload output. Reject evidence from a later summary or an earlier turn.
 - [ ] Bind provider completion to a live review attempt and patch digest. Reject unconfirmed verdicts despite ACP end_turn. Keep background calls and mixed retries out of the decision.
 

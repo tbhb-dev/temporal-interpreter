@@ -93,9 +93,9 @@ A [test-only observer](../internal/runtime/gemini_receipt_test.go) reads the out
 
 Two false leads mattered. The agy background model also received the review prompt. Cutting that call left the foreground request healthy. The fixture pins the foreground model to `gemini-4-neon`. Claude sent a summary request containing the case ID. Matching just the ID exhausted the rule and caused repeated 409s until the test deadline. Matching the beginning of the actual review message isolated the right request.
 
-### What Afakt's workload output can prove
+### What afakt's workload output can prove
 
-[The agy regression](../internal/runtime/simllm_darwin_test.go) tests the headless input and output formats used in Afakt checkout `28e39b25c0`. It uses the spike's isolated Mac sandbox, local Gemini endpoint, plan mode and `--no-server`. It does not run Afakt, a VM or a real review. Run it with agy 1.6.6 and Node on the Mac.
+[The agy regression](../internal/runtime/simllm_darwin_test.go) tests the headless input and output formats used in afakt checkout `28e39b25c0`. It uses the spike's isolated Mac sandbox, local Gemini endpoint, plan mode and `--no-server`. It does not run afakt, a VM or a real review. Run it with agy 1.6.6 and Node on the Mac.
 
 ```sh
 SIMLLM_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^TestAgyStreamJSONCompletion$'
@@ -103,7 +103,7 @@ SIMLLM_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^TestAgy
 
 Each pair sends the **same approval text** through the real agy binary. The control ends with Gemini `STOP`. The other stream ends cleanly after the text, without a finish reason. Both exit successfully. The last `result` events have identical `SUCCESS` status and response text, including a trailing newline. The observer removes that newline for comparison and confirms only the control. Both satisfy the success predicate in `internal/app/agent/output.go` at the checkout above.
 
-Read these draft pages under Afakt's `docs/src/content/docs/knowledge/engineering/architecture/`. They address different failure modes.
+Read these draft pages under afakt's `docs/src/content/docs/knowledge/engineering/architecture/`. They address different failure modes.
 
 | Source | What the design establishes |
 | --- | --- |

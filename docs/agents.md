@@ -62,7 +62,7 @@ NATS carries runs.ID.events, runs.ID.output and runs.ID.steer. The API streams u
 
 ## ACP identity and trailers
 
-The [identity package](../internal/identity/identity.go) implements the subset of the legacy `tbhbdev` convention used by this experiment. It has no runtime dependency on Afakt or the legacy CLI. Normal Git hooks still run on the test clone.
+The [identity package](../internal/identity/identity.go) implements the subset of the legacy `tbhbdev` convention used by this experiment. It has no runtime dependency on afakt or the legacy CLI. Normal Git hooks still run on the test clone.
 
 **Who wrote this?** A workflow ID identifies the whole panel. Each sandbox launch gets a different random ID on the host. Steering on an existing ACP session keeps the same launch. The host stores the first 16 lowercase hexadecimal digits of SHA-256 for both the launch and ACP session IDs, with the `sha-256-64:` prefix. These are correlation keys. They do not prove who controlled a provider account. The ACP session ID need not be the native harness's root session ID.
 

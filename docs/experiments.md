@@ -1,10 +1,10 @@
 # Spike log and handoff to afakt
 
-## How we work with Afakt
+## How we work with afakt
 
-The spike can explore ahead of the design. A passing experiment establishes what a particular implementation did under stated conditions. Afakt records the guarantees it chooses to make.
+The spike can explore ahead of the design. A passing experiment establishes what a particular implementation did under stated conditions. afakt records the guarantees it chooses to make.
 
-1. **Ask.** The Afakt design thread sends an open question, the observations that matter and a link to the draft when one exists. The spike can also initiate an exchange when it finds a counterexample. Keep active experiments on the [work list](../TODO.md).
+1. **Ask.** The afakt design thread sends an open question, the observations that matter and a link to the draft when one exists. The spike can also initiate an exchange when it finds a counterexample. Keep active experiments on the [work list](../TODO.md).
 2. **Try.** The spike thread sends back a public commit permalink, the smallest input or event trace, a reproduction command, expected and observed behavior, and limits or competing explanations. Link to an existing experiment here instead of copying it.
 3. **Interpret.** The design thread replies with what the evidence supports, what remains open and a link to the relevant page or pull request. A follow-up question can start another experiment. Each thread owns changes in its own repository.
 4. **Decide.** Bring the operator a concrete choice when a new need appears, domain expectations conflict, a public guarantee would change or a cost would be irreversible. Include the consequences of each choice.
@@ -111,7 +111,7 @@ To exercise the public receiver without creating an issue, use a synthetic paylo
 
 ## 2026-12-30 · Verification and injected faults
 
-[Reproduction guide and results](verification.md) · [Work list](../TODO.md) · [Afakt gap review](afakt-gaps.md)
+[Reproduction guide and results](verification.md) · [Work list](../TODO.md) · [afakt gap review](afakt-gaps.md)
 
 The verifier exercises the same Go transition functions with supplied effect results. A separate TLA+ model agrees on 1,456 prefixes in a bounded graph family. The comparison caught a deliberately altered initial state. Worker tests check example Starlark results against their simulation fixtures. Each comparison catches a different source of drift.
 

@@ -23,7 +23,7 @@ The reverse case matters too. After a push A → B → A, afakt can refer to the
 
 ## The host contract to try next
 
-Afakt's [common rules][rules] and [pull activities][activities] suggest a second way to drive the same interpreter.
+afakt's [common rules][rules] and [pull activities][activities] suggest a second way to drive the same interpreter.
 
 | Current experiment | Proposed record-driven experiment |
 | --- | --- |
@@ -32,7 +32,7 @@ Afakt's [common rules][rules] and [pull activities][activities] suggest a second
 | The test starts with an assigned generation | The owner compares observed versions, retires obsolete commands and preserves unrelated evidence |
 | A simulated service checks and merges atomically | A trusted service publishes or withdraws eligibility. The forge can merge independently |
 
-A wake can arrive while a read or an agent is outstanding. Coalesce wakes into a pending reread. If one arrives during a read, reconcile again before issuing new work from that snapshot. A wake can also be delayed, so recheck the versions at the effect boundary. Never interpret a read error as an empty list of blockers. Afakt proposes a periodic sweep and a wake that starts a missing workflow. A restarted owner recovers open work by record ID instead of issuing a duplicate.
+A wake can arrive while a read or an agent is outstanding. Coalesce wakes into a pending reread. If one arrives during a read, reconcile again before issuing new work from that snapshot. A wake can also be delayed, so recheck the versions at the effect boundary. Never interpret a read error as an empty list of blockers. afakt proposes a periodic sweep and a wake that starts a missing workflow. A restarted owner recovers open work by record ID instead of issuing a duplicate.
 
 There is a distinction between afakt's [pull model][pulls], which describes asking the forge to merge an expected head, and its [workflow design][merges], which enables automatic merge and controls a required check. Test the latter first. It exposes a race the atomic service in Proposal 02 cannot represent. A local decision to withdraw a check does not prove the forge has received it. [Pull faults][faults] describe the operator-visible consequences.
 

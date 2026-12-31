@@ -1,6 +1,6 @@
 # Temporal experiments for the interpreter
 
-Review of [Design Patterns](https://docs.temporal.io/design-patterns), the [AI Cookbook](https://docs.temporal.io/ai/cookbook) and the [Encyclopedia](https://docs.temporal.io/encyclopedia), 2026-12-30. These are proposed experiments. Afakt's [workflow designs](afakt-gaps.md) are hypotheses too. The [work list](../TODO.md) tracks delivery.
+Review of [Design Patterns](https://docs.temporal.io/design-patterns), the [AI Cookbook](https://docs.temporal.io/ai/cookbook) and the [Encyclopedia](https://docs.temporal.io/encyclopedia), 2026-12-30. These are proposed experiments. afakt's [workflow designs](afakt-gaps.md) are hypotheses too. The [work list](../TODO.md) tracks delivery.
 
 **First result.** The [offline replay suite](verification.md#temporal-history-replay) checks eleven captured histories and a sleeping prefix. We pin the graph, but the worker still supplies the compiler, expression semantics, activity registry and scheduler. A change to any of those can change the commands a running execution produces.
 
