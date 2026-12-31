@@ -8,7 +8,7 @@ The five experiments for the night of December 30–31, 2026 use the current che
 - [ ] Roll the execution at a quiet pass boundary while commands and timers race. Preserve graph, deadline, generation, budget and trace across children and restarts. Show the run chain in Studio.
 - [x] Reconcile a committed start with an uncertain Temporal response. Stop and recover around a counted fixture turn. Reuse committed results and surface ambiguity without another launch.
 - [ ] Exercise typed RustFS references for patch and test evidence. Check missing and corrupt objects, rollover and history costs.
-- [ ] Compare attached children with signal delivery. Inject duplicates, stale attempts, loss and cancellation and measure cleanup.
+- [x] Compare attached children with signal delivery. Inject duplicates, stale attempts, loss and cancellation and measure cleanup.
 
 Use the next unfinished item for each subsequent pass. Add concrete command lines, measured observations, limitations and commit references below. Keep repository-wide status in [TODO](../TODO.md) honest about unfinished parts.
 
@@ -60,3 +60,17 @@ The review row now carries the pending invocation token before the provider can 
 | Result committed before reply | 1 | Saved verdict |
 
 A reservation alone cannot distinguish the first two cases. This deliberately costs an occasional manual decision. The fixture runs the ACP protocol against a local transcript. No subscription or live provider is involved. Multi-seat and builder operations have separate reservation logic and still need their own recovery checks. No in-flight native session is resumed.
+
+## Child result delivery
+
+Run `DURABILITY_INTEGRATION=1 go test -count=1 -v ./internal/runtime -run '^TestContributionTransport$'`. The [comparison](../internal/runtime/contribution_test.go) isolates one join with two attached leaves from Score tree. Both modes use the same six records, mapped in activities and reduced in partition order. The signal version targets an exact parent run and waits for signal acceptance before child close. The parent can then drain buffered contributions, filtering by path and attempt. Both transports wait for child cleanup.
+
+| Case | Parent events | Sum of protobuf event bytes | Observation |
+| --- | ---: | ---: | --- |
+| Completion futures | 26 | 12,800 | Sum 21 |
+| Signals | 31 | 13,614 | Sum 21 |
+| Stale and duplicate signals | 39 | 14,755 | One stale attempt and one duplicate ignored, sum 21 |
+| Missing signal | 24 | 11,684 | Missing result reported at join |
+| Cancel two blocked leaves | 24 | 11,472 | Both children closed, 248 ms from first cancellation request to last close |
+
+All five peaked at two open children. Counts and timings vary with workflow task batching. Prefer completion futures for this attached topology. Early parent completion with detached children would need a different ownership and timeout model.

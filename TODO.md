@@ -8,7 +8,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 - [x] [Connect Studio authoring and execution evidence](docs/studio.md). Explain decisions, bind typed values, fork visits offline, trace GitHub deliveries and preview structural edits.
 - [x] [Compare flat foreach with a bounded MapReduce tree](docs/experiments.md#score-tree) on identical inputs. Inspect failed leaves, partial recovery and cancellation across generations.
-- [ ] [Compare child completions with result signals](docs/temporal-roadmap.md#mapreduce-tree). Inject duplicate, missing and stale results. Measure peak open workflows and cancellation lag.
+- [x] [Compare child completions with result signals](docs/durability.md#child-result-delivery). Inject duplicate, missing and stale results. Measure peak open workflows and cancellation lag.
 - [x] [Replay older parent and child Temporal histories](docs/verification.md#temporal-history-replay) in the Go suite used by CI. Include a deliberately incompatible workflow and a versioned fix.
 - [x] [Compare a version marker with pinned worker deployments](docs/durability.md#live-upgrades) across a live upgrade while a Question is asleep.
 - [x] [Recover committed v2 starts and single-reviewer turns](docs/durability.md#recovering-starts-and-review-turns) after host loss or uncertain replies.
