@@ -11,6 +11,7 @@ import (
 	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/interceptor"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 )
@@ -66,8 +67,8 @@ func (l *lab) prepareGraph(file string, id string) (runtime.RunV2, string, []byt
 	return runtime.RunV2{ID: id, Definition: raw, Input: input}, rev, data
 }
 
-func (l *lab) start() {
-	w := worker.New(l.temporal, l.queue, worker.Options{})
+func (l *lab) start(hooks ...interceptor.WorkerInterceptor) {
+	w := worker.New(l.temporal, l.queue, worker.Options{Interceptors: hooks})
 	w.RegisterWorkflowWithOptions(l.ops.InterpretV2, workflow.RegisterOptions{Name: "InterpretV2"})
 	w.RegisterActivity(l.BeginV2)
 	w.RegisterActivity(l.Record)

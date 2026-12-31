@@ -1,0 +1,191 @@
+{
+  "blind": {
+    "schedule": {
+      "seed": 17,
+      "faults": [
+        {
+          "step": "InvokeV2/1/PostReview",
+          "edge": "after",
+          "kind": "lost-reply"
+        }
+      ]
+    },
+    "trace": [
+      {
+        "step": "BeginV2",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "BeginV2",
+        "edge": "after",
+        "attempt": 1
+      },
+      {
+        "step": "Record/1/running",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "Record/1/running",
+        "edge": "after",
+        "attempt": 1
+      },
+      {
+        "step": "InvokeV2/1/PostReview",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "InvokeV2/1/PostReview",
+        "edge": "after",
+        "attempt": 1,
+        "injected": "lost-reply"
+      },
+      {
+        "step": "InvokeV2/1/PostReview",
+        "edge": "before",
+        "attempt": 2
+      },
+      {
+        "step": "InvokeV2/1/PostReview",
+        "edge": "after",
+        "attempt": 2
+      },
+      {
+        "step": "Record/1/advanced",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "Record/1/advanced",
+        "edge": "after",
+        "attempt": 1
+      },
+      {
+        "step": "Record/2/running",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "Record/2/running",
+        "edge": "after",
+        "attempt": 1
+      },
+      {
+        "step": "Record/2/completed",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "Record/2/completed",
+        "edge": "after",
+        "attempt": 1
+      }
+    ],
+    "counts": {
+      "calls": 2,
+      "completions": 1,
+      "history": 42,
+      "scheduled": 6,
+      "worker_exits": 0,
+      "writes": 2
+    },
+    "failures": [
+      "one-review"
+    ]
+  },
+  "reconciled": {
+    "schedule": {
+      "seed": 17,
+      "faults": [
+        {
+          "step": "InvokeV2/1/PostReview",
+          "edge": "after",
+          "kind": "lost-reply"
+        }
+      ]
+    },
+    "trace": [
+      {
+        "step": "BeginV2",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "BeginV2",
+        "edge": "after",
+        "attempt": 1
+      },
+      {
+        "step": "Record/1/running",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "Record/1/running",
+        "edge": "after",
+        "attempt": 1
+      },
+      {
+        "step": "InvokeV2/1/PostReview",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "InvokeV2/1/PostReview",
+        "edge": "after",
+        "attempt": 1,
+        "injected": "lost-reply"
+      },
+      {
+        "step": "InvokeV2/1/PostReview",
+        "edge": "before",
+        "attempt": 2
+      },
+      {
+        "step": "InvokeV2/1/PostReview",
+        "edge": "after",
+        "attempt": 2
+      },
+      {
+        "step": "Record/1/advanced",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "Record/1/advanced",
+        "edge": "after",
+        "attempt": 1
+      },
+      {
+        "step": "Record/2/running",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "Record/2/running",
+        "edge": "after",
+        "attempt": 1
+      },
+      {
+        "step": "Record/2/completed",
+        "edge": "before",
+        "attempt": 1
+      },
+      {
+        "step": "Record/2/completed",
+        "edge": "after",
+        "attempt": 1
+      }
+    ],
+    "counts": {
+      "calls": 3,
+      "completions": 1,
+      "history": 42,
+      "scheduled": 6,
+      "worker_exits": 0,
+      "writes": 1
+    }
+  }
+}

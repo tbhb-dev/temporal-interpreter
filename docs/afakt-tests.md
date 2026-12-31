@@ -8,6 +8,7 @@ The experiments here can supply test cases before afakt has an engine. A case be
 | --- | --- | --- |
 | Simulator and its own protocol tests | [GitHub](../simhub/README.md) separates repository state, API reads and delivery order. [Model APIs](../simllm/README.md) script provider streams, tool calls and failures. | Independent packages under `test/sim/`. Give each its own fixtures and tests. |
 | Scenario and expected observations | [Late CI result](simulators.md#what-the-pull-owner-did), [interrupted verdict](simulators.md#which-call-wrote-the-verdict), [lost wake](durability.md#recovering-a-verdict-after-a-lost-wake) | Put each case beside the test for the guarantee it checks. Keep minimized inputs with it. |
+| Fault schedules and shrinking | [faultlab](../faultlab/README.md) exports independently. [The Temporal adapter](../cmd/server/campaign_test.go) owns worker exits and observes retries. | Carry the standalone module into tests. Bind the adapter to afakt's own activities. |
 | Application setup and fault injection | [Disposable database and Temporal queue](../cmd/server/operations_test.go), [process exit at a submission boundary](../cmd/server/starts_test.go) | afakt integration tests under `test/integration/`. Bind to afakt's actual hosts and storage. |
 | Interpreter semantics | [Go and TLC comparisons](verification.md), [Temporal replay](verification.md#temporal-history-replay) | Keep comparisons close to the interpreter. Capture histories from afakt for its compatibility suite. |
 
@@ -24,6 +25,10 @@ The directory names follow the current checkout's singular `test/` convention. O
 5. Record execution IDs separately. This spike observed another execution after the delayed submission. An implementation that suppresses the extra run can still satisfy the proposed guarantee.
 
 The test controls the order through observable events such as commit, start acceptance and completion. An afakt version can replace the tables, graph, scheduler and test hooks. Preserve those ordering points and the observations. This particular test needs neither simulator. Add a model API when the question becomes whether a real harness issued another provider request.
+
+## A negative control for the suite
+
+[One completion, two reviews](fault-campaign.md) gives the suite a known failure. Lose the result after a successful review POST. A blind retry must violate the single-review rule even though the workflow completes once. Reuse the same schedule with reconciliation and compare the simulator's stored reviews. The fixture assumes one writer and fresh reads.
 
 ## How to add evidence
 

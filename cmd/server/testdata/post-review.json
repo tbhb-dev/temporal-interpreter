@@ -1,0 +1,8 @@
+{
+ "version":2,"name":"Publish a fixture review","budget":2,"input":"Key","entry":{"to":"publish"},
+ "types":{"Key":{"record":{"id":"string"}},"State":{"record":{"phase":"string","review":"int"}}},
+ "nodes":[
+  {"id":"publish","kind":"activity","activity":"PostReview","input":"Key","routes":[{"to":"done"}]},
+  {"id":"done","kind":"end","input":"State"}
+ ]
+}

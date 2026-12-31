@@ -71,6 +71,9 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 Track evidence and reproduction steps in [Verification](docs/verification.md). Keep simulations offline and feed the same Go interpreter that drives Temporal.
 
+- [x] Extract [faultlab](faultlab/README.md) with seeded schedules, JSON reports, replay and shrinking.
+- [x] [Discover activity boundaries](docs/fault-campaign.md) and check workflow completion and simulated GitHub writes across 30 faults.
+- [ ] Repeat the review experiment with stale reads and competing writers.
 - [x] Validate Cedar schemas and concrete permissions, CEL routes, Starlark entry points and generated JSON Schema contracts.
 - [x] Static graph diagnostics and independent prerequisites, including exhaustion routes.
 - [x] Run finite effect contracts against the v1 evaluator. Check safety and permitted outcomes. Report incomplete searches.

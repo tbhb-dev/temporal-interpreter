@@ -10,6 +10,8 @@ A standalone spike for afakt. A Go interpreter executes versioned, typed graphs 
 
 **[Run the offline simulators](docs/simulators.md)** to replay a dropped GitHub push in [simhub](simhub/README.md) or point Codex, Claude and agy at [scripted model APIs](simllm/README.md). Both directories work independently.
 
+**[Replay a duplicate review](docs/fault-campaign.md)** and see how [faultlab](faultlab/README.md) finds crash points and reduces a failure to one lost reply.
+
 **[Run the Score tree](docs/v2.md#score-tree)** to inspect a recursive MapReduce execution, recover a failed leaf and upgrade a pinned child workflow. See the [flat versus tree measurements](docs/experiments.md#score-tree).
 
 **[Try IR v2](docs/v2.md)** in Studio under **Examples**. Try [selective checks](docs/v2.md#grouped-routes) or [loop exits](docs/v2.md#loop-exits). Build and download a tested patch in the [software factory](docs/v2.md#software-factory), run a [parallel review panel](docs/v2.md#parallel-review-panel), retire an in-flight review, join two builds and race mirrors, try a bounded batch loop or answer a durable Question. [Fork a simulation](docs/verification.md#interactive-debugger) to change an event at a breakpoint. The [type proposal](docs/types-and-dataflow.md) and [events experiment](docs/asynchronous-events.md) explain the design. V1 remains available for the agent and policy workflow.
