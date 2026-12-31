@@ -2,7 +2,7 @@
 
 Review of [Design Patterns](https://docs.temporal.io/design-patterns), the [AI Cookbook](https://docs.temporal.io/ai/cookbook) and the [Encyclopedia](https://docs.temporal.io/encyclopedia), 2026-12-30. These are proposed experiments. Afakt's [workflow designs](afakt-gaps.md) are hypotheses too. The [work list](../TODO.md) tracks delivery.
 
-**Start with a replay test against a previous build.** We pin the graph, but the worker still supplies the compiler, expression semantics, activity registry and scheduler. A change to any of those can change the commands a running execution produces. This matters immediately after changing how forks select branches.
+**First result.** The [offline replay suite](verification.md#temporal-history-replay) checks ten captured histories and a sleeping prefix. We pin the graph, but the worker still supplies the compiler, expression semantics, activity registry and scheduler. A change to any of those can change the commands a running execution produces.
 
 ## Before the next paid run
 
@@ -52,6 +52,12 @@ Inject A → B → A, an event during a flush, duplicate deliveries and a missin
 The worker currently rolls over after 40 passes. A pass can be one read or a large fan-out. Compare the SDK's history suggestion and a host safety bound at a quiet pass boundary. Before rolling, finish handlers, account for buffered commands, and resolve child ownership. A bare wake is recoverable from a dirty row. A command with business data needs a durable receipt.
 
 Force rollover after two passes. Race it against a wake, a deadline, an approval and an outstanding child. Restart both hosts. Assert monotone trace steps, unchanged graph and generation, preserved absolute deadlines and remaining repair budget, no duplicated effect and no orphan child. Show the Temporal run chain under a single Studio execution.
+
+### Reusable child workflows
+
+[Scoped](../internal/runtime/scope.go) already runs the embedded bodies of stages, loop iterations, `try` and `foreach` items as [Temporal child workflows](https://docs.temporal.io/child-workflows). The next experiment is a call to a separately published graph. Resolve the child's immutable revision when pinning the parent. Type-check both directions, give each invocation a stable identity and show both histories from the parent trace. Specify cancellation, retry and parent-close behavior before allowing side effects.
+
+Run a parent pinned to child v1, publish v2 during a wait, then resume. The old parent must still call v1. A newly pinned parent can call v2. Reject an incompatible result type before starting. Exercise cancellation and rollover during that call and compare the outcome with offline simulation. A PR that owns its own lifetime can stay independent even when another workflow happens to discover it.
 
 ### 6. Give commands a business acknowledgment
 

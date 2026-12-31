@@ -26,6 +26,23 @@ go build -o .bin/flow ./cmd/flow
 
 The API accepts a JSON object containing `definition`, `input` and `scenario` at `POST /api/verify`. Independent models only need `scenario`. Malformed requests return 400. Valid reports, including violations, return 200. The CLI fails on invalid input, incomplete search or any violation. Warnings are advisory. The local API caps bodies at 256 KiB and sets a ten-second context deadline. [API tests](../cmd/server/verify_test.go) use a server with no backing services and check the separate webhook listener.
 
+## Temporal history replay
+
+Run `go test -count=1 -run Replay ./internal/runtime` offline. The [CI job](../.github/workflows/verify.yml) includes these tests in `go test ./...`. The [test](../internal/runtime/replay_test.go) runs the current Go workflows against [saved Temporal histories](../internal/runtime/testdata/replay). The SDK supplies recorded activity results, signals, timer events and child completions. No service, sandbox or agent runs.
+
+| Capture | What it exercises |
+| --- | --- |
+| `contest`, `contest-stage` | A pre-selective-routing parent and its stage child. A parent replay consumes the recorded child result, so replay the child's own history too |
+| `loop`, `loop-continue`, `loop-return`, `loop-break` | Three separate child executions and their exits in order |
+| `question`, `review` | A [wake at a pass boundary](v2.md#how-a-wake-returns-to-entry) and a resumed Review. Also replay the Question prefix ending at its first timer start |
+| `selective`, `cancel` | A skipped branch and a race where Temporal recorded a cancellation request. The request alone cannot prove the loser cleaned up |
+
+The SDK checks command compatibility. An interceptor separately compares invoked node IDs, trace steps, phases, routes, successors, winners, exits and final JSON values with the original events. An unchanged series of `InvokeV2` commands can otherwise hide a different branch. This does not check every activity argument or prove external effects are idempotent.
+
+`TestReplayVersioning` inserts a one-second timer before the first activity. With verbose logging, expect a deliberate `TMPRL1100` mismatch. The test then guards that change with [GetVersion](https://docs.temporal.io/develop/go/workflows/versioning). The older history takes the original path and a fresh test clock advances by one second. Both variants live in the test. Worker deployment routing remains untested.
+
+To add evidence, run a deterministic fixture and export each run separately with `temporal workflow show --workflow-id ID --run-id RUN --output json`. Keep raw exports outside version control. Decode every payload before review, including embedded definitions, signals and activity results. Use synthetic data only. Replace UUIDs consistently across files and payloads, strip host identities, build and request IDs, and normalize sticky queue names. Preserve event order, timestamps, references and command IDs. Add the file name to the test and run replay before committing. Keep the older histories when adding a new worker version.
+
 ## Reading a result
 
 | Result | What was checked |

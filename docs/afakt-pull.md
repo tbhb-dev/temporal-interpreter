@@ -36,6 +36,19 @@ A wake can arrive while a read or an agent is outstanding. Coalesce wakes into a
 
 There is a distinction between afakt's [pull model][pulls], which describes asking the forge to merge an expected head, and its [workflow design][merges], which enables automatic merge and controls a required check. Test the latter first. It exposes a race the atomic service in Proposal 02 cannot represent. A local decision to withdraw a check does not prove the forge has received it. [Pull faults][faults] describe the operator-visible consequences.
 
+## Dispatching a pull wake
+
+The live [GitHub receiver](../cmd/server/webhook.go) currently handles opened issues. For pulls, try the [Question and Review dispatcher](../cmd/server/v2.go) first. It can signal Temporal directly. NATS is optional.
+
+1. After verifying the delivery, commit the delivery ID and affected pull IDs to PostgreSQL. Advance a per-pull dirty sequence in the same transaction. A check event may affect several pulls. A delayed webhook must never set the current head back to an earlier value.
+2. For each dirty pull, dispatch [Signal-with-Start](https://docs.temporal.io/design-patterns/signal-with-start) to `pull/<repository-id>/<number>` with signal `wake`. Supply the pinned graph and stable pull identity as start arguments. A running owner receives the signal. A missing owner starts and reads the same record. Check the record before restarting a closed pull. Use signal-only for a command addressed exclusively to a particular live execution.
+3. If dispatch runs separately, publish the pull key on NATS after commit and let a subscriber perform step 2. A sweep redrives dirty rows even after a successful send. A crash between commit and publish or a signal during close must leave recoverable work. Acknowledge only the observed sequence after reconciliation, preserving newer changes. Independently refresh from the forge to detect events that never reached us.
+4. In the workflow, a [Go signal receive](https://docs.temporal.io/develop/go/workflows/message-passing) consumes the hint. Today [`wait` starts a fresh pass](v2.md#how-a-wake-returns-to-entry). The entry activity reads a typed snapshot. CEL routes from that snapshot. Several hints can share one read because the underlying deliveries are durable.
+
+**While work is running.** The current driver can block on an activity future. For the pull experiment, have the owner use a [selector](https://docs.temporal.io/develop/go/workflows/selectors) over wakes, deadlines and pending work. A wake marks a reread pending. Only the owner advances the interpreter. Drain queued wakes before acting on a completed read and read again if one arrived during it. Guard every privileged effect against fresh versions even if no signal has arrived.
+
+For example, B replaces A during a review. Mark eligibility stale immediately. After confirming B, retire A's invocation and request cancellation. Record a late A verdict against A. Reuse an already running B review by operation ID. A duplicate wake must neither spend another review turn nor replenish the repair allowance. Test both orders when a wake and completion are ready together.
+
 ## Six workflows, different lifetimes
 
 | Workflow | What the interpreter needs to preserve |

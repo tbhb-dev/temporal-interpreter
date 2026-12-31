@@ -159,3 +159,11 @@ The factory scenario explored 300 states and 299 transitions with all 15 nodes c
 Four local Temporal runs exercised the new controls without using provider credits. Both checks ran in `e7312b72-ead2-4de6-95d6-a99857d20176`. Changing just the match mode in Studio selected only the browser check in `0624d0de-eecb-4a76-b232-20033fc59199`. The draft in `37b8bc8b-9bd7-4b29-a193-e993a14608a2` skipped every check and the empty race returned Skipped. In `f57d179f-6042-433e-9729-8e336fa20f6d`, the three visits continued, returned normally and broke on the last permitted visit.
 
 A race can cancel a scheduled loser before the activity starts. The [overlap test](../internal/runtime/control_test.go) now holds both activities until they have started. Twenty repeated runs passed. The independent comparison matched 2,244 prefixes, including 341 for loop exits. The separate withdrawal counterexample in the verification script still reproduces as expected.
+
+## 2026-12-30 · Replay across interpreter changes
+
+The [replay suite](verification.md#temporal-history-replay) ran locally against six parent and four child histories, plus a prefix of Question while asleep. The pre-selective Contest still chose east. The loop returned continue, normal completion and break from three children. Question re-entered at step 6 after its wake and accepted the answer without sending another question.
+
+Several stored races had both activity results by the time the winner was recorded. To actually exercise cancellation, an isolated local queue ran the selective fixture with a heartbeating server branch and a web branch that waited for server startup. Web won and the service recorded a cancellation request. No provider call was needed. Cleanup after the request remains a separate experiment.
+
+An unconditional test timer broke replay at the first activity. A version marker preserved the older path while the fresh timer test advanced one second. The Go suite, vet and replay race checks passed locally. These captures preserve execution relationships but carry no trustworthy mapping to exact worker commits. Record the producing revision alongside future captures.

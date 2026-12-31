@@ -6,7 +6,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 ### First
 
-- [ ] Replay real parent and child Temporal histories from an older worker in CI. Include a deliberately incompatible worker and a versioned fix.
+- [x] [Replay older parent and child Temporal histories](docs/verification.md#temporal-history-replay) in the Go suite used by CI. Include a deliberately incompatible workflow and a versioned fix.
+- [ ] Compare a version marker with pinned worker deployments across a live upgrade while a Question is asleep.
 - [ ] Reconcile ambiguous workflow starts and interrupted ACP turns. Extend the [host restart experiment](docs/asynchronous-events.md) with lost acknowledgments, duplicate deliveries and an undelivered wake.
 - [ ] Move patch and test bodies to immutable RustFS artifacts. Measure history size and replay cost. Test corruption and retention across rollover.
 
@@ -14,6 +15,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 - [ ] Test [the pull design](docs/afakt-pull.md) against real forge observations. Invalidate immediately, debounce expensive reads and test a missed webhook.
 - [ ] Force Continue-As-New with pending commands, deadlines and a child. Verify generations, budgets and trace continuity across the run chain.
+- [ ] [Call an independently versioned child workflow](docs/temporal-roadmap.md#reusable-child-workflows) with typed inputs and outputs, pinned revisions and explicit cancellation and parent-close behavior.
 - [ ] Compare Temporal Updates with a durable command plus wake. Show command receipts, stale decisions and active waits in Studio.
 
 ### Agent work
