@@ -100,6 +100,9 @@ func (s *server) startV2(ctx context.Context, id, revision string, raw json.RawM
 		if err != nil {
 			return err
 		}
+		if r.Factory != nil {
+			r.Factory.References = p.FieldType("FactoryState", "patch") == "optional:artifact:string"
+		}
 		state, err := json.Marshal(r)
 		if err != nil {
 			return err

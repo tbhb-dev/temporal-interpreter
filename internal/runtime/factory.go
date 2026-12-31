@@ -98,9 +98,17 @@ func (s *Store) factory(id string, c ir.Call) review.FactoryRunner {
 			return fetchIssue(ctx, client, "http://127.0.0.1:8092/issues/1", string(key))
 		case "TestPatch":
 			candidate := f.Latest()
+			if f.References {
+				if err := s.loadEvidence(ctx, &candidate, false); err != nil {
+					return ev, err
+				}
+			}
 			ev.Digest = candidate.Digest
 			var err error
 			ev.Tests, ev.Passed, err = runAcceptance(ctx, r.Head, candidate)
+			if err == nil && f.References {
+				err = s.writeEvidence(ctx, "tests", ev.Tests)
+			}
 			return ev, err
 		}
 		source := "export function slugify(text) { return text.toLowerCase(); }"
@@ -115,6 +123,11 @@ func (s *Store) factory(id string, c ir.Call) review.FactoryRunner {
 Issue: ` + r.Input.Subject + "\n" + f.Body + "\nAcceptance tests:\n" + acceptance
 			if c.Activity == "FixPatch" {
 				previous := f.Latest()
+				if f.References {
+					if err := s.loadEvidence(ctx, &previous, true); err != nil {
+						return ev, err
+					}
+				}
 				previous.AgentRun = ""
 				previous.Votes = maps.Clone(previous.Votes)
 				for seat, vote := range previous.Votes {
@@ -166,6 +179,9 @@ Issue: ` + r.Input.Subject + "\n" + f.Body + "\nAcceptance tests:\n" + acceptanc
 			ev.Digest = fmt.Sprintf("%x", sha256.Sum256(patch))
 			return nil
 		})
+		if err == nil && f.References {
+			err = s.writeEvidence(ctx, "patch", ev.Patch)
+		}
 		return ev, err
 	}
 }

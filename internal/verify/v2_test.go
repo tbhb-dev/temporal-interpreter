@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
+	"github.com/tbhb-dev/temporal-interpreter/internal/review"
 )
 
 func v2Example(t *testing.T, name string) map[string]json.RawMessage {
@@ -212,5 +213,31 @@ func TestRecordedLoopExit(t *testing.T) {
 	r["scenario"] = bytes.ReplaceAll(r["scenario"], []byte(`"break"`), []byte(`"jump"`))
 	if bad := checkV2(t, r, nil); bad.Violations == 0 {
 		t.Fatal("accepted an undeclared child exit")
+	}
+}
+
+func TestFactoryReferences(t *testing.T) {
+	r := v2Example(t, "factory")
+	var g ir.Graph
+	if err := ir.Decode(r["definition"], &g); err != nil {
+		t.Fatal(err)
+	}
+	fields := g.Types["FactoryState"].Record
+	fields["patch"] = "optional:artifact:string"
+	raw, err := json.Marshal(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ir.Compile(raw, review.Registry()); err == nil {
+		t.Fatal("accepted mixed factory schemas")
+	}
+	fields["tests"] = "optional:artifact:string"
+	r["definition"], err = json.Marshal(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := checkV2(t, r, nil)
+	if report.Status != "exhaustive" || report.Outcomes["ready"] == 0 || report.Outcomes["held"] == 0 {
+		t.Fatal(report)
 	}
 }

@@ -64,6 +64,8 @@ type Binding struct {
 // The host supplies contracts. A graph cannot select a Temporal function,
 // loosen retry limits or redefine the record behind a registered port.
 type Contract struct {
+	// A previous host schema can still execute its already-pinned graphs.
+	LegacyTypes    Types
 	ForkResult     Type // When set, every branch of this typed fork must run the same activity.
 	Types          Types
 	Input, Output  Type
@@ -273,6 +275,9 @@ func (p *Program) kind(n *node, reg Registry) error {
 		if schemas == nil {
 			schemas = reg.Types
 		}
+		if c.LegacyTypes != nil && matchesTypes(ts, c.LegacyTypes) {
+			schemas = c.LegacyTypes
+		}
 		for _, k := range keys(schemas) {
 			if !reflect.DeepEqual(schemas[k], ts[k]) {
 				return fmt.Errorf("%s differs from registered type %s", n.Activity, k)
@@ -407,3 +412,14 @@ func (p *Program) route(r Route, path string, s scope, def string) (e edge, err 
 	e.send, err = s.bind(*b, p.nodes[r.To].Input, "/send")
 	return e, err
 }
+
+func matchesTypes(ts, required Types) bool {
+	for k, d := range required {
+		if !reflect.DeepEqual(ts[k], d) {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *Program) FieldType(record, field string) Type { return p.graph.Types[record].Record[field] }

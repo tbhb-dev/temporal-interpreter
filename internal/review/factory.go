@@ -2,8 +2,10 @@ package review
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
@@ -15,6 +17,7 @@ const IssueAttempts = 3
 // Each revision owns its patch, test evidence and votes. Never carry a green
 // result or a review across a fix, even when a builder repeats the same file.
 type Factory struct {
+	References    bool    `json:"references,omitempty"`
 	Number        int     `json:"number"`
 	FetchAttempts int     `json:"fetchAttempts"`
 	Body          string  `json:"body"`
@@ -52,8 +55,12 @@ func registerFactory(reg ir.Registry, panel ir.Types) {
 		"FactoryState": {Record: ir.Fields{"stage": "FactoryStage", "seq": "int", "due": "int", "fetchAttempts": "int", "round": "int", "patch": "string", "digest": "string", "tests": "string", "passed": "bool", "ready": "bool"}},
 		"Vote":         panel["Vote"], "Ballot": panel["Ballot"], "Decision": panel["Decision"],
 	}
+	legacy := maps.Clone(ts)
+	fields := maps.Clone(ts["FactoryState"].Record)
+	fields["patch"], fields["tests"] = "optional:artifact:string", "optional:artifact:string"
+	ts["FactoryState"] = ir.Decl{Record: fields}
 	for _, op := range []string{"ReadFactory", "FetchIssue", "BuildPatch", "FixPatch", "TestPatch", "ReviewPatch", "DecidePatch", "AskFactory"} {
-		c := ir.Contract{Types: ts, Input: "FactoryState", Output: "FactoryState", InfraAttempts: 3, TimeoutSeconds: 10}
+		c := ir.Contract{LegacyTypes: legacy, Types: ts, Input: "FactoryState", Output: "FactoryState", InfraAttempts: 3, TimeoutSeconds: 10}
 		switch op {
 		case "ReadFactory":
 			c.Input = "FactoryIssue"
@@ -84,12 +91,38 @@ func newFactory(input ir.Value, provider string) (Record, error) {
 	}, nil
 }
 
+// EvidenceRef is the wire shape of artifact<string>. Only the host
+// constructs storage keys. Empty fields are absent until their activity.
+type EvidenceRef struct {
+	ID        string `json:"id"`
+	Digest    string `json:"digest"`
+	Bytes     int    `json:"bytes"`
+	MediaType string `json:"mediaType"`
+	Schema    string `json:"schema"`
+}
+
+func EvidenceAddress(kind, body string) *EvidenceRef {
+	if body == "" {
+		return nil
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(body)))
+	media := "text/plain"
+	if kind == "patch" {
+		media = "text/x-diff"
+	}
+	return &EvidenceRef{ID: "evidence/" + kind + "/" + digest, Digest: digest, Bytes: len(body), MediaType: media, Schema: "factory." + kind + ".v1"}
+}
+
 func (r Record) factorySnapshot() ir.Value {
 	a := r.Factory.Latest()
+	var patch, tests any = a.Patch, a.Tests
+	if r.Factory.References {
+		patch, tests = EvidenceAddress("patch", a.Patch), EvidenceAddress("tests", a.Tests)
+	}
 	return ir.Value{Tag: "FactoryState", Data: map[string]any{
 		"stage": r.Stage, "seq": r.Seq, "due": r.Due, "fetchAttempts": r.Factory.FetchAttempts,
-		"round": len(r.Factory.Rounds), "patch": a.Patch, "digest": a.Digest,
-		"tests": a.Tests, "passed": a.Passed, "ready": r.Counted,
+		"round": len(r.Factory.Rounds), "patch": patch, "digest": a.Digest,
+		"tests": tests, "passed": a.Passed, "ready": r.Counted,
 	}}
 }
 

@@ -13,7 +13,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare a version marker with pinned worker deployments](docs/durability.md#live-upgrades) across a live upgrade while a Question is asleep.
 - [x] [Recover committed v2 starts and single-reviewer turns](docs/durability.md#recovering-starts-and-review-turns) after host loss or uncertain replies.
 - [ ] Extend crash recovery to paid panel and builder reservations. Test a missing wake after a command commit and explicit cancellation during start recovery.
-- [ ] Move patch and test bodies to immutable RustFS artifacts. Measure history size and replay cost. Test corruption and retention across rollover.
+- [x] [Move patch and test bodies out of Temporal histories](docs/durability.md#rustfs-patch-evidence) with opt-in typed RustFS references. Measure history size and replay cost. Test corruption and retention across rollover.
+- [ ] Measure object reads and retained copies across patch sizes. Define cleanup for evidence shared across execution chains.
 
 ### Long-lived pulls
 

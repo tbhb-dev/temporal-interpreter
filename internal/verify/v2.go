@@ -162,6 +162,9 @@ func CheckJSON(ctx context.Context, raw []byte, model *Model) (Report, error) {
 	isReview := review.IsRead(p.EntryActivity())
 	if isReview {
 		initial.Review, err = review.New(r.Input, "fixture")
+		if initial.Review.Factory != nil {
+			initial.Review.Factory.References = p.FieldType("FactoryState", "patch") == "optional:artifact:string"
+		}
 		if err != nil {
 			return Report{}, err
 		}
@@ -603,6 +606,10 @@ func (s passCase) resolve(p *ir.Program, c ir.Call, next *passWorld, f *Frame, o
 					ev.Passed, ev.Tests = *o.Passed, "Simulated acceptance checks"
 				} else {
 					ev.Source, ev.Patch, ev.Digest = "module", "diff", fmt.Sprintf("candidate-%d", c.Step)
+					if next.Review.Factory.References {
+						ev.Patch = ev.Digest
+						ev.Digest = review.EvidenceAddress("patch", ev.Patch).Digest
+					}
 				}
 				err = next.Review.ApplyPatch(c.Activity, ev, nil)
 			default:

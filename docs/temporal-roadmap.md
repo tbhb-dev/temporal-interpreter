@@ -4,6 +4,8 @@ Review of [Design Patterns](https://docs.temporal.io/design-patterns), the [AI C
 
 **First result.** The [offline replay suite](verification.md#temporal-history-replay) checks ten captured histories and a sleeping prefix. We pin the graph, but the worker still supplies the compiler, expression semantics, activity registry and scheduler. A change to any of those can change the commands a running execution produces.
 
+[Durability tests and results](durability.md) cover the local upgrade, start, turn, rollover, child delivery and artifact experiments.
+
 ## Before the next paid run
 
 ### 1. Replay real histories across interpreter upgrades
@@ -31,7 +33,7 @@ Keep logical operation identity stable across a retry or run rollover. Include s
 
 [Claim check](https://docs.temporal.io/ai/cookbook/claim-check-pattern-python) · [Go external storage](https://docs.temporal.io/develop/go/data-handling/external-storage) · [Storage lifecycle](https://docs.temporal.io/external-storage#lifecycle-management-for-external-storage)
 
-[Record](../internal/runtime/store.go) archives event copies in RustFS. [FactoryState](../internal/review/factory.go) still carries the patch and test output through multiple Temporal commands. Put immutable bytes in RustFS once, then use the existing artifact type for the reference, digest, byte count, media type and schema. Resolve content in activities. Keep workflow guards on typed facts such as the digest and test result.
+[Record](../internal/runtime/store.go) archives event copies in RustFS. [FactoryState](../internal/review/factory.go) now offers [typed references](durability.md#rustfs-patch-evidence) alongside the original inline schema. Put immutable bytes in RustFS once, then use the existing artifact type for the reference, digest, byte count, media type and schema. Resolve content in activities. Keep workflow guards on typed facts such as the digest and test result.
 
 Run the same three-seat review at several patch sizes. Measure serialized history bytes, replay time, object reads and retained copies. Reject a missing or corrupt object before review. Test a reference held across Continue-As-New and replay after completion. Retain objects for the whole consuming chain plus its replay window. Compare explicit references to the Go SDK's public-preview external storage support in a separate RustFS compatibility test. Keep the domain digest even if transport offload works.
 
@@ -49,7 +51,7 @@ Inject A → B → A, an event during a flush, duplicate deliveries and a missin
 
 [Event history](https://docs.temporal.io/encyclopedia/event-history) · [Go Continue-As-New](https://docs.temporal.io/develop/go/workflows/continue-as-new) · [Child workflow lifecycle](https://docs.temporal.io/child-workflows)
 
-The worker currently rolls over after 40 passes. A pass can be one read or a large fan-out. Compare the SDK's history suggestion and a host safety bound at a quiet pass boundary. Before rolling, finish handlers, account for buffered commands, and resolve child ownership. A bare wake is recoverable from a dirty row. A command with business data needs a durable receipt.
+New v2 runs [roll over at a quiet boundary](durability.md#rollover) after 40 passes or on the SDK history suggestion. A pass can be one read or a large fan-out. Compare the SDK's history suggestion and a host safety bound at a quiet pass boundary. Before rolling, finish handlers, account for buffered commands, and resolve child ownership. A bare wake is recoverable from a dirty row. A command with business data needs a durable receipt.
 
 Force rollover after two passes. Race it against a wake, a deadline, an approval and an outstanding child. Restart both hosts. Assert monotone trace steps, unchanged graph and generation, preserved absolute deadlines and remaining repair budget, no duplicated effect and no orphan child. Show the Temporal run chain under a single Studio execution.
 
@@ -67,7 +69,7 @@ Our [Batch release](v2.md#batch-release) is a flat map followed by a reduction. 
 
 [Score tree](v2.md#score-tree) implements bounded recursion with attached child workflows. Each join consumes one completion per child in partition order. The [first comparison](experiments.md#score-tree) found a smaller parent history and a larger total history. The scheduler preflights total descendants and depth, divides concurrency across siblings and bounds child return bytes. Failure and cancellation propagate across levels.
 
-Next, compare completion futures with explicit result signals. Key each contribution by partition and attempt, force duplicates, missing signals and stale attempts, and verify deadlines. Measure peak open workflows and cancellation lag. Try immutable artifact references for large inputs.
+The [attached child comparison](durability.md#child-result-delivery) exercised duplicate, stale and lost signals, measured peak open workflows and checked cancellation lag. The default remains completion futures. Try immutable artifact references for large inputs.
 
 ### 6. Give commands a business acknowledgment
 
