@@ -401,3 +401,9 @@ A higher attempt of the same run or a dismissal naming the exact review prevente
 [Reservation interleavings and transaction counts](simulators.md#can-a-retired-failure-still-reserve-work)
 
 A joined read waited on the owner while the other transaction retired the inbox reason. After the lock cleared the worker still prepared one repair. Rejecting the overwrite in the same transaction as reservation rolled back the repair and three graph events. One activity retry observed retirement. An invalidation after commit could no longer retire pending work.
+
+## 2026-12-31 · Two reasons for one prepared repair
+
+[Claim and launch comparison](simulators.md#which-reasons-survive-until-launch)
+
+After a green rerun, the review attached to a CI repair could still require work. A late dismissal left only the job. Comparing the complete active set at launch stopped obsolete work and refused to silently absorb a new finding. A separate decision recovered the three changed cases with surviving work. Launches here are PostgreSQL rows.

@@ -288,3 +288,30 @@ In the overlap, lock the owner in a second transaction. Release the worker and w
 A test-only trigger rejects the overwrite with SQLSTATE 40001. The transaction rolls back its repair and three graph events together. The activity retry sees the settled row and returns without reserving work. Both non-repair paths recorded the four events for opening and processing the successful rerun. A conditional write should check its affected row count and roll back the whole decision on a lost comparison. Merely skipping the disposition update could leave the repair behind.
 
 This is a counterexample to adding a separate retirement writer without also changing the reservation contract. The shipped dispatcher does not perform that retirement. The trigger protects only this one transition in an isolated schema. It neither retracts an existing repair nor tests a paid launch. The newer delivery and retirement are separate fixture steps.
+
+## Which reasons survive until launch?
+
+[Two-reason experiment](../cmd/server/repair_launch_test.go) · [Invalidation facts](../cmd/server/pull_invalidation_test.go)
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=1 -v ./cmd/server -run '^TestRepairLaunch$'
+```
+
+A failed job J prepared a repair. A request for changes R attached to that existing repair. Both are signed fixture deliveries, with real routing, a Temporal child and one repair row. Retain the original reasons in the inbox. Select only reasons on the current open generation whose job attempt or review has not been invalidated by a later fact. A simulated launch writes one row per policy and repair. Two callers race to insert it.
+
+Compare spending the frozen claim with requiring an exact match between the claim and the surviving reasons at launch. If the checked policy did not launch, allow a separate fresh decision on the current inputs, preserving the original claim. No provider, delivery grant or git operation is involved.
+
+| Change | Initial claim | Active at launch | Frozen launch | Checked launch | Checked result after fresh decision |
+| --- | --- | --- | --- | --- | --- |
+| None | J R | J R | J R | J R | J R |
+| Green before claim | R | R | R | R | R |
+| Dismiss before claim | J | J | J | J | J |
+| Both resolved or head moved before claim | — | — | — | — | — |
+| Green after claim | J R | R | J R | — | R |
+| Dismiss after claim | J R | J | J R | — | J |
+| Both resolved or head moved after claim | J R | — | J R | — | — |
+| Add review S after claim | J R | J R S | J R | — | J R S |
+
+The original repair row survives all ten cases, including retirement. An attached reason can outlive the reason that started the repair. Launching only from the child's original input would miss it. A frozen claim launched in all five changed-after-claim cases, including two with no surviving work. The exact comparison withheld all five. Three still needed a new decision. The checked policy's final launch used only the current reasons and never spent the same repair twice.
+
+The experiment joins sorted fixture identifiers. It assumes immutable reason contents, all relevant deliveries observed, and no changes during the final SQL statement. An actual launch would need to bind the full inputs and authority, then handle loss between recording intent and starting work. This does not establish that old permission transfers to a new claim.

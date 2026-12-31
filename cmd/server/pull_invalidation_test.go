@@ -14,7 +14,14 @@ import (
 // This fixture serializes capture before dispatch, with no crash in between.
 func (p *simPull) captureInvalidations(t *testing.T) {
 	if _, err := p.s.DB.ExecContext(p.ctx, `ALTER TABLE pull_deliveries
- ADD job_run bigint, ADD attempt int, ADD dismissed bigint`); err != nil {
+ ADD job_run bigint, ADD attempt int, ADD dismissed bigint;
+ CREATE VIEW invalidated_reasons AS
+ SELECT DISTINCT old.seq FROM pull_deliveries old JOIN pull_deliveries newer
+ ON old.observation->>'Repository'=newer.observation->>'Repository'
+ WHERE (
+ (old.job_run=newer.job_run AND newer.attempt>old.attempt)
+ OR (newer.dismissed::text=old.observation->>'Review'
+ AND newer.observation->>'Number'=old.observation->>'Number'))`); err != nil {
 		t.Fatal(err)
 	}
 	p.accepted = func(d simhub.Delivery) {
@@ -44,12 +51,7 @@ func (p *simPull) captureInvalidations(t *testing.T) {
 func (p *simPull) invalidated(ctx context.Context, o pull.Observation) (bool, error) {
 	var veto bool
 	err := p.s.DB.QueryRowContext(ctx, `SELECT EXISTS(
- SELECT FROM pull_deliveries old JOIN pull_deliveries newer
- ON old.observation->>'Repository'=newer.observation->>'Repository'
- WHERE old.observation->>'Key'=$1 AND (
- (old.job_run=newer.job_run AND newer.attempt>old.attempt)
- OR (newer.dismissed::text=old.observation->>'Review'
- AND newer.observation->>'Number'=old.observation->>'Number')))`, o.Key).Scan(&veto)
+ SELECT FROM invalidated_reasons JOIN pull_deliveries USING(seq) WHERE observation->>'Key'=$1)`, o.Key).Scan(&veto)
 	return veto, err
 }
 
