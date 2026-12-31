@@ -44,6 +44,10 @@ func (p *reviewPublisher) invoke(_ *runtime.Store, ctx context.Context, _ string
 	if key == "" {
 		return ir.Result{}, fmt.Errorf("no eligible approval")
 	}
+	return p.publish(ctx, key)
+}
+
+func (p *reviewPublisher) publish(ctx context.Context, key string) (ir.Result, error) {
 	request := func(method, body string, dst any) error {
 		req, err := http.NewRequestWithContext(ctx, method, p.url, strings.NewReader(body))
 		if err != nil {
@@ -129,10 +133,11 @@ func (p *reviewPublisher) invoke(_ *runtime.Store, ctx context.Context, _ string
 		}
 	}
 	if p.reserve {
-		_, err = p.db.ExecContext(ctx, `INSERT INTO publication(intent,receipt) VALUES($1,$2)
+		_, err := p.db.ExecContext(ctx, `INSERT INTO publication(intent,receipt) VALUES($1,$2)
    ON CONFLICT(intent) DO UPDATE SET receipt=excluded.receipt`, key, id)
+		return result(id), err
 	}
-	return result(id), err
+	return result(id), nil
 }
 
 func TestReviewDedup(t *testing.T) {
@@ -299,6 +304,10 @@ func TestReviewDedup(t *testing.T) {
 }
 
 func startPublisher(l *lab, pub *reviewPublisher, stored bool) func() client.WorkflowRun {
+	return startPublication(l, pub.invoke, stored)
+}
+
+func startPublication(l *lab, op runtime.Operation, stored bool) func() client.WorkflowRun {
 	t := l.t
 	s := subject{campaignHead, 8, 1}
 	r := reviewRequest{ID: 8, Revision: 1, Subject: s, Claimed: true, Causes: []string{"initial"}}
@@ -313,7 +322,7 @@ func startPublisher(l *lab, pub *reviewPublisher, stored bool) func() client.Wor
 	l.exec("INSERT INTO subject_fixture VALUES($1)", raw)
 	l.exec("CREATE TABLE publication(intent text PRIMARY KEY, receipt bigint NOT NULL DEFAULT 0, decision text, consumed boolean NOT NULL DEFAULT false, evidence bigint[] NOT NULL DEFAULT '{}')")
 	types := ir.Types{"Key": {Record: ir.Fields{"id": "string"}}, "State": {Record: ir.Fields{"phase": "string", "review": "int"}}}
-	l.register("PostReview", types, "Key", ir.ExternalEffect, pub.invoke)
+	l.register("PostReview", types, "Key", ir.ExternalEffect, op)
 	graph, rev, _ := l.prepareGraph("post-review", l.queue)
 	l.start()
 	runs := 0

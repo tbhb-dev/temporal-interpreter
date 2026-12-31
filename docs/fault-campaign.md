@@ -219,3 +219,39 @@ All four cases use the historical veto and read one matching approval without a 
 | Push B after a current GET | 0 | 409 | No |
 
 A later read found the late duplicate and recorded the conflict after the merge. In the push case the final scan still found an approval on A, which says nothing about B. A rule about current eligibility needs a check covering the relevant state at the destination if it must hold at commit. These results characterize the simulator's SHA precondition and two proposed consumers. They make no claim about GitHub branch protections or afakt policy.
+
+## Can one retry publish the next request?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestPublicationSuccessor$'` with Compose. [The successor fixture](../cmd/server/publication_successor_test.go) changes one assumption of the [original deduplication trial](#does-a-valid-review-prevent-another-turn-and-another-post). The request changes **inside** one Activity's retry interval. The head, item, plan and reviewer stay fixed.
+
+Start with stored approval R8.1. Reserve its intent, let simhub commit review 1 and lose the POST reply. Before returning the Activity error, open and claim R9.1 for an answered finding. No R9 workflow has started yet. PostgreSQL recorded attempts 1 and 2 for one logical run and one call token.
+
+| Second delivery | GET view | Calls including first delivery | New fixture launches | Committed reviews | R8 receipt | First workflow result |
+| --- | --- | --- | ---: | --- | --- | --- |
+| Resolve current request | Current | GET POST GET POST | 1 | R8, R9 | Pending | Posted 2 |
+| Resolve current request | Frozen empty | GET POST GET POST | 1 | R8, R9 | Pending | Posted 2 |
+| Reuse R8 intent | Current | GET POST GET | 0 | R8 | 1 | Posted 1 |
+| Reuse R8 intent | Frozen empty | GET POST GET | 0 | R8 | Pending | Unresolved |
+
+The current-request adapter ran the scripted review for R9 inside the delivery of R8's operation. It reserved a different valid key and returned R9's receipt. No individual key had two POSTs. Fresh reads did not prevent the switch. The lookup was already asking about a different request.
+
+After the measurement, restore current reads, reconcile R8 explicitly and dispatch the current request in another workflow. All four cases ended with exactly one R9 launch, two reviews and both matching receipts. Final counts alone hide which invocation launched R9 and which result it returned.
+
+The bound control supplies the known R8 intent on the second delivery. Its reservation survives and no retry grant exists. A durable implementation would need to retain that binding across worker replacement. This fixture does not establish that an obsolete request may still send, or that binding alone makes a repeated write safe. A job intended to drain whichever request is current would also need to distinguish the receipt it returned from earlier outstanding obligations.
+
+## Does a higher review ID identify the current request?
+
+Run `go test -race -count=5 -v ./cmd/server -run '^TestReviewDeliveryOrder$'`. [Six offline schedules](../cmd/server/review_delivery_order_test.go) give R8 and R9 opposite verdicts on the same head by the same fixture reviewer. Use the simulated keyed destination to commit both, then resend the exact R8 payload. Every schedule stored two reviews and replayed the R8 receipt once. Compare the highest visible ID with the review carrying the R9 marker.
+
+| Actual R9 verdict | Commit order | Visible ID 1 | Visible ID 2 | R9 match |
+| --- | --- | --- | --- | --- |
+| Changes | R8, R9 | Approve | Changes | Changes |
+| Approve | R9, R8 | Approve | Changes | Approve |
+| Approve | R8, R9 | Changes | Approve | Approve |
+| Changes | R9, R8 | Changes | Approve | Changes |
+| Changes | R8, R9 with reads held after R8 | Approve | — | Unknown |
+| Approve | R8, R9 with reads held after R8 | Changes | — | Unknown |
+
+In each of the first two pairs, actor, commit, IDs and verdicts were identical. The current decisions were opposite. Even reading both reviews in full ID order cannot resolve the ambiguity if the consumer discards request identity. In the last two cases, a missing current match became conclusive only after refreshing the list.
+
+This models delivery order directly at the simulator's commit boundary. The marker is a trusted fixture label and R9 is independently known to be current. The trial does not authenticate free text, choose a policy for earlier objections or model GitHub's merge rules. Keyed replay limits repeated writes within one request. It supplies no ordering between requests.

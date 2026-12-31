@@ -65,6 +65,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Count starts after a rollover suggestion inside foreach](docs/durability.md#a-suggestion-inside-one-fan-out) and measure repeated definition bytes.
 - [x] [Compare full and reduced Scoped definitions](docs/durability.md#does-a-script-child-need-the-entire-parent) and remove a parent-only operation from the child registry.
 - [x] [Replay a pinned script with its source unavailable](docs/durability.md#where-does-the-pinned-definition-live) and compare inline, worker and Activity delivery.
+- [x] [Change review request during a publication retry](docs/fault-campaign.md#can-one-retry-publish-the-next-request) and compare receipt ownership under fresh and stale reads.
+- [x] [Reverse same-head review commit order](docs/fault-campaign.md#does-a-higher-review-id-identify-the-current-request) and compare highest ID with current request identity.
 - [x] [Exercise Pull and Review at the same head](docs/durability.md#pull-to-review-at-an-unchanged-head). Invalidate before reservation, coalesce causes before claim and deduplicate lost acknowledgements.
 - [x] [Recover a claimed review](docs/durability.md#recovering-a-claimed-review). Kill the worker on either side of commit and Temporal acceptance, terminate Pull and race two submissions.
 - [x] [Supersede a claimed review during recovery](docs/durability.md#when-a-review-becomes-outdated-during-recovery). Retire the delayed review without a scripted launch or fix charge. Resume Pull against the current request.

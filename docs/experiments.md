@@ -626,3 +626,15 @@ Both requests got HTTP 200. Signal at event 18 and timer at 20 yielded release. 
 [Replay the previous waiting record during a selection](durability.md#can-the-same-wait-record-reopen-an-old-step)
 
 A direct store redelivery left the trace unchanged and reset status to waiting. The old decline got 200 and the current release got 409. Conditioning the SQL status update on a new event prevented regression but could not repair it by repeating the current event.
+
+## 2026-12-31 · One Activity token published two different requests
+
+[Open R9 between deliveries of the R8 publisher](fault-campaign.md#can-one-retry-publish-the-next-request)
+
+R8 committed and lost its reply. Resolving the current request on retry launched R9 and returned its review ID while R8 remained unresolved. Reusing the original intent recovered R8 or reported uncertainty under stale reads. Both approaches eventually produced identical counts after explicit reconciliation and separate successor dispatch.
+
+## 2026-12-31 · Two complete review lists with opposite current verdicts
+
+[Reverse the order of two distinct same-head requests](fault-campaign.md#does-a-higher-review-id-identify-the-current-request)
+
+The same reviewer could have changes at ID 1 and approval at ID 2 with either verdict current. Replaying R8 added no third review. Matching the current request distinguished the histories and returned unknown when only R8 was visible.
