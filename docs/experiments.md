@@ -600,3 +600,11 @@ Keeping the normalization body and all type declarations saved 85,632 bytes acro
 [Replay a script with a missing or changed definition](durability.md#where-does-the-pinned-definition-live)
 
 Passing a revision cut the start input from 2,167 to 195 bytes. A worker preload required the original definition at replay. An Activity result preserved replay and made the history larger than inline delivery. Both reference paths rejected a changed script before fresh execution.
+
+## 2026-12-31 · A successful rerun beside a failed partition
+
+[Compare the children handler with Temporal after terminal write failures](durability.md#whose-partition-result-does-studio-show)
+
+The first map evaluation failed and its failure row committed. All three terminal save deliveries reported an error. A second execution on the same path succeeded with total 7. The children handler still returned only the first execution's failed row. Losing all three saves before SQL instead left a running row that the rerun replaced.
+
+[Terminating the tree root](durability.md#two-closed-workflows-still-marked-running) closed both Temporal executions while both partition records still said running. Canceling the root instead left both records canceled.

@@ -16,6 +16,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 - [x] [Connect Studio authoring and execution evidence](docs/studio.md). Explain decisions, bind typed values, fork visits offline, trace GitHub deliveries and preview structural edits.
 - [x] [Compare flat foreach with a bounded MapReduce tree](docs/experiments.md#score-tree) on identical inputs. Inspect failed leaves, partial recovery and cancellation across generations.
+- [x] [Compare partition receipts with Temporal closure](docs/durability.md#whose-partition-result-does-studio-show) after losing final saves and restarting a failed leaf. [Compare cancellation and termination](docs/durability.md#two-closed-workflows-still-marked-running) in an attached tree.
 - [x] [Compare child completions with result signals](docs/durability.md#child-result-delivery). Inject duplicate, missing and stale results. Measure peak open workflows and cancellation lag.
 - [x] [Replay older parent and child Temporal histories](docs/verification.md#temporal-history-replay) in the Go suite used by CI. Include a deliberately incompatible workflow and a versioned fix.
 - [x] [Change InvokeV2 arguments while preserving replayed decisions](docs/verification.md#same-routes-and-result-different-activity-inputs) and compare scheduled payloads.

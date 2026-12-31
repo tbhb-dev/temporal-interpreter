@@ -677,3 +677,30 @@ Settle two reserved Questions with matching subject, prompt and assignee. Call t
 Every target withdrew with the copied prior text and ID and no new answer of its own. The target's version validated enough, but the source could change independently. The copy is useful for explaining what the operator saw. It cannot identify which revision supplied identical text after a round trip.
 
 If recency means last accepted answer, order by an acceptance fact that reads and rejections cannot change. If acceptance of a prior answer depends on it still being current, retain its source version and check that dependency at the decision boundary. Whether a pending replacement should suppress older matches too remains a separate choice.
+
+## Whose partition result does Studio show?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestPartitionReceipt$'` with local Compose. The [receipt fixture](../cmd/server/partition_receipt_test.go) starts one Score tree map leaf directly with score 7. It leaves the initial running write alone. For terminal RecordPartition deliveries, either return an error before SQL or let SQL succeed and then return the same error. The latter models the caller losing confirmation. Inspect the children handler after closure. Only after Temporal failure, deliberately start a new run of the same workflow ID with identical arguments.
+
+| Eval on first run | Terminal save errors | First Temporal outcome | Children after first run | Children after successful rerun |
+| --- | --- | --- | --- | --- |
+| Total 7 | One before or after SQL | Total 7 | Completed | No rerun |
+| Total 7 | Three before SQL | Save failure | Running | Completed, second run |
+| Total 7 | Three after SQL | Save failure | Completed | Completed, first run |
+| Nonretryable failure | Three before SQL | Eval failure | Running | Completed, second run |
+| Nonretryable failure | Three after SQL | Eval failure | Failed | Failed, first run |
+
+A single lost reply cost a second save and no extra evaluation. Exhaustion produced three terminal attempts. An existing Eval error took precedence over the save error. Every new execution evaluated again and returned 7. The handler still returned one row in each case, even when that row belonged to a failed run.
+
+[RecordPartition](../internal/runtime/hierarchy.go) accepts updates only while the row at logical run, step and path says running. A terminal row silently absorbs the new execution's initial and final writes. The [children query](../cmd/server/children.go) reads that row without consulting Temporal. Compare the recorded Temporal run ID with the execution under diagnosis before treating a terminal row as its result. An operator tool supporting reruns would need an explicit way to select an attempt and report disagreement. This test uses the handler directly and a deliberate standalone restart. It does not show automatic child restarts or a Studio retry action.
+
+### Two closed workflows still marked running
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestPartitionClose$'`. Start the root partition this time and let it launch its attached leaf. Hold Eval after both initial writes. Send one request to the root. Await closure of both exact run IDs before inspecting PostgreSQL.
+
+| Request | Temporal root and leaf | Both partition rows |
+| --- | --- | --- |
+| Cancel | Canceled | Canceled |
+| Terminate | Terminated | Running |
+
+Cancellation allowed each workflow to save its final record. Termination closed the attached child through the parent close policy and left both initial records intact. No lost SQL reply was necessary. A running row alone cannot establish that a child remains alive. A diagnostic reader can check the recorded run directly and report unavailable history separately. The barrier controls script delivery. The test makes no claim about cleanup of external effects.
