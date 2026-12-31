@@ -30,7 +30,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare afakt's agy stream-json contract with provider completion](docs/simulators.md#what-afakts-workload-output-can-prove) using identical approval text with and without a finish event.
 - [x] [Measure agy input truncation](docs/simulators.md#when-success-loses-the-end-of-the-prompt) with simllm. Compare byte counts and digests of the synthetic user text sent and received on the foreground call. Vary UTF-8 width and check input integrity independently of output completion.
 - [x] [Bind a tool-written verdict](docs/simulators.md#which-call-wrote-the-verdict) to the exact decision call and numbered workload output. Reject evidence from a later summary or an earlier turn.
-- [ ] Bind provider completion to a live review attempt and patch digest. Reject unconfirmed verdicts despite ACP end_turn. Keep background calls and mixed retries out of the decision.
+- [x] [Bind a simulated provider completion to a reserved review attempt and patch digest](docs/simulators.md#can-a-complete-response-certify-a-pending-vote). Reject unconfirmed ACP verdicts, background calls and mixed retries.
 
 ### Long-lived pulls
 

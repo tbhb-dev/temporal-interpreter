@@ -19,6 +19,7 @@ import (
 type geminiObserver struct {
 	next      http.Handler
 	mu        sync.Mutex
+	requests  int
 	completed []exchange
 	decisions []exchange
 	expected  string
@@ -96,6 +97,10 @@ func (o *geminiObserver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		o.next.ServeHTTP(w, r)
 		return
 	}
+	// Count before dispatch so even aborted streams leave evidence.
+	o.mu.Lock()
+	o.requests++
+	o.mu.Unlock()
 	pair := observeInput(r, o.expected)
 	stream := &observedStream{ResponseWriter: w}
 	o.next.ServeHTTP(stream, r) // An aborted connection never gets a receipt.
