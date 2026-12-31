@@ -39,6 +39,13 @@ func (l *lab) exec(q string, args ...any) {
 
 func (l *lab) graph(file string, id string) runtime.RunV2 {
 	l.t.Helper()
+	run, rev, data := l.prepareGraph(file, id)
+	l.exec("INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", id, rev, data)
+	return run
+}
+
+func (l *lab) prepareGraph(file string, id string) (runtime.RunV2, string, []byte) {
+	l.t.Helper()
 	raw, err := os.ReadFile("testdata/" + file + ".json")
 	if err != nil {
 		l.t.Fatal(err)
@@ -56,8 +63,7 @@ func (l *lab) graph(file string, id string) runtime.RunV2 {
 		l.t.Fatal(err)
 	}
 	l.exec("INSERT INTO revisions(id,name,definition) VALUES($1,$2,$3)", rev, file, b)
-	l.exec("INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", id, rev, data)
-	return runtime.RunV2{ID: id, Definition: raw, Input: input}
+	return runtime.RunV2{ID: id, Definition: raw, Input: input}, rev, data
 }
 
 func (l *lab) start() {

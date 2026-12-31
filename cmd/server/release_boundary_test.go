@@ -9,6 +9,7 @@ import (
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
 	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
+	"go.temporal.io/api/serviceerror"
 )
 
 func TestReleaseOwnership(t *testing.T) {
@@ -134,14 +135,27 @@ func releaseRecovery(t *testing.T, fault string) {
 		case <-l.ctx.Done():
 			t.Fatal("no clean read during withdrawal")
 		}
-		l.exec("UPDATE release_fixture SET present=true,outstanding=false")
+		// A queued wake can let Publication remove the late write before
+		// Release reads again. Exercise the fourth ensure while still pending.
+		step := waitForPhase(t, l.ctx, l.server, parent.ID, "sleeping", 0)
 		l.wake(parent)
+		waitForPhase(t, l.ctx, l.server, parent.ID, "sleeping", step)
 	}
 	var run string
 	// Wait for the start receipt before looking up the independent execution.
 	waitForPhase(t, l.ctx, l.server, parent.ID, "sleeping", 0)
 	if err := l.DB.QueryRowContext(l.ctx, "SELECT pub_run FROM release_fixture").Scan(&run); err != nil {
 		t.Fatal(err)
+	}
+	if fault == "lost-start" {
+		l.exec("UPDATE release_fixture SET present=true,outstanding=false")
+		// Only wake the original execution. It may already have observed the write.
+		if err := l.temporal.SignalWorkflow(l.ctx, pub.ID, run, "wake", true); err != nil {
+			var closed *serviceerror.NotFound
+			if !errors.As(err, &closed) {
+				t.Fatal(err)
+			}
+		}
 	}
 	l.finish(l.temporal.GetWorkflow(l.ctx, pub.ID, run), "withdrawn")
 	l.finish(l.wake(parent), "withdrawn")

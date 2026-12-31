@@ -108,6 +108,8 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=1 -v ./cmd/server -run '^Test
 | Stop after committing withdrawal before the first start | A single sweep of unsettled records started Release. It found the missing Publication and had it remove the release. |
 | Drop while a build runs, terminate Release before confirmation | The proposed settlement rule kept the record visible. Two stop requests targeted the same build. Release finished only after the fixture confirmed termination. |
 
+In a repeat of the lost-start test, a queued wake let Publication remove the late write before Release issued its fourth call. Three calls and one removal were sufficient for that schedule. To test all four calls against the same execution, the fixture now waits for the fourth call while the write is still outstanding. It then delivers the write and signals the original Publication run by ID.
+
 Both workflows use typed registered calls, guarded routes, wait and end. The host starts Publication independently via Signal-With-Start. There is no Temporal parent link to transfer. We terminated a workflow and seeded a crash state, without killing a server process. The fixture models one destination, one in-flight write and a known build key. It omits real permit enforcement, defect creation, operator overrides and concurrent publishers. It cannot establish what an external registry guarantees.
 
 
@@ -118,12 +120,36 @@ Both workflows use typed registered calls, guarded routes, wait and end. The hos
 Run `DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test(ReviewRequestBoundary|RequestIdentity)$'`. This exercises the [claim counterexample](experiments.md#when-can-two-reasons-share-a-pull-review) with two actual interpreted workflows. The fixture stores a single pull aggregate in PostgreSQL. The transactions run without holding the lock over a Temporal call.
 
 1. R7 already finished with changes requested. Pull decides to reserve a fix. Change the item to v8 before reservation, keeping head A. The operation locks the record, rejects the old snapshot and charges nothing. A fresh pass waits for readiness.
-2. Approve the prerequisites and wake twice. Close a blocker after the read, before claim. Comparing the pending request revision forces another pass even though the subject is unchanged. R8 freezes both causes and the open finding F1. Lose the start reply. A retry finds the same independent review run.
+2. Approve the prerequisites and wake twice. Close a blocker after the read, before claim. Comparing the pending request revision forces another pass even though the subject is unchanged. R8 freezes both causes and the open finding F1. Lose the claim activity reply after dispatch. A retry finds the same independent review run.
 3. In the approval case Review waits until the fixture records a reviewer disposition. In the changes case lose the receipt after reserving a fix. The retry finds the prior reservation by request ID.
 
 Both repetitions observed two conflicts per run, R7 preserved, one R8 with both causes and F1, zero fixes for approval and exactly one for the current request for changes. The identity unit test also checks duplicate old causes after a later request opens.
 
-These are new host operations on a private test queue. The verdict and reviewer disposition are scripted. The test models one item and plan, injects wakes directly and reserves without launching a build. It does not replace the GitHub PullOwner, establish multi-record isolation or recover a process lost between claim and dispatch. A production host would need a durable way to resume undispatched claims.
+These are new host operations on a private test queue. The verdict and reviewer disposition are scripted. The test models one item and plan, injects wakes directly and reserves without launching a build. The GitHub PullOwner is unchanged. Isolation across independently edited records remains open.
+
+## Recovering a claimed review
+
+Can a replacement start a review if both the claiming worker and the Pull execution disappear? With the claim implementation from [c7dba9a](https://github.com/tbhb-dev/temporal-interpreter/blob/c7dba9aa59469b0a125102f56bec452c8e95de1d/cmd/server/review_request_test.go), killing the worker before the start call left R8 claimed with both causes and F1. A new pass would wait because R8 was already claimed. The server's pending scan had nothing to submit.
+
+The [claim operation](../cmd/server/review_request_test.go) now freezes the request and inserts a run with its pinned revision, typed input and `start_pending=true` in **one PostgreSQL transaction**. Only a first claim inserts the row. The worker calls [dispatchStart](../cmd/server/v2.go) after commit. If it never gets there, the same row is visible to the existing sweep. The review ID names the request, so concurrent submissions use the same key with duplicate reuse rejected. Activity retries cannot rearm an acknowledged start.
+
+Run against local Compose with disposable workers and schemas.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test(ReviewDispatchRecovery|ReviewRequestBoundary|StartRecovery|CancelStart)$'
+```
+
+`TestReviewDispatchRecovery` runs Pull in a separate process. The worker exits abruptly at the selected boundary. The test then terminates the original Pull in Temporal to exclude recovery by activity retry. Review has a separate queue with no poller until the [two concurrent submissions](../cmd/server/starts_test.go) return. This keeps the first reviewer task from clearing the pending flag before inspection.
+
+| Worker exit | What survived | Recovery |
+| --- | --- | --- |
+| After inserting the run, before committing | R8 remained unclaimed. PostgreSQL discarded the run. | No orphan to dispatch. A new Pull pass would still need to claim R8. |
+| After commit, before the start RPC | Frozen R8 and a pending run. Temporal had no execution. | The scan found R8. Both submissions returned the same new run ID. |
+| After Temporal accepted the start, before recording its reply | Frozen R8, pending run and an accepted execution. | Both submissions returned the original run ID. |
+
+In both committed cases the recovered Review stored one scripted changes-requested verdict. Both causes and F1 survived. The run cleared its pending flag, recorded one completion and retained the same Temporal run ID after a late wake. Pull stayed terminated, so no fix was reserved.
+
+The operation owns the transaction. The host owns delivery. Neither graph nor the interpreter changed. This checks the pending query and wake handler directly, without waiting for a periodic tick. The test keeps PostgreSQL and Temporal available and assumes the same request stays current during recovery. It does not cover restarting Pull to consume the verdict, supersession during the outage or deduplicating paid agent calls.
 
 
 ## Child result delivery

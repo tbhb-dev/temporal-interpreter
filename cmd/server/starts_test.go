@@ -68,10 +68,7 @@ func (c *overlappingStarts) ExecuteWorkflow(ctx context.Context, opts client.Sta
 // Terminate a disposable submitting process at the exact RPC boundary.
 // Only the test worker polls the test queue.
 func TestStartRecovery(t *testing.T) {
-	if key := os.Getenv("DURABILITY_START_CHILD"); key != "" {
-		if os.Getenv("DURABILITY_INTEGRATION") != "1" || !regexp.MustCompile("^durable[0-9]+$").MatchString(key) {
-			t.Fatal("invalid test schema")
-		}
+	if key := crashSchema(t); key != "" {
 		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 		defer cancel()
 		db, err := sql.Open("pgx", "postgres://postgres:interpreter@127.0.0.1:55432/interpreter?sslmode=disable&search_path="+key)
@@ -95,40 +92,11 @@ func TestStartRecovery(t *testing.T) {
 	}
 	ctx, s, key := durabilityHost(t)
 	s.temporal = crashClient{s.temporal, key, ""}
+	runs := map[string]string{}
 	for _, stage := range []string{"before", "after"} {
 		id := key + stage
-		crashSubmitter(t, ctx, key, stage)
-		var pending bool
-		if err := s.DB.QueryRowContext(ctx, "SELECT start_pending FROM runs WHERE id=$1", id).Scan(&pending); err != nil || !pending {
-			t.Fatal(pending, err)
-		}
-		var accepted string
-		if stage == "after" {
-			info, err := s.temporal.DescribeWorkflowExecution(ctx, id, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			accepted = info.WorkflowExecutionInfo.Execution.RunId
-		}
-		pair := &overlappingStarts{Client: s.temporal, ready: make(chan struct{}), ids: make(chan string, 2)}
-		restarted := server{Store: s.Store, temporal: pair}
-		done := make(chan error, 2)
-		for range 2 {
-			go func() { done <- restarted.wake(ctx, id) }()
-		}
-		for range 2 {
-			if err := <-done; err != nil {
-				t.Fatal(err)
-			}
-		}
-		info, err := s.temporal.DescribeWorkflowExecution(ctx, id, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		actual := info.WorkflowExecutionInfo.Execution.RunId
-		if len(pair.ids) != 2 || <-pair.ids != actual || <-pair.ids != actual || (accepted != "" && actual != accepted) {
-			t.Fatal("sweepers did not converge on a single execution")
-		}
+		crashProcess(t, ctx, key, stage, "TestStartRecovery")
+		runs[stage] = recoverStart(t, ctx, s, id, stage)
 	}
 	w := worker.New(s.temporal.(crashClient).Client, key, worker.Options{})
 	w.RegisterWorkflow(runtime.InterpretV2)
@@ -143,20 +111,83 @@ func TestStartRecovery(t *testing.T) {
 		if err := s.temporal.GetWorkflow(ctx, id, "").Get(ctx, nil); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.wake(ctx, id); err != nil {
-			t.Fatal(err)
-		}
-		var n int
-		if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM events e JOIN runs r ON e.run_id=r.id
- WHERE r.id=$1 AND NOT r.start_pending AND r.status='completed' AND e.phase='completed'`, id).Scan(&n); err != nil || n != 1 {
-			t.Fatal(n, err)
-		}
+		checkStartCompleted(t, ctx, s, id, runs[stage])
 	}
 }
 
-func crashSubmitter(t *testing.T, ctx context.Context, key, stage string) {
+// No poller consumes the target queue until both submissions return.
+func recoverStart(t *testing.T, ctx context.Context, s *server, want, stage string) string {
 	t.Helper()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStartRecovery$")
+	var id string
+	if err := s.DB.QueryRowContext(ctx, "SELECT run_id FROM ("+pendingRecords+") pending ORDER BY updated LIMIT 1").Scan(&id); err != nil || id != want {
+		t.Fatalf("pending scan found %q, want %q: %v", id, want, err)
+	}
+	var accepted string
+	if stage == "before" {
+		var missing *serviceerror.NotFound
+		if _, err := s.temporal.DescribeWorkflowExecution(ctx, id, ""); !errors.As(err, &missing) {
+			t.Fatal("unexpected execution before dispatch", err)
+		}
+	} else {
+		info, err := s.temporal.DescribeWorkflowExecution(ctx, id, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		accepted = info.WorkflowExecutionInfo.Execution.RunId
+	}
+	pair := &overlappingStarts{Client: s.temporal, ready: make(chan struct{}), ids: make(chan string, 2)}
+	restarted := server{Store: s.Store, temporal: pair}
+	done := make(chan error, 2)
+	for range 2 {
+		go func() { done <- restarted.wake(ctx, id) }()
+	}
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	info, err := s.temporal.DescribeWorkflowExecution(ctx, id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual := info.WorkflowExecutionInfo.Execution.RunId
+	if len(pair.ids) != 2 || <-pair.ids != actual || <-pair.ids != actual || (accepted != "" && actual != accepted) {
+		t.Fatal("sweepers did not converge on a single execution")
+	}
+	return actual
+}
+
+func checkStartCompleted(t *testing.T, ctx context.Context, s *server, id, run string) {
+	t.Helper()
+	if err := s.wake(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	info, err := s.temporal.DescribeWorkflowExecution(ctx, id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.WorkflowExecutionInfo.Execution.RunId != run {
+		t.Fatal("a late sweep started another run")
+	}
+	var n int
+	if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM events e JOIN runs r ON e.run_id=r.id
+ WHERE r.id=$1 AND NOT r.start_pending AND r.status='completed' AND e.phase='completed'`, id).Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}
+
+func crashSchema(t *testing.T) string {
+	t.Helper()
+	key := os.Getenv("DURABILITY_START_CHILD")
+	if key != "" && (os.Getenv("DURABILITY_INTEGRATION") != "1" || !regexp.MustCompile("^durable[0-9]+$").MatchString(key)) {
+		t.Fatal("invalid test schema")
+	}
+	return key
+}
+
+func crashProcess(t *testing.T, ctx context.Context, key, stage, test string) {
+	t.Helper()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+test+"$")
 	cmd.Env = append(os.Environ(), "DURABILITY_START_CHILD="+key, "DURABILITY_START_FAULT="+stage)
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
@@ -177,7 +208,7 @@ func TestCancelStart(t *testing.T) {
 	s.temporal = crashClient{s.temporal, key, ""}
 	for _, stage := range []string{"before", "after"} {
 		id := key + stage
-		crashSubmitter(t, ctx, key, stage)
+		crashProcess(t, ctx, key, stage, "TestStartRecovery")
 		for range 2 {
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequestWithContext(ctx, "POST", "http://127.0.0.1:8090/api/runs/"+id+"/cancel", nil)

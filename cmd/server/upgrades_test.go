@@ -33,6 +33,25 @@ func durabilityHostFor(t *testing.T, timeout time.Duration) (context.Context, *s
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	t.Cleanup(cancel)
 	key := fmt.Sprintf("durable%d", time.Now().UnixNano())
+	s := connectDurability(t, ctx, key)
+	db := s.DB
+	if _, err := db.ExecContext(ctx, "CREATE SCHEMA "+key); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := db.Exec("DROP SCHEMA " + key + " CASCADE"); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := goose.Up(db, "../../migrations"); err != nil {
+		t.Fatal(err)
+	}
+	return ctx, s, key
+}
+
+// A disposable worker process can attach to a schema owned by the test.
+func connectDurability(t *testing.T, ctx context.Context, key string) *server {
+	t.Helper()
 	st, err := runtime.Open(ctx, false)
 	if err != nil {
 		t.Fatal(err)
@@ -44,24 +63,13 @@ func durabilityHostFor(t *testing.T, timeout time.Duration) (context.Context, *s
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	if _, err = db.ExecContext(ctx, "CREATE SCHEMA "+key); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if _, err := db.Exec("DROP SCHEMA " + key + " CASCADE"); err != nil {
-			t.Error(err)
-		}
-	})
-	if err = goose.Up(db, "../../migrations"); err != nil {
-		t.Fatal(err)
-	}
 	st.DB = db
 	c, err := client.Dial(client.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(c.Close)
-	return ctx, &server{Store: st, temporal: c}, key
+	return &server{Store: st, temporal: c}
 }
 
 func openQuestion(t *testing.T, ctx context.Context, s *server, id string) runtime.RunV2 {
