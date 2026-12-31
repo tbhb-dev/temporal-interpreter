@@ -175,6 +175,26 @@ The old queue entry could still merge A after the destination refused fresh appr
 
 **Limits.** The fixture orders two deletes and drives simhub separately. It assumes a reliable snapshot at dequeue with no intervening change before merge. It cannot prove atomicity across services. It counts requests and defect rows, with one fixed job and no CI launcher, agent, check publication or operator delivery. Reconstruction discards local state and reads the tables again. The [worker restart test](eventmodel/restart_test.go) separately covers real Temporal worker loss.
 
+### Can the owner reconstruct eligibility at merge?
+
+[Enumerate the observation windows](eventmodel/merge_window_test.go) with `go test -race -count=3 -v ./docs/eventmodel -run '^TestMergeWindow$'`.
+
+Keep head A constant. Start approved on plan 7, edit to 8, approve 8. Place an open GET, the independent merge and a merged GET around the two local commits. Deliver the merge notification last. Group by the local commit position of each read, both HTTP response bodies and the webhook body. A group is ambiguous when the exact same evidence admits both an approved merge and one missing approval.
+
+| Read model | Schedules | Distinct observations | Ambiguous | Wrong conclusions if equal read positions imply certainty |
+| --- | ---: | ---: | ---: | ---: |
+| Reads current at call | 10 | 6 | 3 | 0 |
+| Open view can be frozen until the merged GET | 14 | 6 | 5 | 2 |
+
+Smallest misleading green pair with frozen reads, starting from plan 7 approval and a cached open pull.
+
+1. Edit to 8, merge A, approve 8. Read cached open, then synchronized merged.
+2. Edit to 8, approve 8. Read cached open, merge A, then read synchronized merged.
+
+Both reads are at local position 2 in both traces. Only the first merge lacked approval. Even with fresh reads, observing approved 7 before the edit and approved 8 after the new verdict leaves the middle interval unresolved.
+
+For this model, compare every version in the possible merge interval. If eligibility varies, keep the answer unknown. A stale open response cannot narrow the lower bound. The simulation has no trusted shared clock, merge receipt tied to a domain version or authoritative cross-service ordering. It measures ambiguity under these assumptions, without estimating its frequency on a forge.
+
 [overview]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/work-management/workflows/index.md
 [settled]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/work-management/index.md#settled-points
 [reviews]: https://github.com/tbhb-dev/afakt/blob/8eefaaed0a6d0384fab2a9578a6e6a67f7dc9175/docs/src/content/docs/knowledge/engineering/architecture/work-management/reviews.md

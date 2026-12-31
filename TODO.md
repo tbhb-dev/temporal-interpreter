@@ -28,8 +28,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 ### Offline simulators
 
+- [x] [Enumerate identical merge observations with opposite approval outcomes](docs/afakt-pull.md#can-the-owner-reconstruct-eligibility-at-merge).
 - [x] [Race a plan edit and withdrawal against a queued merge](docs/afakt-pull.md#when-the-plan-changes-under-a-queued-pull) with typed notifications and bare wakes.
-
 - [x] [Replay GitHub faults](docs/simulators.md#what-the-pull-owner-did) with separate repository, read and delivery state. Shrink a stale-green trace and exercise the real pull owner.
 - [x] [Drive all three harnesses](docs/simulators.md#what-the-clients-did) through headless and ACP text turns using scripted local model APIs.
 - [x] [Interrupt responses after a real sandboxed MCP tool](docs/simulators.md#tool-experiment) in all three harnesses. Count actual executions and retries independently.

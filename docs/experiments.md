@@ -492,3 +492,9 @@ A recorded Retry-After survived worker replacement and an early wake across roll
 [Compare trusted plan versions with bare wakes](afakt-pull.md#when-the-plan-changes-under-a-queued-pull)
 
 Both adapters discarded a held approval after duplicate notifications and proposed it after a missed pair. The destination rejected both stale proposals. An existing queue entry still merged when withdrawal lost. The fixture needed the saved plan 8 evidence to attribute the gap after a subsequent edit to plan 9.
+
+## 2026-12-31 · The same merge evidence with opposite verdicts
+
+[Enumerate merge positions around an edit and reapproval](afakt-pull.md#can-the-owner-reconstruct-eligibility-at-merge)
+
+Three of six observation groups admitted both outcomes with current reads. Freezing the open view raised that to five. Two schedules gave the wrong answer even when both reads occurred at the same local version. A delayed merge notification did not distinguish them.
