@@ -377,3 +377,9 @@ The first-match publisher reported review 1 even after a current GET returned bo
 [Thirteen schedules and reproduction](fault-campaign.md#does-dismissal-restore-eligibility)
 
 After observing a duplicate, dismissing either copy left one active approval and two historical IDs. A veto on historical conflicts held the merge. Counting current approvals alone permitted it. If dismissal preceded the first scan, retaining only active IDs missed the conflict. A late dismissal or duplicate still passed simhub's SHA check, while a changed head returned 409. No real merge was attempted.
+
+## 2026-12-31 · Newer evidence delivered first
+
+[Signed webhook schedules and routes](simulators.md#when-a-delayed-failure-still-starts-a-repair)
+
+The current pull owner prepared a fixture repair for a delayed failure after a successful rerun and for a delayed request for changes after dismissal. It archived a failure on A while at B and started work after a return to A. A transient empty association lookup lost the observation even after an identical redelivery. The next comparison is to recheck the reason and recover missing associations without treating every unrelated job as permanent work.

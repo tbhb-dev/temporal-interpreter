@@ -174,3 +174,31 @@ done
 ```
 
 Both builds passed this check. Each module listed only itself. The browser checks also covered stepping back to stale reads, generating and shrinking a replay, injecting a 503 and editing a scenario at desktop and mobile widths.
+
+## When a delayed failure still starts a repair
+
+[Signed delivery tests](../cmd/server/simhub_test.go) · [Observation parser](../internal/pull/event.go) · [Current dispatcher](../cmd/server/pulls.go) · [Pull graph](../examples/pull-events.json)
+
+Run with local Compose. Each case has its own schema, NATS subject, simulated repository and Temporal queue. The production webhook receiver, lookup, dispatcher and pull owner run unchanged. A prepared repair means a fixture child reached PrepareRepair. No builder or model runs.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test(SimHubPull|PullFreshness)$'
+```
+
+Open pull 7 at A. Delay one failed slugify job for run 80 attempt 1 by 100 virtual milliseconds. Alternatively delay a request for changes. Change the forge before releasing the old delivery. In the rerun and dismissal cases wait until the owner has processed the newer delivery first. Expect an old failure to prompt a check of whether work remains.
+
+| Before releasing the old delivery | Owner generation | Forge generation | Route | Prepared repairs |
+| --- | ---: | ---: | --- | ---: |
+| No change | 1 | 1 | startFix | 1 |
+| Attempt 2 of the same run passed | 1 | 1 | startFix | 1 |
+| Review dismissed | 1 | 1 | startFix | 1 |
+| Push B | 2 | 2 | archiveStale | 0 |
+| Push B and return to A | 3 | 3 | startFix | 1 |
+| Same two pushes, both deliveries dropped | 1 | 3 | startFix | 1 |
+| Empty association response once, then replay delivery | 1 | 1 | No inbox entry | 0 |
+
+**Why the two stale repairs?** Lookup reads the current head and closure state. A job retains its ID as the observation key but the graph receives the name, commit and failure flags without run or attempt. The review route receives the state at submission. Processing a success or dismissal first does not change that old input. A new check of the latest attempt or the specific review could change both decisions.
+
+**Why generation 3?** The inbox assigns the current generation at dispatch. The delayed job arrived for the first time after the return to A. Comparing commits alone could not distinguish the two occurrences. Reusing a still-applicable CI result for A may be intentional. Binding the original invocation to the new occurrence would need stronger evidence. With both pushes dropped the local owner never saw the intervening head. The forge generation is a simulator oracle and is absent from the API.
+
+**Why no repair?** A successful empty association lookup clears the pending timestamp and records no targets. Replaying the exact signed delivery after the fault increments the repeat count without rearming the lookup. An independent call through the same lookup then found pull 7. By contrast the existing 503 test observes a durable pending retry. A bounded recheck for empty results must also handle jobs that genuinely have no associated pull.
