@@ -65,7 +65,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 ### Operations
 
-- [ ] Carry a validated Retry-After into a cancelable durable wait. Count infrastructure attempts, service requests and domain visits separately.
+- [x] [Carry a validated Retry-After into a cancelable durable wait](docs/durability.md#a-durable-retry-after-deadline). Count infrastructure attempts, service requests and domain visits separately.
 - [ ] Isolate provider capacity and measure approval latency under load and host loss.
 - [x] [Compare first success with explicit operations](docs/experiments.md#first-success-on-a-live-temporal-queue) and replay both winner orders.
 - [x] [Register versioned operations](docs/v2.md#registering-an-operation) with typed effects, heartbeat limits and exact worker bindings.

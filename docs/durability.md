@@ -393,3 +393,34 @@ Suppose the grace period has elapsed. Model the final decision with a boolean on
 **Collector first.** Lock the object and mark it. Before committing, let the writer select an unmarked object for registration. A plain INSERT SELECT waited on the foreign key and still registered a reader. The referenced row existed. Adding FOR UPDATE to the writer's selection made it recheck the mark and register zero readers under the local default isolation.
 
 The two failures coexist with real lock waits. A mark protocol needs cooperation from both paths. In this fixture a separate check after taking the lock under Read Committed protected the collector, and a locking selection protected registration. Comparing an epoch only helps if every relevant writer advances it. A serialization failure needs a new transaction and a fresh decision. No automatic retries, object store mutations or production retention changes are part of these schedules. An unresolved external deletion would still need protection against reusing the same key.
+
+## A durable Retry-After deadline
+
+[Fixture operation and validation](../cmd/server/retry_after_test.go) · [Typed v2 graph](../cmd/server/testdata/retry-after.json) · [Existing factory read](../internal/runtime/factory.go)
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test(RetryDeadline|RetryAfter)$'
+```
+
+A local service returns HTTP 429 with a delay. The test adapter accepts exactly one header containing a positive decimal delay or a future date accepted by Go's HTTP date parser, at most one minute ahead. This budget is a fixture choice. A delay in seconds is rounded up to a whole Unix second to avoid an early request. The effective wait may be almost one second longer. Missing, duplicate, signed, fractional, zero, overflowing, expired and over-budget values fail closed. The date and numeric boundary cases use a fixed clock.
+
+The operation stores one absolute deadline in PostgreSQL and returns a typed deferred outcome. An ordinary wait node sleeps until a signal or timer. Every pass checks the current head flag and stored deadline before contacting the service. The fixture allows one provider-directed deferral. A second 429 ends the run as exhausted. A separate Failsafe policy retries a transient 503 once inside an activity.
+
+| Intervention | Activity attempts | HTTP requests | Fetch visits | Result |
+| --- | ---: | ---: | ---: | --- |
+| Stop worker after TimerStarted, restart after TimerFired | 2 | 2 | 2 | done |
+| Early wake, one pass per Temporal run | 3 | 2 | 3 | done across three runs with one deadline |
+| Cancel after timer starts | 1 | 1 | 1 | canceled |
+| Supersede head and wake | 2 | 1 | 2 | superseded |
+| Invalid delay of 2s | 1 | 1 | 1 | invalid |
+| Second 429 | 2 | 2 | 2 | exhausted |
+| 503 then 429 then success | 2 | 3 | 2 | done |
+| Lose activity result after recording deadline | 3 | 2 | 2 | done |
+| Lose result before recording deadline | 2 | 2 | 1 | done, second request too early |
+| Record a pending read first, then lose result before recording deadline | 2 | 1 | 1 | uncertain |
+
+Count attempts on entry to ReadFixture, HTTP calls at the server and fetch visits from the persisted running events for that node. Exclude the end node and bookkeeping activities. The test compares the time of later HTTP requests with the first accepted deadline. The response-loss cases inject retryable activity errors at the two storage boundaries. The original 429 reached the worker in both cases.
+
+**Failure window.** With a 30-second hint lost before persistence, the next activity attempt made an early request inside the same graph visit. Recording pending before that GET stopped the repeat but left the outcome uncertain. A timer can recover only the delay that was recorded. The pending variant demonstrates a tradeoff, with no automatic resolution or concurrent reader protocol.
+
+The broker and production factory are unchanged. This experiment uses one isolated HTTP endpoint and a database flag for supersession. It does not model shared rate limits, clock skew, worker loss during an actual network call or the semantics of retrying a paid request.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -67,7 +68,7 @@ func (l *lab) prepareGraph(file string, id string) (runtime.RunV2, string, []byt
 	return runtime.RunV2{ID: id, Definition: raw, Input: input}, rev, data
 }
 
-func (l *lab) start(hooks ...interceptor.WorkerInterceptor) {
+func (l *lab) start(hooks ...interceptor.WorkerInterceptor) func() {
 	w := worker.New(l.temporal, l.queue, worker.Options{Interceptors: hooks})
 	w.RegisterWorkflowWithOptions(l.ops.InterpretV2, workflow.RegisterOptions{Name: "InterpretV2"})
 	w.RegisterActivity(l.BeginV2)
@@ -78,7 +79,9 @@ func (l *lab) start(hooks ...interceptor.WorkerInterceptor) {
 	if err := w.Start(); err != nil {
 		l.t.Fatal(err)
 	}
-	l.t.Cleanup(w.Stop)
+	stop := sync.OnceFunc(w.Stop)
+	l.t.Cleanup(stop)
+	return stop
 }
 
 func (l *lab) signal(ctx context.Context, r runtime.RunV2) (client.WorkflowRun, error) {

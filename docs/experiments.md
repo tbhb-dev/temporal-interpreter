@@ -419,3 +419,9 @@ The first of two chains closed earlier but controlled the later deadline. A thir
 [Seven final-check schedules](durability.md#a-late-reader-at-the-cleanup-boundary)
 
 An UPDATE checking for no readers marked an object even after blocking behind a reader transaction. A separate check after locking saw the new reference under Read Committed. With the order reversed, a foreign key protected existence but allowed a reference to a marked object. A locking selection refused the reference. These were simulated marks only.
+
+## 2026-12-31 · A retry in the same graph visit
+
+[Deadline validation and ten live schedules](durability.md#a-durable-retry-after-deadline)
+
+A recorded Retry-After survived worker replacement and an early wake across rollover. The negative control lost the hint before storage, then made a second HTTP request before the deadline in the same fetch visit. Pre-recording an outstanding read prevented the extra request but ended uncertain. One count cannot stand in for service requests, activity attempts and graph visits.

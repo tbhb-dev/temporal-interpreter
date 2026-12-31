@@ -1,0 +1,9 @@
+{
+ "version":2,"name":"Deferred fixture read","budget":3,"input":"Key","entry":{"to":"fetch"},
+ "types":{"Key":{"record":{"id":"string"}},"State":{"record":{"phase":"Phase","due":"int"}},"Phase":{"enum":["deferred","done","invalid","exhausted","superseded","uncertain"]}},
+ "nodes":[
+  {"id":"fetch","kind":"activity","activity":"ReadFixture","input":"Key","routes":[{"when":"out.phase == 'deferred'","to":"sleep"},{"to":"done"}]},
+  {"id":"sleep","kind":"wait","input":"State","until":"due"},
+  {"id":"done","kind":"end","input":"State"}
+ ]
+}
