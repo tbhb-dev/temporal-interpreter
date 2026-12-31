@@ -218,6 +218,21 @@ The late execution is why the test counts decisions by request ID separately fro
 
 **Limits.** This is a single-pull fixture with manually stepped scans and real Temporal terminations. It shares the worker bindings and services across executions. It does not poll the production GitHub owner, exercise a process outage, launch a paid reviewer, run a fix or merge a pull. The scan recovers actionable verdicts only. It cannot discover every other reason a pull might need attention.
 
+## When stale scans arrive in a burst
+
+[Executable test](../cmd/server/stale_scan_test.go) · Run `DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^TestStaleScanFlood$'` with local Compose.
+
+Capture a scan for R8's changes-requested verdict, then terminate Pull. Answers open R9 on the **same head, item and plan**. Keep its prerequisites unapproved. A delayed scan can wake the owner, but the payload carries only the pinned graph and pull key. Its first pass must reread R9. The test queues 32 copies before polling, verifies no claim or decision, then grants readiness. Review waits for the disposition of F1 before approving R9.
+
+| Delivery order | Pull runs | Activity schedules | History events |
+| --- | ---: | ---: | ---: |
+| 32 queued stale signals and two current wakes | 1 | 22 | 181 |
+| Four old scans sent serially, each after the previous completion | 4 extra | 36 | 240 |
+
+Both repetitions gave these counts. History belongs to Pull only. The first row includes useful work, including claim and approval. The second row measures avoidable work after settlement. Each serial late submission cost nine scheduled activities and 60 history events here. Counts depend on the graph, runtime and when signals arrive. The test requires distinct executions in the serial case and one shared owner for the queued burst. It reports the costs without making those exact event totals a compatibility promise.
+
+R8 retained its original verdict. The launch ledger contained `[8,9]`, the approvals contained `[9]` and there were zero fix reservations. Fresh scans saw nothing pending before each serial delivery. A practical next comparison is to recheck the request ID and unsettled state immediately before sending a delayed wake. Keep the transactional checks because state can still change after that read.
+
 ## Child result delivery
 
 Run `DURABILITY_INTEGRATION=1 go test -count=1 -v ./internal/runtime -run '^TestContributionTransport$'`. The [comparison](../internal/runtime/contribution_test.go) isolates one join with two attached leaves from Score tree. Both modes use the same six records, mapped in activities and reduced in partition order. The signal version targets an exact parent run and waits for signal acceptance before child close. The parent can then drain buffered contributions, filtering by path and attempt. Both transports wait for child cleanup.
