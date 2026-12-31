@@ -244,7 +244,7 @@ func vote(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (qu
 		return question.Result{Value: saved.value()}, nil
 	}
 	if r.Stage == "Outdated" {
-		return question.Result{Value: Reply{"unavailable", "Subject retired"}.value()}, nil
+		return question.Result{Value: Reply{Verdict: "unavailable", Note: "Subject retired"}.value()}, nil
 	}
 	if r.Stage != "Judging" || fmt.Sprint(c.Input.Data["seq"]) != fmt.Sprint(r.Seq) {
 		return result, fmt.Errorf("panel is not judging")
@@ -252,7 +252,7 @@ func vote(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (qu
 	if r.Votes == nil {
 		r.Votes = map[string]Reply{}
 	}
-	reply := Reply{"unavailable", "Maker conflict or unknown maker"}
+	reply := Reply{Verdict: "unavailable", Note: "Maker conflict or unknown maker"}
 	if r.eligible(seat) || (r.Factory != nil && seat == "codex") {
 		r.Votes[seat] = Reply{Verdict: "pending"}
 		if err = save(ctx, tx, id, r, false); err != nil {
@@ -272,9 +272,9 @@ func vote(ctx context.Context, db *sql.DB, id string, c ir.Call, run Runner) (qu
 			return result, ctx.Err()
 		}
 		if err != nil {
-			reply = Reply{"unavailable", err.Error()}
+			reply = Reply{Verdict: "unavailable", Note: err.Error()}
 		} else if !valid(reply.Verdict) {
-			reply = Reply{"unavailable", "Invalid verdict"}
+			reply = Reply{Verdict: "unavailable", Note: "Invalid verdict"}
 		}
 		tx, err = db.BeginTx(ctx, nil)
 		if err != nil {

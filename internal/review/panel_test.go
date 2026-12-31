@@ -18,7 +18,7 @@ func testPanel(t *testing.T, policy string, decisions ...string) (Record, ir.Val
 	r.Votes = map[string]Reply{}
 	ballot := ir.Value{Tag: "Ballot", Data: map[string]any{}}
 	for i, seat := range seats {
-		vote := Reply{decisions[i], seat + " evidence"}
+		vote := Reply{Verdict: decisions[i], Note: seat + " evidence"}
 		r.Votes[seat] = vote
 		ballot.Data[seat] = vote.value().Data
 	}
@@ -75,7 +75,7 @@ func TestPanelEligibility(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	r, v = testPanel(t, "unanimous", "approve", "approve", "approve")
-	v.Data["agy"] = Reply{"approve", "edited note"}.value().Data
+	v.Data["agy"] = Reply{Verdict: "approve", Note: "edited note"}.value().Data
 	if err := r.Tally(v); err == nil || r.Counted {
 		t.Fatal("forged vote accepted")
 	}
@@ -112,5 +112,20 @@ func TestPanelRequiresNamedVotes(t *testing.T) {
 	}
 	if _, err = ir.Compile(altered, Registry()); err == nil || !strings.Contains(err.Error(), "fork activity") {
 		t.Fatal("expected mixed branch rejection", err)
+	}
+}
+
+func TestPanelKeepsLaunchOffWire(t *testing.T) {
+	r, ballot := testPanel(t, "unanimous", "approve", "approve", "approve")
+	seat := r.Votes["agy"]
+	seat.AgentRun = "host"
+	r.Votes["agy"] = seat
+	if err := r.Tally(ballot); err != nil || r.Votes["agy"].AgentRun != "host" {
+		t.Fatal(err)
+	}
+	r, ballot = testPanel(t, "unanimous", "approve", "approve", "approve")
+	ballot.Data["agy"].(map[string]any)["agentRun"] = "forged"
+	if err := r.Tally(ballot); err == nil {
+		t.Fatal("accepted graph-supplied identity")
 	}
 }

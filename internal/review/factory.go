@@ -22,12 +22,13 @@ type Factory struct {
 	Pending       string  `json:"pending,omitempty"`
 }
 type Round struct {
-	Source string           `json:"source"`
-	Patch  string           `json:"patch"`
-	Digest string           `json:"digest"`
-	Tests  string           `json:"tests"`
-	Passed bool             `json:"passed"`
-	Votes  map[string]Reply `json:"votes,omitempty"`
+	AgentRun string           `json:"agentRun,omitempty"`
+	Source   string           `json:"source"`
+	Patch    string           `json:"patch"`
+	Digest   string           `json:"digest"`
+	Tests    string           `json:"tests"`
+	Passed   bool             `json:"passed"`
+	Votes    map[string]Reply `json:"votes,omitempty"`
 }
 
 func (f Factory) Latest() Round {
@@ -149,7 +150,7 @@ func (r *Record) ApplyPatch(op string, a Evidence, cause error) error {
 		}
 		return nil
 	}
-	f.Rounds = append(f.Rounds, Round{Patch: a.Patch, Source: a.Source, Digest: a.Digest})
+	f.Rounds = append(f.Rounds, Round{AgentRun: a.AgentRun, Patch: a.Patch, Source: a.Source, Digest: a.Digest})
 	r.Votes = nil
 	r.Stage = "Testing"
 	r.Note = ""

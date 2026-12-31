@@ -277,6 +277,8 @@ func (s *server) api() http.Handler {
 	mux.HandleFunc("GET /api/runs", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT runs.*,revisions.name FROM runs JOIN revisions ON revision=revisions.id ORDER BY runs.created DESC LIMIT 100) r"))
 	mux.HandleFunc("GET /api/runs/{id}", s.query(`SELECT to_json(r) FROM (
  SELECT runs.*,revisions.definition,
+ (SELECT json_agg(json_build_object('node',a.node,'operation',a.operation,'subject',a.subject,'identity',a.attribution,'trailer',a.trailer) ORDER BY a.created)
+  FROM agent_sessions a WHERE a.run_id=runs.id) AS agents,
  (SELECT to_json(p) FROM (SELECT o.number,o.head,o.generation,o.closed,o.question_id,
    coalesce((SELECT json_agg(j ORDER BY j.seq DESC) FROM (
     SELECT i.seq,i.input->>'tag' AS kind,i.disposition,i.reason->>'tag' AS reason,i.repair_id,

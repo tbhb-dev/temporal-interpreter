@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/tbhb-dev/temporal-interpreter/internal/identity"
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
 	"github.com/tbhb-dev/temporal-interpreter/internal/pull"
 	"github.com/tbhb-dev/temporal-interpreter/internal/review"
@@ -27,11 +29,12 @@ type Delivery struct {
 	number                         int
 }
 type candidate struct {
-	Commit string                  `json:"commit"`
-	Digest string                  `json:"digest"`
-	Tests  string                  `json:"tests"`
-	Passed bool                    `json:"passed"`
-	Votes  map[string]review.Reply `json:"votes"`
+	AgentRun string                  `json:"agentRun,omitempty"`
+	Commit   string                  `json:"commit"`
+	Digest   string                  `json:"digest"`
+	Tests    string                  `json:"tests"`
+	Passed   bool                    `json:"passed"`
+	Votes    map[string]review.Reply `json:"votes"`
 }
 
 func (a candidate) ready() bool {
@@ -256,6 +259,11 @@ func (d *Delivery) BuildCandidate(ctx context.Context, n int) (candidate, error)
 	if err != nil {
 		return a, err
 	}
+	a.AgentRun = ev.AgentRun
+	builder, err := d.attribution(ctx, a.AgentRun, "fix", "FixPatch", d.head)
+	if err != nil {
+		return a, err
+	}
 	// Commit only the factory-generated module and host tests, then verify
 	// the post-hook tree. Reviewers see the entire PR including the CI job.
 	err = checkout(ctx, d.head, func(dir string) error {
@@ -268,13 +276,16 @@ func (d *Delivery) BuildCandidate(ctx context.Context, n int) (candidate, error)
 		if err != nil {
 			return err
 		}
-		if _, err = gitText(ctx, dir, "commit", "-m", "feat: implement slugify with Unicode normalization and acceptance tests"); err != nil {
+		if _, err = gitText(ctx, dir, "commit", "-m", "feat: implement slugify with Unicode normalization and acceptance tests", "-m", builder.Trailer()); err != nil {
 			return err
 		}
 		ref, err := gitText(ctx, dir, "rev-parse", "HEAD", "HEAD^", "HEAD^{tree}")
 		ids := strings.Fields(ref)
 		if err != nil || len(ids) != 3 || ids[1] != d.head || ids[2] != strings.TrimSpace(tree) {
 			return fmt.Errorf("candidate changed at commit")
+		}
+		if err = verifyTrailer(ctx, dir, ids[0], builder); err != nil {
+			return err
 		}
 		a.Commit = ids[0]
 		_, err = gitText(ctx, dir, "update-ref", fmt.Sprintf("refs/repairs/%s/%d", d.repair, n), a.Commit)
@@ -346,6 +357,9 @@ func (d *Delivery) PushCandidate(ctx context.Context, n int) error {
 	if _, err = d.patch(ctx, a); err != nil {
 		return err
 	}
+	if err = d.verifyIdentities(ctx, a); err != nil {
+		return err
+	}
 	// Exact remote and ref. A direct child plus the lease gives a fast-forward
 	// compare-and-swap even if another writer rewinds or deletes the branch.
 	parent, err := gitText(ctx, testRepo(), "rev-parse", a.Commit+"^")
@@ -355,4 +369,51 @@ func (d *Delivery) PushCandidate(ctx context.Context, n int) error {
 	ref := "refs/heads/" + repairBranch
 	_, err = gitText(ctx, testRepo(), "push", "--force-with-lease="+ref+":"+d.head, repairRemote, a.Commit+":"+ref)
 	return err
+}
+
+// Each link must resolve to the right operation, seat, workflow and subject.
+// Recompute trailers from the stored host record before an external write.
+func (d *Delivery) attribution(ctx context.Context, launch, node, op, subject string) (identity.AgentIdentity, error) {
+	var raw []byte
+	var id identity.AgentIdentity
+	var trailer string
+	err := d.store.DB.QueryRowContext(ctx, `SELECT attribution,trailer FROM agent_sessions
+ WHERE run_id=$1 AND launch=$2 AND node=$3 AND operation=$4 AND subject=$5`, d.run, launch, node, op, subject).Scan(&raw, &trailer)
+	if err != nil {
+		return id, fmt.Errorf("lookup %s attribution: %w", node, err)
+	}
+	if json.Unmarshal(raw, &id) != nil || id.Run != launch || trailer == "" || id.Trailer() != trailer {
+		return id, fmt.Errorf("incomplete %s attribution", node)
+	}
+	return id, nil
+}
+
+func verifyTrailer(ctx context.Context, dir, commit string, builder identity.AgentIdentity) error {
+	trailers, err := gitText(ctx, dir, "show", "-s", "--format=%(trailers:key=Generated-by)", commit)
+	if err != nil || builder.Harness != "codex" || builder.Provider() != "openai" || builder.Trailer() == "" || !slices.Contains(strings.Split(trailers, "\n"), builder.Trailer()) {
+		return fmt.Errorf("missing ACP builder trailer on candidate commit")
+	}
+	return nil
+}
+
+func (d *Delivery) verifyIdentities(ctx context.Context, a candidate) error {
+	builder, err := d.attribution(ctx, a.AgentRun, "fix", "FixPatch", d.head)
+	if err != nil {
+		return err
+	}
+	if err = verifyTrailer(ctx, testRepo(), a.Commit, builder); err != nil {
+		return err
+	}
+	claude, err := d.attribution(ctx, a.Votes["claude"].AgentRun, "claude", "ReviewPatch", a.Digest)
+	if err != nil {
+		return err
+	}
+	agy, err := d.attribution(ctx, a.Votes["agy"].AgentRun, "agy", "ReviewPatch", a.Digest)
+	if err != nil {
+		return err
+	}
+	if claude.Harness != "claude-code" || agy.Harness != "antigravity" || !identity.Independent(builder, claude, agy) {
+		return fmt.Errorf("need independent builder and reviewer sessions and providers")
+	}
+	return nil
 }

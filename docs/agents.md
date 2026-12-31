@@ -60,6 +60,35 @@ The ACP client uses newline-delimited JSON-RPC. It initializes protocol 1, creat
 
 NATS carries runs.ID.events, runs.ID.output and runs.ID.steer. The API streams updates to the browser via SSE. A follow-up posted during an active turn can become the next prompt. There is no durable steering inbox, delivery acknowledgement or vendor-specific mid-turn steering. JetStream is enabled in Compose. This first implementation uses core NATS.
 
+## ACP identity and trailers
+
+The [identity package](../internal/identity/identity.go) implements the subset of the legacy `tbhbdev` convention used by this experiment. It has no runtime dependency on Afakt or the legacy CLI. Normal Git hooks still run on the test clone.
+
+**Who wrote this?** A workflow ID identifies the whole panel. Each sandbox launch gets a different random ID on the host. Steering on an existing ACP session keeps the same launch. The host stores the first 16 lowercase hexadecimal digits of SHA-256 for both the launch and ACP session IDs, with the `sha-256-64:` prefix. These are correlation keys. They do not prove who controlled a provider account. The ACP session ID need not be the native harness's root session ID.
+
+| Field | Evidence |
+| --- | --- |
+| Harness | The worker selects `codex`, `claude-code` or `antigravity` from the launch configuration. |
+| Version | ACP initialization reports the adapter version. Studio shows it separately because it may differ from the executable's version. |
+| Model and effort | Session configuration and updates supply the selected model and reasoning effort. The host qualifies recognized model families by provider. Claude can report `default` at startup. A single model in the completed turn's usage can resolve it. Multiple models or a model change make attribution ambiguous. |
+| Subject | The pinned commit for a worktree, manifest or build. Patch reviewers get the digest of the actual diff they saw. |
+
+After a successful ACP exchange the host writes an [agent session](../migrations/006_agent_sessions.sql) before accepting its result. The run inspector shows the observation, including the exact trailer when available. An incomplete identity or local fixture never produces a publishable trailer. The model returns only source or a verdict and note. The host links the recorded launch to its output. That link stays out of graph-visible votes and repair prompts. A crash during the exchange can leave a claimed activity without a session record. The existing paid-work claim still prevents automatic redelivery.
+
+The live delivery path adds the builder's `Generated-by` line to the commit, verifies it after hooks, and checks it again before push. It looks up both reviewers by launch, workflow, seat, operation and full diff digest. The spike requires three distinct launches, ACP sessions and model providers for the builder and two reviewers. A missing identity blocks publication. This stricter rule applies at the live write boundary. Offline panels continue to support fixtures.
+
+**Reproduction.** On a configured local stack the following runs a sandboxed fixture and shows the audit record without using a model. The last command opens the three native adapters with their local logins and sends no prompt.
+
+```sh
+rev=$(.bin/flow save examples/review.json | jq -r .id)
+run=$(.bin/flow run "$rev" examples/subject.json local-acp | jq -r .id)
+# After the run finishes
+.bin/flow show "$run" | jq '{agents, reviewer: .review.agentRun}'
+CHECK_NATIVE_ACP=setup go test -count=1 -run TestNativeReviewSessions ./internal/runtime
+```
+
+Use `PULL_INTEGRATION=1 go test -race -count=1 ./internal/identity ./internal/review ./internal/runtime ./cmd/server` to exercise the temporary Git and PostgreSQL attribution checks, including a replaced trailer, stale subject and unrelated workflow. The tests never submit a GitHub review. Publishing through the Reviews App, checking all authors in a PR and reconciling GitHub's review decision remain separate work.
+
 ## Three different HTTP surfaces
 
 1. The editor and CLI talk to the unauthenticated local API at 127.0.0.1:8090. Only trusted local users should run it.

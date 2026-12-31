@@ -25,9 +25,10 @@ type View struct {
 	Due      int64  `json:"due"`
 }
 type Record struct {
-	Factory *Factory         `json:"factory,omitempty"`
-	Policy  string           `json:"policy,omitempty"`
-	Votes   map[string]Reply `json:"votes,omitempty"`
+	AgentRun string           `json:"agentRun,omitempty"`
+	Factory  *Factory         `json:"factory,omitempty"`
+	Policy   string           `json:"policy,omitempty"`
+	Votes    map[string]Reply `json:"votes,omitempty"`
 	View
 	Input    Subject `json:"input"`
 	Provider string  `json:"provider"`
@@ -41,8 +42,9 @@ type Change struct {
 	Version int    `json:"version"`
 }
 type Reply struct {
-	Verdict string `json:"verdict"`
-	Note    string `json:"note"`
+	AgentRun string `json:"agentRun,omitempty"`
+	Verdict  string `json:"verdict"`
+	Note     string `json:"note"`
 }
 
 // Registry composes both families without requiring a graph to import unrelated schemas.
@@ -152,6 +154,7 @@ func (r *Record) Apply(op string, reply Reply, now int64) error {
 		if r.Stage != "Judging" && r.Stage != "Outdated" {
 			return fmt.Errorf("no judge pending")
 		}
+		r.AgentRun = reply.AgentRun
 		r.Verdict = reply.Verdict
 		r.Note = reply.Note
 		if r.Stage != "Outdated" {

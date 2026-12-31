@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
+	"github.com/tbhb-dev/temporal-interpreter/internal/identity"
 )
 
 func loadExample(t *testing.T, name string, v any) {
@@ -109,14 +110,14 @@ func TestACPTurn(t *testing.T) {
 	lines := `{"id":1,"result":{"protocolVersion":1}}
 {"id":2,"result":{"sessionId":"A"}}
 {"method":"session/request_permission","id":27,"params":{}}
-{"method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"text":"first"}}}}
+{"method":"session/update","params":{"sessionId":"A","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"first"}}}}
 {"id":3,"result":{"stopReason":"end_turn"}}
-{"method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"text":"second"}}}}
+{"method":"session/update","params":{"sessionId":"A","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"second"}}}}
 {"id":4,"result":{"stopReason":"end_turn"}}
 `
 	var sent bytes.Buffer
 	var chunks []string
-	result, err := acp(&sent, strings.NewReader(lines), "/test", "start", false, func(x string) { chunks = append(chunks, x) }, func() string {
+	result, err := acp(&sent, strings.NewReader(lines), "/test", "start", false, &identity.AgentIdentity{}, func(x string) { chunks = append(chunks, x) }, func() string {
 		if len(chunks) == 1 {
 			return "follow-up"
 		}

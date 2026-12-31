@@ -53,7 +53,7 @@ func (s *Store) ProposeSlugify(ctx context.Context, repair, head string) (string
 	if passed {
 		status = "passed"
 	}
-	result, _ := json.Marshal(map[string]string{"status": status, "digest": ev.Digest, "tests": tests})
+	result, _ := json.Marshal(map[string]string{"agentRun": ev.AgentRun, "status": status, "digest": ev.Digest, "tests": tests})
 	if _, err = s.DB.ExecContext(ctx, "UPDATE pull_repairs SET proposal=$2 WHERE id=$1", repair, result); err != nil {
 		return path, err
 	}

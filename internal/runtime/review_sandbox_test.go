@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tbhb-dev/temporal-interpreter/internal/identity"
 )
 
 func TestReviewSandboxIsolation(t *testing.T) {
@@ -50,7 +52,8 @@ func TestReviewSandboxIsolation(t *testing.T) {
 // Opt in locally. This uses installed adapters, native logins and the network.
 // /usage is handled locally by the pinned Claude adapter. Never print its reply.
 func TestNativeReviewSessions(t *testing.T) {
-	if os.Getenv("CHECK_NATIVE_ACP") != "1" {
+	mode := os.Getenv("CHECK_NATIVE_ACP")
+	if mode != "1" && mode != "setup" {
 		t.Skip("requires operator logins")
 	}
 	t.Chdir("../..")
@@ -80,14 +83,18 @@ func TestNativeReviewSessions(t *testing.T) {
 			defer func() { in.Close(); cancel(); cmd.Wait() }()
 			claude := provider == "claude-acp"
 			prompt := ""
-			if claude {
+			if claude && mode == "1" {
 				prompt = "/usage"
 			}
-			reply, err := acp(in, out, work, prompt, claude, func(string) {}, func() string { return "" })
+			id := identity.Start(provider)
+			reply, err := acp(in, out, work, prompt, claude, &id, func(string) {}, func() string { return "" })
 			if err != nil {
 				t.Fatal(err)
 			}
-			if claude && !strings.Contains(reply, "subscription usage") {
+			if id.Session == "" || id.AdapterVersion == "" || (!claude && id.Trailer() == "") {
+				t.Fatal("missing ACP session metadata")
+			}
+			if claude && mode == "1" && !strings.Contains(reply, "subscription usage") {
 				t.Fatal("ACP session did not report a Claude subscription")
 			}
 		})

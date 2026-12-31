@@ -55,7 +55,9 @@ func (r *Record) Tally(v ir.Value) error {
 	if err != nil {
 		return err
 	}
-	if v.Tag != "Ballot" || r.Policy == "" || r.Stage != "Judging" || r.Input.Version != r.Current || len(votes) != len(seats) || !maps.Equal(votes, r.Votes) {
+	if v.Tag != "Ballot" || r.Policy == "" || r.Stage != "Judging" || r.Input.Version != r.Current || len(votes) != len(seats) || !maps.EqualFunc(votes, r.Votes, func(wire, stored Reply) bool {
+		return wire.AgentRun == "" && wire.Verdict == stored.Verdict && wire.Note == stored.Note
+	}) {
 		return fmt.Errorf("panel evidence mismatch")
 	}
 	if r.Factory != nil {

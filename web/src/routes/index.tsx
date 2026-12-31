@@ -58,7 +58,65 @@ const reviewProviders = [
 const allProviders = [...reviewProviders, "codex", "claude", "agy"];
 
 export const Route = createFileRoute("/")({ component: Studio, ssr: false });
+type AgentSession = {
+  node: string;
+  operation: string;
+  subject: string;
+  identity: {
+    harness: string;
+    model?: string;
+    adapterVersion?: string;
+    startedAt: string;
+    effort?: string;
+    session: string;
+    run: string;
+  };
+  trailer: string;
+};
+
+function AgentSessions({ sessions }: { sessions: AgentSession[] }) {
+  return (
+    <>
+      <h4>Agent sessions · {sessions.length}</h4>
+      {sessions.map(({ node, operation, subject, identity, trailer }) => (
+        <details key={identity.run}>
+          <summary>
+            {node} · {identity.harness}{" "}
+            {identity.model && <code>{identity.model}</code>}
+          </summary>
+          <p>
+            {operation} · {identity.startedAt}
+          </p>
+          <p>
+            Subject · <code>{subject}</code>
+          </p>
+          {identity.adapterVersion && (
+            <p>ACP adapter · {identity.adapterVersion}</p>
+          )}
+          {trailer ? (
+            <pre>{trailer}</pre>
+          ) : (
+            <>
+              <p>
+                {identity.harness === "fixture"
+                  ? "Local fixture"
+                  : "Incomplete identity"}{" "}
+                · no trailer
+              </p>
+              <pre>
+                Run · {identity.run}
+                {"\n"}Session · {identity.session}
+              </pre>
+            </>
+          )}
+        </details>
+      ))}
+    </>
+  );
+}
+
 type Run = {
+  agents?: AgentSession[] | null;
   pull?: {
     question_id?: string;
     number: number;
@@ -676,6 +734,9 @@ function Studio() {
                     <h4>Run inspector</h4>
                     <code>{id}</code>
                     {active?.detail && <p>{active.detail}</p>}
+                    {active?.agents?.length ? (
+                      <AgentSessions sessions={active.agents} />
+                    ) : null}
                     {active?.pull && (
                       <>
                         <h4>
