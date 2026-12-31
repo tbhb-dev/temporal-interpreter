@@ -540,3 +540,9 @@ A wait category survived rollover and remained searchable after approval unless 
 [Exchange two command IDs and compare durable state](durability.md#can-studio-reconstruct-a-question-receipt)
 
 The normalized Question records were identical after a rejection and withdrawal in either command order. Recording the candidate ID as it disappeared distinguished the outcomes. A receipt collision rolled back the answer and left the command pending for retry.
+
+## 2026-12-31 · Replacing a counted operator verdict
+
+[Seven Review and Question schedules](durability.md#replacing-the-answer-after-review-finishes)
+
+When both answers arrived before consumption, Review counted changes. When it read the approval first, the same final Question left a counted approval even after a forced read. Repeating approve also advanced the wake sequence. The existing dispatcher did not select the finished Review.

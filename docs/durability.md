@@ -549,3 +549,25 @@ The first two cases produced **identical evidence** when comparing the Question 
 A test-only trigger retained the prior candidate ID as it disappeared and recorded the outcome in the same transaction. The two orders now differed. Repeating submissions and replaying the same activity token produced no extra receipt. A forced receipt key collision rolled back acceptance. The candidate remained pending at answer version zero, with no wake or acceptance effect. Removing the injected collision allowed the same activity to succeed and the second valid command to replace the answer.
 
 This covers answer candidates and a withdrawal during validation. A production receipt would need a reason and the relevant subject and answer versions. The experiment adds no migration, listener or UI. It gives no basis for inventing missing historical outcomes.
+
+## Replacing the answer after Review finishes
+
+Run [TestReplacementAnswer](../cmd/server/replacement_test.go) with local Compose up and `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReplacementAnswer$'`.
+
+The fixture maker and provider are the same, so ChooseReviewer selects the operator. The existing Review store opens a reserved Question. Submit a valid answer and then a replacement using the correct answer version. Vary the point where Review reads. Inspect the server's pendingRecords query after the second decision. Finally force ReadReview even if the query found no work.
+
+| Answers in order | First Review read | Listed for another pass | Counted after final read | Consumed / latest wake | Would use approval |
+| --- | --- | --- | --- | --- | --- |
+| approve → changes | After both | Yes | changes | 6 / 6 | No |
+| approve → changes | Between answers | No | approve | 4 / 6 | No |
+| approve → changes | Replacement pending | No | approve | 4 / 6 | No |
+| approve → approve | Between answers | No | approve | 4 / 6 | No |
+| changes → approve | Between answers | No | changes | 4 / 6 | No |
+| unclear → approve | Between answers | Yes | approve | 6 / 6 | Yes |
+| approve → changes without presence | Between answers | No | approve | 4 / 4 | Yes |
+
+**Observed behavior.** [Review consumes](../internal/review/store.go) the newest unconsumed wake while Asking. An unclear answer leaves it Asking. A valid verdict finishes it. A finished Review keeps its original decision even after a forced read. In the pending case it finished with a counted approval while the replacement was already waiting for validation. The [server scan](../cmd/server/v2.go) considers a later wake for an otherwise clean Review only while Asking.
+
+**Test-only policy.** The last column requires a counted approval, no pending candidate and consumption through the latest settled wake. The repeated approve shows why comparing text misses a new decision. The rejected replacement generated no new wake, preserving the earlier approval under this rule. Wake numbers are Question transition sequences, separate from answer versions.
+
+A product decision remains. If a review is historical, keep its receipt and decide separately whether a later answer requires a new request or stops publication. If replacements must affect pending work, a wake to a finished Review alone is insufficient. The comparison is a read, with no lock covering a later effect. This trial invokes the real stores directly and checks the dispatcher query. It runs no model, workflow worker or merge.
