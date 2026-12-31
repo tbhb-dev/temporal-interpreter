@@ -28,6 +28,7 @@ type Step struct {
 	SHA       string          `json:"sha,omitempty"`
 	Branch    string          `json:"branch,omitempty"`
 	Title     string          `json:"title,omitempty"`
+	Text      string          `json:"text,omitempty"`
 	Actor     string          `json:"actor,omitempty"`
 	ID        int64           `json:"id,omitempty"`
 	Name      string          `json:"name,omitempty"`
@@ -75,6 +76,7 @@ type Issue struct {
 	State  string `json:"state"`
 }
 type Review struct {
+	Body   string            `json:"body,omitempty"`
 	ID     int64             `json:"id"`
 	User   map[string]string `json:"user"`
 	Commit string            `json:"commit_id"`

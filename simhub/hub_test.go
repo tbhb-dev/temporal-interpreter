@@ -188,3 +188,14 @@ func TestConcurrentMerge(t *testing.T) {
 		t.Fatal("expected one merge")
 	}
 }
+
+func TestReviewBody(t *testing.T) {
+	h := fixture(t)
+	for _, method := range []string{"POST", "GET"} {
+		res := httptest.NewRecorder()
+		h.ServeHTTP(res, httptest.NewRequest(method, "/repos/org/repo/pulls/7/reviews", strings.NewReader(`{"event":"APPROVE","body":"request 8"}`)))
+		if res.Code/100 != 2 || !strings.Contains(res.Body.String(), `"body":"request 8"`) {
+			t.Fatalf("%s: %d %s", method, res.Code, res.Body)
+		}
+	}
+}

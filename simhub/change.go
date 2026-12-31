@@ -138,7 +138,7 @@ func (h *Hub) change(s Step) (string, object, error) {
 				return bad("invalid review, commit or actor")
 			}
 			i = len(rs)
-			rs = append(rs, Review{s.ID, map[string]string{"login": s.Actor}, s.SHA, strings.ToUpper(s.State)})
+			rs = append(rs, Review{ID: s.ID, User: map[string]string{"login": s.Actor}, Commit: s.SHA, State: strings.ToUpper(s.State), Body: s.Text})
 			st.Reviews[n] = rs
 			payload["action"] = "submitted"
 		}

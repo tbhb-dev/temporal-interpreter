@@ -160,8 +160,8 @@ func (h *Hub) route(method, path string, raw []byte) (int, any) {
 		return 404, missing
 	}
 	var b struct {
-		SHA, Title, Event, State string
-		Commit                   string `json:"commit_id"`
+		SHA, Title, Event, State, Body string
+		Commit                         string `json:"commit_id"`
 	}
 	if len(raw) > 0 && json.Unmarshal(raw, &b) != nil {
 		return 400, object{"message": "Invalid JSON"}
@@ -202,6 +202,7 @@ func (h *Hub) route(method, path string, raw []byte) (int, any) {
 	case method == "POST" && len(parts) == 3 && part(0) == "pulls" && part(2) == "reviews":
 		status = 201
 		s.Op = "review"
+		s.Text = b.Body
 		s.Actor = "fixture"
 		s.SHA = b.Commit
 		s.ID = 1

@@ -60,7 +60,7 @@ curl -sS "$url/_sim/live"
 | `open`, `issue` | Unused positive `number`. A pull needs a lowercase 40-hex `sha` and accepts `branch` and `title`. An issue requires `title`. |
 | `push`, `close`, `reopen`, `merge` | Pull `number`. Push needs a different `sha`. Merge requires the current `sha`. Push and reopen increment a simulator-only generation. |
 | `job` | Positive `id`, `name`, `number` or `sha`, optional `run` and `attempt`. Use `state` of queued, in_progress, success, failure, cancelled, skipped, neutral or timed_out. A rerun needs new job IDs. |
-| `review`, `dismiss` | Pull `number` and review `id`. Submit with `actor`, optional associated `sha` and `state` of approved, changes_requested or commented. |
+| `review`, `dismiss` | Pull `number` and review `id`. Submit with `actor`, optional body `text`, optional associated `sha` and `state` of approved, changes_requested or commented. |
 | `hold`, `sync` | Freeze all REST reads at the current view or resume current reads. Writes always operate on repository truth. |
 | `advance` | Move virtual time by `ms`. Release due deliveries in stable order. |
 | `replay` | Requeue an original `delivery` such as `d-0002` with its original ID and body. |

@@ -351,3 +351,11 @@ Measured elapsed time between first and last parent history timestamps. Bytes su
 | Publish a rounded scorecard and run both parent revisions on the same 17 scores totaling 155 | The original child truncated the mean to 911 hundredths. The new revision returned 912. Loading a parent by exact references reproduced its original digest. |
 
 The [offline planner tests](../internal/hierarchy/tree_test.go) cover empty and uneven partitions, repeated values, 1,024 inputs across 341 partitions, missing paths, failed reducers and preflight limits. The example scenario visited 11 states and 11 transitions. Chrome checks covered deep linking to a child tree, following a leaf to its Temporal history, switching visits, incompatible revision rejection and all three offline interventions. No model calls or forge mutations were part of these checks.
+
+## 2026-12-31 · One verdict can still produce two approvals
+
+[Ten traces, commands and limits](fault-campaign.md#does-a-valid-review-prevent-another-turn-and-another-post)
+
+One scripted reviewer launch produced two identical approvals after either a stale retry or two concurrent empty reads. Reserving the publication intent before sending kept both runs to one write. A later positive read resolved a lost reply. Interrupting before send instead left zero writes and two completed workflows reporting unresolved. Losing the local receipt while reads lagged also brought the duplicate back.
+
+A stored verdict with no publication needed only a POST after lookup. An already published verdict needed neither another turn nor another write while its receipt survived. A new claimed request on the same commit needed both in this fixture. Whether to permit another send after an inconclusive read remains a separate recovery decision.
