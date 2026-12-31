@@ -48,7 +48,7 @@ type Evidence struct {
 }
 type FactoryRunner func(context.Context, Record) (Evidence, error)
 
-func registerFactory(reg ir.Registry, panel ir.Types) {
+func registerFactory(reg map[string]ir.Contract, panel ir.Types) {
 	ts := ir.Types{
 		"FactoryIssue": {Record: ir.Fields{"number": "int"}},
 		"FactoryStage": {Enum: []string{"Loading", "Building", "Testing", "Judging", "Fixing", "Asking", "Finished", "Withdrawn", "Outdated"}},
@@ -60,21 +60,23 @@ func registerFactory(reg ir.Registry, panel ir.Types) {
 	fields["patch"], fields["tests"] = "optional:artifact:string", "optional:artifact:string"
 	ts["FactoryState"] = ir.Decl{Record: fields}
 	for _, op := range []string{"ReadFactory", "FetchIssue", "BuildPatch", "FixPatch", "TestPatch", "ReviewPatch", "DecidePatch", "AskFactory"} {
-		c := ir.Contract{LegacyTypes: legacy, Types: ts, Input: "FactoryState", Output: "FactoryState", InfraAttempts: 3, TimeoutSeconds: 10}
+		c := ir.Contract{Version: 1, Effect: ir.RecordEffect, LegacyTypes: legacy, Types: ts, Input: "FactoryState", Output: "FactoryState", InfraAttempts: 3, TimeoutSeconds: 10}
 		switch op {
 		case "ReadFactory":
 			c.Input = "FactoryIssue"
 		case "BuildPatch", "FixPatch", "ReviewPatch":
 			c.InfraAttempts, c.TimeoutSeconds = 2, 300
+			c.HeartbeatSeconds, c.Effect = 15, ir.AgentEffect
 			if op == "ReviewPatch" {
 				c.Output, c.ForkResult = "Vote", "Ballot"
 			}
 		case "FetchIssue", "TestPatch":
 			c.InfraAttempts, c.TimeoutSeconds = 1, 30
+			c.Effect = ir.ExternalEffect
 		case "DecidePatch":
 			c.Input = "Ballot"
 		}
-		reg.Activities[op] = c
+		reg[op] = c
 	}
 }
 

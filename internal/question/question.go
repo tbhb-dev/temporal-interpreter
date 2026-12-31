@@ -52,7 +52,7 @@ type Record struct {
 	PriorID       string `json:"priorId"`
 }
 
-func Registry() ir.Registry {
+func Contracts() map[string]ir.Contract {
 	types := ir.Types{
 		"Ask":      {Record: ir.Fields{"subject": "string", "text": "string", "assignee": "string", "launch": "bool", "reserved": "bool"}},
 		"Stage":    {Enum: []string{"Searching", "Found", "Offering", "Open", "Answered", "Withdrawn"}},
@@ -64,9 +64,9 @@ func Registry() ir.Registry {
 		if name == "ReadQuestion" {
 			input = "Ask"
 		}
-		acts[name] = ir.Contract{Input: input, Output: "Snapshot", InfraAttempts: 3, TimeoutSeconds: 10}
+		acts[name] = ir.Contract{Version: 1, Effect: ir.RecordEffect, Types: types, Input: input, Output: "Snapshot", InfraAttempts: 3, TimeoutSeconds: 10}
 	}
-	return ir.Registry{Types: types, Activities: acts}
+	return acts
 }
 func New(v ir.Value) (Record, error) {
 	var a Ask

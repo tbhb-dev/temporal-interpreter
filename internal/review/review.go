@@ -48,16 +48,28 @@ type Reply struct {
 	Note     string `json:"note"`
 }
 
-// Registry composes both families without requiring a graph to import unrelated schemas.
+// Registry supplies the same declarations to the offline verifier.
 func Registry() ir.Registry {
-	r := question.Registry()
+	var r ir.Registry
+	for _, family := range []map[string]ir.Contract{question.Contracts(), Contracts()} {
+		for name, c := range family {
+			if _, err := r.Register(name, c); err != nil {
+				panic(err)
+			}
+		}
+	}
+	return r
+}
+
+func Contracts() map[string]ir.Contract {
+	r := map[string]ir.Contract{}
 	types := ir.Types{
 		"Subject":     {Record: ir.Fields{"subject": "string", "version": "int", "maker": "string"}},
 		"Review":      {Record: ir.Fields{"stage": "ReviewStage", "seq": "int", "current": "int", "verdict": "string", "counted": "bool", "failures": "int", "due": "int"}},
 		"ReviewStage": {Enum: []string{"Choosing", "Judging", "Checking", "Asking", "Finished", "Outdated", "Withdrawn"}},
 	}
 	for _, name := range []string{"ReadReview", "ChooseReviewer", "Judge", "CheckVerdict", "AskOperator"} {
-		c := ir.Contract{Input: "Review", Output: "Review", InfraAttempts: 3, TimeoutSeconds: 10, Types: types}
+		c := ir.Contract{Version: 1, Effect: ir.RecordEffect, Input: "Review", Output: "Review", InfraAttempts: 3, TimeoutSeconds: 10, Types: types}
 		if name == "ReadReview" {
 			c.Input = "Subject"
 		}
@@ -65,8 +77,10 @@ func Registry() ir.Registry {
 			// A second delivery can only recover a receipt or escalate a reserved turn.
 			c.InfraAttempts = 2
 			c.TimeoutSeconds = 300
+			c.HeartbeatSeconds = 15
+			c.Effect = ir.AgentEffect
 		}
-		r.Activities[name] = c
+		r[name] = c
 	}
 	registerPanel(r, types)
 	return r

@@ -61,21 +61,6 @@ type Binding struct {
 	Template *string            `json:"template,omitempty"`
 }
 
-// The host supplies contracts. A graph cannot select a Temporal function,
-// loosen retry limits or redefine the record behind a registered port.
-type Contract struct {
-	// A previous host schema can still execute its already-pinned graphs.
-	LegacyTypes    Types
-	ForkResult     Type // When set, every branch of this typed fork must run the same activity.
-	Types          Types
-	Input, Output  Type
-	InfraAttempts  int // Temporal delivery only. Service retries belong inside the activity.
-	TimeoutSeconds int
-}
-type Registry struct {
-	Types      Types
-	Activities map[string]Contract
-}
 type Program struct {
 	graph Graph
 	nodes map[string]*node
@@ -267,14 +252,11 @@ func (p *Program) kind(n *node, reg Registry) error {
 			return fmt.Errorf("expected def run(tag, data) without imports")
 		}
 	case "activity":
-		c, ok := reg.Activities[n.Activity]
-		if !ok || c.Input != n.Input || !ts.port(c.Output) || c.InfraAttempts < 1 || c.TimeoutSeconds < 1 {
+		c, ok := reg.Lookup(n.Activity)
+		if !ok || c.Input != n.Input || !ts.port(c.Output) {
 			return fmt.Errorf("unknown activity or incompatible contract for %q", n.Activity)
 		}
 		schemas := c.Types
-		if schemas == nil {
-			schemas = reg.Types
-		}
 		if c.LegacyTypes != nil && matchesTypes(ts, c.LegacyTypes) {
 			schemas = c.LegacyTypes
 		}

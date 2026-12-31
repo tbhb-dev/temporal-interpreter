@@ -8,10 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tbhb-dev/temporal-interpreter/internal/engine"
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
-	"github.com/tbhb-dev/temporal-interpreter/internal/question"
-	"github.com/tbhb-dev/temporal-interpreter/internal/review"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
@@ -48,37 +45,24 @@ func (s *Store) CancelBeginV2(ctx context.Context, id string) error {
 	return err
 }
 
-func (s *Store) InvokeV2(ctx context.Context, id string, c ir.Call) (question.Result, error) {
-	if c.Kind == "script" {
-		out, err := script(engine.Node{ID: c.ID, Returns: c.Returns, Code: c.Code}, c.Input)
-		return question.Result{Value: out}, err
-	}
-	if review.IsRead(c.Activity) || c.Input.Tag == "Review" || c.Activity == "TallyPanel" || c.Input.Tag == "FactoryState" || c.Activity == "DecidePatch" {
-		result, err := review.Execute(ctx, s.DB, id, c, s.judge(id, c), s.factory(id, c))
-		if err == nil && (c.Activity == "PanelVote" || c.Activity == "ReviewPatch") {
-			s.NATS.Publish("runs."+id+".events", []byte(c.ID))
-		}
-		return result, err
-	}
-	return question.Execute(ctx, s.DB, id, c)
+func (s *Store) InvokeV2(ctx context.Context, id string, c ir.Call) (ir.Result, error) {
+	return builtins.Invoke(s, ctx, id, c)
 }
 
 func activityContext(ctx workflow.Context, c ir.Call) workflow.Context {
 	opts := workflow.ActivityOptions{StartToCloseTimeout: time.Duration(c.Contract.TimeoutSeconds) * time.Second, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: int32(c.Contract.InfraAttempts)}}
-	if c.Activity == "Judge" || c.Activity == "PanelVote" || c.Activity == "BuildPatch" || c.Activity == "FixPatch" || c.Activity == "ReviewPatch" {
-		opts.HeartbeatTimeout = 15 * time.Second
-	}
+	opts.HeartbeatTimeout = time.Duration(c.Contract.HeartbeatSeconds) * time.Second
 	return workflow.WithActivityOptions(ctx, opts)
 }
 
 // Each pass has fresh visit counters and output slots. Only the durable
 // domain record and monotone trace position survive a wake or timer.
 func InterpretV2(ctx workflow.Context, r RunV2) (result ir.Value, err error) {
-	return interpretV2(ctx, r, review.Registry())
+	return builtins.InterpretV2(ctx, r)
 }
 
-func interpretV2(ctx workflow.Context, r RunV2, registry ir.Registry) (result ir.Value, err error) {
-	p, err := ir.Compile(r.Definition, registry)
+func (ops Operations) InterpretV2(ctx workflow.Context, r RunV2) (result ir.Value, err error) {
+	p, err := ops.Compile(r.Definition)
 	if err != nil {
 		return result, err
 	}
@@ -237,7 +221,7 @@ passes:
 				case "select":
 					out, failure = selectEvent(ctx, p, call)
 				case "stage", "loop", "try":
-					var reply question.Result
+					var reply ir.Result
 					failure = child(ctx, r, call.ID, call.Input).Get(ctx, &reply)
 					out, exit = reply.Value, reply.Exit
 				case "approval":
@@ -263,7 +247,7 @@ passes:
 					if call.Kind == "activity" {
 						task = activityContext(ctx, call)
 					}
-					var reply question.Result
+					var reply ir.Result
 					failure = workflow.ExecuteActivity(task, store.InvokeV2, r.ID, call).Get(task, &reply)
 					if ctx.Err() != nil {
 						return result, ctx.Err()

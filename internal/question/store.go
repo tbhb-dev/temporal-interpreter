@@ -72,11 +72,7 @@ func Submit(ctx context.Context, db *sql.DB, id string, e Event) (bool, error) {
 	return true, tx.Commit()
 }
 
-type Result struct {
-	Exit       string `json:"exit,omitempty"`
-	Value      ir.Value
-	Superseded bool
-}
+type Result = ir.Result
 
 func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call) (Result, error) {
 	tx, err := db.BeginTx(ctx, nil)

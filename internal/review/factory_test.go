@@ -94,7 +94,7 @@ func TestFactoryBrokerFailureAsks(t *testing.T) {
 		t.Fatal(err, r)
 	}
 	for op, attempts := range map[string]int{"FetchIssue": 1, "TestPatch": 1, "BuildPatch": 2, "FixPatch": 2, "ReviewPatch": 2, "PanelVote": 2} {
-		if Registry().Activities[op].InfraAttempts != attempts {
+		if Contracts()[op].InfraAttempts != attempts {
 			t.Fatalf("unexpected Temporal delivery limit for %s", op)
 		}
 	}

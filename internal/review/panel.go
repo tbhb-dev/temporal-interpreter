@@ -14,7 +14,7 @@ var seats = []string{"codex", "claude", "agy"}
 
 func IsRead(op string) bool { return op == "ReadReview" || op == "ReadPanel" || op == "ReadFactory" }
 
-func registerPanel(reg ir.Registry, base ir.Types) {
+func registerPanel(reg map[string]ir.Contract, base ir.Types) {
 	types := maps.Clone(base)
 	types["Policy"] = ir.Decl{Enum: []string{"unanimous", "majority"}}
 	types["PanelSubject"] = ir.Decl{Record: ir.Fields{"subject": "string", "maker": "string", "version": "int", "policy": "Policy"}}
@@ -22,9 +22,9 @@ func registerPanel(reg ir.Registry, base ir.Types) {
 	types["Vote"] = ir.Decl{Record: ir.Fields{"verdict": "Decision", "note": "string"}}
 	types["Ballot"] = ir.Decl{Record: ir.Fields{"codex": "Vote", "claude": "Vote", "agy": "Vote"}}
 	registerFactory(reg, types)
-	reg.Activities["ReadPanel"] = ir.Contract{Types: types, Input: "PanelSubject", Output: "Review", InfraAttempts: 3, TimeoutSeconds: 10}
-	reg.Activities["PanelVote"] = ir.Contract{Types: types, Input: "Review", Output: "Vote", InfraAttempts: 2, TimeoutSeconds: 300, ForkResult: "Ballot"}
-	reg.Activities["TallyPanel"] = ir.Contract{Types: types, Input: "Ballot", Output: "Review", InfraAttempts: 3, TimeoutSeconds: 10}
+	reg["ReadPanel"] = ir.Contract{Version: 1, Effect: ir.RecordEffect, Types: types, Input: "PanelSubject", Output: "Review", InfraAttempts: 3, TimeoutSeconds: 10}
+	reg["PanelVote"] = ir.Contract{Version: 1, Effect: ir.AgentEffect, HeartbeatSeconds: 15, Types: types, Input: "Review", Output: "Vote", InfraAttempts: 2, TimeoutSeconds: 300, ForkResult: "Ballot"}
+	reg["TallyPanel"] = ir.Contract{Version: 1, Effect: ir.RecordEffect, Types: types, Input: "Ballot", Output: "Review", InfraAttempts: 3, TimeoutSeconds: 10}
 }
 
 // The record owns provider selection. Graph edits cannot request a paid turn.

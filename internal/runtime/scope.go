@@ -5,17 +5,19 @@ import (
 	"time"
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
-	"github.com/tbhb-dev/temporal-interpreter/internal/question"
-	"github.com/tbhb-dev/temporal-interpreter/internal/review"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
 
 // Each child reopens the pinned definition. Its local steps never share the
 // parent's trace keys or slots. Child history is available in Temporal.
-func Scoped(ctx workflow.Context, r RunV2, id string) (question.Result, error) {
-	var zero question.Result
-	parent, err := ir.Compile(r.Definition, review.Registry())
+func Scoped(ctx workflow.Context, r RunV2, id string) (ir.Result, error) {
+	return builtins.Scoped(ctx, r, id)
+}
+
+func (ops Operations) Scoped(ctx workflow.Context, r RunV2, id string) (ir.Result, error) {
+	var zero ir.Result
+	parent, err := ops.Compile(r.Definition)
 	if err != nil {
 		return zero, err
 	}
@@ -29,16 +31,16 @@ func Scoped(ctx workflow.Context, r RunV2, id string) (question.Result, error) {
 	}
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 15 * time.Second, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
 	var store *Store
-	var result question.Result
+	var result ir.Result
 	for !state.Done() {
 		c, err := p.Current(state)
 		if err != nil {
 			return zero, err
 		}
-		result = question.Result{Value: c.Input, Exit: c.Exit}
+		result = ir.Result{Value: c.Input, Exit: c.Exit}
 		if !c.Exhausted && c.Kind == "script" {
 			// Temporal decodes into the destination. Do not merge the prior input map into the result.
-			result = question.Result{}
+			result = ir.Result{}
 			if err = workflow.ExecuteActivity(ctx, store.InvokeV2, r.ID, c).Get(ctx, &result); err != nil {
 				return zero, err
 			}
@@ -73,7 +75,7 @@ func each(ctx workflow.Context, p *ir.Program, r RunV2, c ir.Call) (ir.Value, er
 			active++
 			sel.AddFuture(child(ctx, r, c.ID, items[i]), func(f workflow.Future) {
 				active--
-				var reply question.Result
+				var reply ir.Result
 				if err := f.Get(ctx, &reply); err != nil {
 					failure = err
 					return
@@ -122,7 +124,7 @@ func parallel(ctx workflow.Context, p *ir.Program, r RunV2, c ir.Call) (ir.Value
 		}
 		if c.Kind == "race" {
 			sel.AddFuture(futures[i], func(f workflow.Future) {
-				var reply question.Result
+				var reply ir.Result
 				failure := f.Get(ctx, &reply)
 				out, done, err = group.Complete(b.ID, reply.Value, failure != nil)
 				if done && err == nil {
@@ -142,7 +144,7 @@ func parallel(ctx workflow.Context, p *ir.Program, r RunV2, c ir.Call) (ir.Value
 	}
 	// Preserve declaration order and error precedence of existing fork histories.
 	for i, b := range calls {
-		var reply question.Result
+		var reply ir.Result
 		if failure := futures[i].Get(ctx, &reply); failure != nil {
 			return ir.Value{}, "", fmt.Errorf("%s: %w", b.ID, failure)
 		}

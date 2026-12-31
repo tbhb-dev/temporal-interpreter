@@ -22,9 +22,12 @@ import (
 )
 
 func raceRegistry() ir.Registry {
-	r := ir.Registry{Types: ir.Types{"Reply": {Record: ir.Fields{"name": "string"}}}, Activities: map[string]ir.Contract{}}
+	var r ir.Registry
+	ts := ir.Types{"Reply": {Record: ir.Fields{"name": "string"}}}
 	for _, name := range []string{"StartA", "StartB", "ReadNext", "StopA", "StopB"} {
-		r.Activities[name] = ir.Contract{Input: "Reply", Output: "Reply", InfraAttempts: 1, TimeoutSeconds: 15}
+		if _, err := r.Register(name, ir.Contract{Version: 1, Effect: ir.ExternalEffect, Types: ts, Input: "Reply", Output: "Reply", InfraAttempts: 1, TimeoutSeconds: 15}); err != nil {
+			panic(err)
+		}
 	}
 	return r
 }
@@ -123,7 +126,9 @@ func runBoundary(t *testing.T, tc client.Client, mode, first string) {
 	stops := make(chan string, 2)
 	w := worker.New(tc, r.ID, worker.Options{})
 	defer func() { cancel(); w.Stop() }()
-	parent := func(ctx workflow.Context, r RunV2) (ir.Value, error) { return interpretV2(ctx, r, raceRegistry()) }
+	parent := func(ctx workflow.Context, r RunV2) (ir.Value, error) {
+		return Operations{contracts: raceRegistry()}.InterpretV2(ctx, r)
+	}
 	w.RegisterWorkflowWithOptions(parent, workflow.RegisterOptions{Name: "InterpretV2"})
 	w.RegisterActivityWithOptions(func(context.Context, string) (int, error) { return 0, nil }, activity.RegisterOptions{Name: "BeginV2"})
 	w.RegisterActivityWithOptions(func(context.Context, Event) error { return nil }, activity.RegisterOptions{Name: "Record"})
