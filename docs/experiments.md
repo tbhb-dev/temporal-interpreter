@@ -1016,3 +1016,9 @@ A private SQL trigger retained the 24 conflicts missed by both callers and kept 
 [Acknowledge a notice before and after ID 3 arrives](fault-campaign.md#acknowledge-the-conflict-an-operator-saw)
 
 An intent-wide acknowledgement replay cleared a new notice after the original command had succeeded. A delayed first application could do the same. Comparing the observed ID set prevented both. Exact and subset matching differed when the operator saw a larger set than an earlier notice.
+
+## 2026-12-31 · Unchanged IDs hid a changed approval
+
+[Compare acknowledgement coverage after dismissal](fault-campaign.md#same-review-ids-different-approval-state)
+
+All 24 delivery orders kept the review IDs fixed. Comparing the active set and remembering dismissal per ID exposed the change in every final view. Eight commands arrived before either dismissal observation, so later evidence still had to reopen the issue.

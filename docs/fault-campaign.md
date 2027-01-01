@@ -569,3 +569,23 @@ The table shows which notice remained pending after replay. Every schedule start
 The first trial originally asserted every replay changed zero rows. It failed in the first row for intent only. All three policies had a pending notice for {1,2,3} immediately before replay. Repeating the earlier command by intent changed that new row. A command receipt could suppress a repeat, but the second schedule loses the same evidence on the very first application.
 
 Exact matching keeps acknowledgements independent. Containment allows a larger reviewed set to cover an earlier one while protecting a set with an unseen ID. That assumes the action concerns the IDs themselves and the evidence attached to an ID cannot change. The fixture neither resolves the underlying review conflict nor chooses operator policy.
+
+## Same review IDs, different approval state
+
+[ReviewStatusAck](../cmd/server/review_observation_test.go) uses an in-memory consumer with SimHub pages and a dismissal event. The operator saw active approvals 1 and 2. Dismiss 1 before processing any deliveries. Try every ordering of the old page, a fresh page, the dismissal webhook and the acknowledgement of the old view. Both review IDs stay present.
+
+```sh
+go test -race -count=5 -v ./cmd/server -run '^TestReview(Observation|StatusAck)$'
+```
+
+Compare the command with the consumer's state at arrival. Record what it acknowledged. At the end, evaluate whether that acknowledgement still covers the displayed state. Count a dismissal as hidden if the operator would see no pending change despite having seen both approvals active.
+
+| Match rule | Accepted out of 24 | Accepted before dismissal evidence | Dismissal hidden at end |
+| --- | ---: | ---: | ---: |
+| IDs alone | 24 | 8 | 24 |
+| IDs and active set, last arrival wins | 12 | 8 | 4 |
+| IDs and active set, remember dismissal per ID | 8 | 8 | 0 |
+
+For example, deliver the fresh page, then the dismissal, then the old page, then the command. Last arrival revives approval 1 and the command appears current. Remembering the dismissal prevents the revival. If the command arrives first, all three rules accept it. Showing a new change later depends on recomputing coverage when the evidence changes.
+
+This tests acknowledgement of **current approval state**. Acknowledging the historical observation that two publications exist could legitimately remain valid throughout. The experiment assumes dismissal is final for that review ID and both sources of dismissal eventually arrive. The [missing evidence control](#can-an-old-page-revive-a-dismissed-approval) shows the limit of that assumption. No external action is reversed by redisplaying a notice.
