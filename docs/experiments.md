@@ -765,3 +765,9 @@ A late approval could revive a dismissal even with a fresh read. Remembering dis
 [Dismiss approval between two merge Activity attempts](fault-campaign.md#which-approval-does-a-merge-retry-use)
 
 Temporal repeated the merge Activity with the same approval input. A fresh check blocked the resend in both the unsent and already-merged schedules. Looking up merged state recovered the outcome but could not tell a peer merge from this workflow's own write.
+
+## 2026-12-31 · The merge arrived after workflow completion
+
+[Retain an HTTP request across Activity timeout](fault-campaign.md#a-merge-after-workflow-completion)
+
+The workflow completed blocked while the pull was still open. Delivering the retained body then merged the unchanged head. A replacement approval at the same head satisfied an any-approval check. Requiring the original review ID rejected the late request.

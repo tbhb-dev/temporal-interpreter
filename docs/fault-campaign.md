@@ -377,3 +377,21 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test
 The first and third cases sent after dismissal. The expected head still matched. Reading the approval again helped only when the read included the dismissal. The second and fourth cases both returned blocked, yet one had already merged. That phase describes the retry's decision. It cannot certify that the operation had no effect.
 
 Checking the merged flag distinguished achieved state from an outstanding merge in these schedules. It left the identity of the successful writer open. The last two runs both observed the same outcome with different PUT counts. The fixture models the lost reply by failing the Activity after a successful simulated HTTP response. It uses a fixed head, one review, a scripted peer and no real repository writes. It leaves open whether a changed authorization should prevent a request already in transit.
+
+## A merge after workflow completion
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^TestQueuedMerge$'` with Compose up. [The queued request fixture](../cmd/server/approval_merge_test.go) uses the [same graph](../cmd/server/testdata/approval-merge.json) with a one-second StartToClose timeout for MergeApproved. The first attempt issues a real PUT to a local gateway with the expected SHA. The gateway reads the body, dismisses approval 1 and waits for the HTTP caller to disconnect. It preserves the bytes for later delivery.
+
+Attempt two sees dismissal and returns blocked. Wait for Temporal workflow completion and verify the simulated pull is still unmerged. Only then release the queued body. The destination applies one of the following rules.
+
+| Condition at release | Rule | Status | Merged afterward |
+| --- | --- | ---: | --- |
+| Dismissed, unchanged head | Expected SHA | 200 | Yes |
+| New head | Expected SHA | 409 | No |
+| Dismissed, unchanged head | Require an active approval | 403 | No |
+| Approval 2 for R9 at same head | Require an active approval | 200 | Yes |
+| Approval 2 for R9 at same head | Require approval 1 for R8 | 403 | No |
+
+The disconnect, workflow result and pull state at workflow completion agreed in every row. The queued bytes outlived all three. A replacement approval let an earlier request commit under an any-approval rule. Whether approvals transfer across requests is a separate policy choice.
+
+The gateway queues in memory. Only the SHA check is native to the simulated merge. The 403 responses come from fixture checks with no intervening writes. The fixture knows the original ID independently of the SHA-only body. It does not establish support for that condition on a live service, or require a real gateway to preserve canceled requests.
