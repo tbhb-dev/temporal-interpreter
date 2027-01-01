@@ -742,3 +742,27 @@ Return a retryable error on the first activity attempt. Inject it either after d
 Each workflow had six activity schedules, two CheckVerdict attempts and a single committed launch entry for request 8. A changes verdict returned reserve and both publication attempts declined, leaving zero reviews. The experiment stops before executing a fix. After commit the second scripted reply was never read. Before commit the second reply determined the only stored verdict. Even identical approvals concealed an extra generation.
 
 Count provider work, stored decisions and remote writes independently. A row lock serialized access but could not roll back a completed generation. This tiny fixture holds that lock over a synchronous handler call to isolate the failure. There is no paid inference, real network provider, worker death or claim about a provider’s retry contract. The inputs are fixed and the opposing replies are scripted controls.
+
+## A summary changed the publication key
+
+[ReviewRendering](../cmd/server/review_render_test.go) models a rollback to a publisher that writes a plain marker. Seed SimHub with approval 1 for the same actor, head and R8.1 decision. Its body starts with “Review complete.” and a blank line before that marker. Assume this presentation change leaves the decision valid. Give the earlier publisher a receipt indexed by its entire body, by the stable plain marker, or no surviving receipt.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewRendering$'
+```
+
+The exact reader requires the entire body to equal the plain marker. The compatible reader also accepts exactly the formatted spelling above. Both still check actor, commit and state. Call the publisher once, refresh reads and call again. The first call returned posted in every case.
+
+| Prior receipt key | Reader | First list | SQL rows | Reviews | Refreshed result for plain marker |
+| --- | --- | --- | ---: | ---: | --- |
+| Formatted body | Exact | Current | 2 | 2 | posted {2} |
+| Formatted body | Compatible | Current | 2 | 1 | posted {1} |
+| Formatted body | Compatible | Empty | 2 | 2 | conflict {1,2} |
+| Stable marker | Exact | Current or empty | 1 | 1 | posted {1} |
+| Missing | Exact | Current | 1 | 2 | posted {2} |
+| Missing | Compatible | Current | 1 | 1 | posted {1} |
+| Missing | Compatible | Empty | 1 | 2 | conflict {1,2} |
+
+Even a complete, current list led to a duplicate when both the lookup and the receipt depended on formatting. A compatible lookup recovered the first ID on current reads. When reads lagged it detected the conflict only after the second commit. A receipt under the same logical key suppressed the second write despite the old reader failing to recognize the body. Two SQL rows could describe a single review and one row could hide two.
+
+The trial seeds the earlier state and calls the publication function directly. A test HTTP adapter recognizes one extra spelling on reads. There is no general marker parser, deployment or live provider. Whether a body change needs a new decision is a separate policy choice. [Opposite verdicts](#what-if-the-same-request-carries-opposite-verdicts) exercise a content change that should remain visible.

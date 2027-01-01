@@ -1262,3 +1262,9 @@ The [script](../internal/runtime/testdata/retrieval_budget.py) checks the actual
 [Six questions and a combined regression run](fault-campaign.md#did-we-already-review-this-change)
 
 Ran the review suite at ecc9f05 with shuffle seed 8631, Node v26.13.1, the race detector and local Compose. All ten selected server tests passed, including 54 named subtests. The IR and verifier packages passed with Studio capture enabled. Independent schemas and queues isolate the cases. Shuffling the tests checks for interference across fixtures and gives no estimate of how often a race occurs.
+
+## 2026-12-31 · A formatted approval disappeared from an exact lookup
+
+[Roll back to a plain-body publisher](fault-campaign.md#a-summary-changed-the-publication-key)
+
+A current list contained the right approval. A summary before the marker split both lookup and receipt identity, producing a duplicate that still looked like one success after refresh. A compatible reader recovered the ID on current reads. A stable local key also prevented duplication while reads lagged.
