@@ -1317,3 +1317,27 @@ The API returned identical bytes before timer creation, while outstanding and af
 [Lose a reminder reply and the answer wake](durability.md#the-answer-after-timerfired)
 
 An answer before the reminder transaction superseded both attempts even after TimerFired. After commit the cached reminder put the graph back to sleep. Repeating the answer through HTTP acknowledged a duplicate. The dirty row still needed dispatch.
+
+## 2026-12-31 · Losing the first successful reply
+
+### A destructive read can change the winner
+
+Run [TestRaceReceipt](../internal/runtime/race_receipt_test.go) with local Temporal. Reuse the [expanded graph](../internal/runtime/testdata/race/expanded.json) from [the first-success comparison](#first-success-on-a-live-temporal-queue). StartA and StartB immediately append successful replies in that order. ReadNext removes the front item and the graph stops the other branch. Lose the first reply from ReadNext or StopB after its effect. Keep the other operations at one attempt.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^TestRaceReceipt$'
+```
+
+Each cell lists the workflow result, remaining queue and stop writes in order. A failed workflow returns no winner. The reset cases let the original execution fail, then reset to the workflow task that scheduled the affected activity. The service retains its queue and receipts across executions.
+
+| Recovery | ReadNext reply lost | StopB reply lost |
+| --- | --- | --- |
+| Original one attempt | failed, B, none | failed, B, B |
+| Two attempts, no receipt | B, empty, A | A, B, BB |
+| Two attempts, invocation token | A, B, B | A, B, B |
+| Reset, invocation token | B, empty, A | A, B, BB |
+| Reset, workflow ID and node ID | A, B, B | A, B, B |
+
+The first read removed A in all cases. Repeating that read consumed B and directed the stop at A. Repeating the stop retained the right winner but wrote twice. The activity token stayed equal across an infrastructure retry and changed across reset. The same receipt table therefore protected one recovery path and missed the other.
+
+Three runs per cell. Each node executes once on this straight path, so a workflow and node pair names one logical operation here. Repeated visits or changed inputs need separate treatment. The fixture serializes the effect and receipt in memory under one lock, injects a retryable error and keeps the worker alive. It tests neither process loss nor atomicity across two services. Stops are recorded requests. Neither branch performs real work or demonstrates cleanup.
