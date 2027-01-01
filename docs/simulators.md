@@ -410,3 +410,19 @@ Continue the [same trial](#two-merge-bases-and-a-missing-deletion). Give main tw
 The table shows the four runs where the first cut preserved the observed three-dot list but changed the merge output. In the fifth run full history showed left and topic, so the second cut preserved the list instead. Both cuts returned exactly one best base. Each shallow diff agreed with its own local integration preview and missed a deletion visible in the full merge. A check that only counts bases or compares those two local views would pass both shallow cases.
 
 The test compares tree IDs for the full merge and inspects the two shallow trees with `git ls-tree`. It uses the same object database throughout. This models a history boundary without a network clone, missing blobs or a remote merge service. Before reusing this kind of integration evidence, establish the ancestry used for the calculation or compare against an authoritative integration tree.
+
+### Which extra file did Git show?
+
+Run `go test -race -count=3 -v ./internal/runtime -run '^TestReviewBaseChoice$'`. [The timestamp control](../internal/runtime/review_base_test.go) rebuilds the two independent merges with explicit author and committer dates. Give the topic branch parents L and R in that order and add topic. Reverse only the order of main's parents for each pair. Both candidate bases exist in every run. Diffing from L includes right alongside topic, and vice versa.
+
+| Times on L and R | Main parents L, R | Main parents R, L |
+| --- | --- | --- |
+| Equal author and committer times across bases | right, topic | left, topic |
+| L authored one second later, commits tied | right, topic | left, topic |
+| R authored one second later, commits tied | right, topic | left, topic |
+| L committed one second later, authors tied | right, topic | right, topic |
+| R committed one second later, authors tied | left, topic | left, topic |
+
+Three repetitions on Git 2.56.0 reproduced each row, including the logged commit prefixes. All 30 local merges produced tree `0558a3510d…`. Within a pair, main's commit ID changed and the head ID stayed fixed. With tied committer times, the three-dot paths corresponded to main's first parent. Otherwise they corresponded to the later commit. Moving only author dates changed commit IDs without changing the selected paths.
+
+This gives a controlled way to produce both observations from the earlier unpinned trial. It cannot recover the timestamps of a discarded repository. The test requires two bases, one of the candidate path lists and a shared integrated tree. It logs the selection to avoid treating this Git version's behavior as a portable tie-breaking rule.

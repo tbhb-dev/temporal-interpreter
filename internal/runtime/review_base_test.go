@@ -210,3 +210,54 @@ func TestReviewBaseCrissCross(t *testing.T) {
 		}
 	}
 }
+
+// Recreate the same trees with controlled timestamps. Vary the ordering
+// of the parents on main independently of the dates on the two bases.
+func TestReviewBaseChoice(t *testing.T) {
+	git, commit := reviewRepo(t)
+	stamp := func(author, committer string) {
+		const prefix = "2020-01-01T00:00:"
+		t.Setenv("GIT_AUTHOR_DATE", prefix+author+"Z")
+		t.Setenv("GIT_COMMITTER_DATE", prefix+committer+"Z")
+	}
+	stamp("00", "00")
+	root := commit("", "root")
+	var expectedTree string
+	for _, dates := range []struct{ authorL, authorR, commitL, commitR string }{
+		{"01", "01", "02", "02"},
+		{"02", "01", "02", "02"},
+		{"01", "02", "02", "02"},
+		{"01", "01", "03", "02"},
+		{"01", "01", "02", "03"},
+	} {
+		stamp(dates.authorL, dates.commitL)
+		left := commit(root, "left")
+		stamp(dates.authorR, dates.commitR)
+		right := commit(root, "right")
+		stamp("04", "04")
+		tree := git("merge-tree", "--write-tree", left, right)
+		join := func(name, a, b string) string {
+			return git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit-tree", "--no-gpg-sign", "-p", a, "-p", b, "-m", name, tree)
+		}
+		topic := join("branch", left, right)
+		stamp("05", "05")
+		head := commit(topic, "topic")
+		for _, order := range []string{"LR", "RL"} {
+			a, b := left, right
+			if order == "RL" {
+				a, b = b, a
+			}
+			main := join("main", a, b)
+			bases := strings.Fields(git("merge-base", "--all", main, head))
+			scope := strings.Fields(git("diff", "--name-only", "--no-ext-diff", "--no-textconv", main+"..."+head))
+			merged := git("merge-tree", "--write-tree", main, head)
+			if expectedTree == "" {
+				expectedTree = merged
+			}
+			t.Logf("dates=%v order=%s main=%.10s head=%.10s paths=%v merged=%.10s", dates, order, main, head, scope, merged)
+			if len(bases) != 2 || len(scope) != 2 || (scope[0] != "left" && scope[0] != "right") || scope[1] != "topic" || merged != expectedTree || merged != git("rev-parse", head+"^{tree}") {
+				t.Fatal(bases, scope, merged)
+			}
+		}
+	}
+}

@@ -1568,3 +1568,9 @@ Each candidate comparison omitted one of two deletions. The three-dot comparison
 [Hide one ancestry edge at a time](simulators.md#a-shallow-comparison-agrees-with-a-shallow-merge)
 
 Each shallow comparison had a unique merge base and agreed with its local merge preview. One retained left and one retained right. Full history deleted both.
+
+## 2026-12-31 · Commit times and parent order
+
+[Control the two candidate bases independently](simulators.md#which-extra-file-did-git-show)
+
+Across 30 local comparisons, parent order changed the review paths when committer times tied. Moving only author dates left those paths unchanged. Every comparison produced the same integrated tree.

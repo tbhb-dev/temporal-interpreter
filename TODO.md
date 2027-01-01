@@ -187,6 +187,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare reviewed diff with integrated tree after a competing merge](docs/simulators.md#the-review-diff-and-the-integrated-tree) and observe simulated approval IDs.
 - [x] [Compare two best merge bases](docs/simulators.md#two-merge-bases-and-a-missing-deletion) against both deletions in the integrated tree.
 - [x] [Hold both tips fixed across shallow history boundaries](docs/simulators.md#a-shallow-comparison-agrees-with-a-shallow-merge) and inspect each merge tree.
+- [x] [Control merge parent order and commit dates](docs/simulators.md#which-extra-file-did-git-show) while preserving the integrated tree.
 - [x] [Delay a successful check update past dismissal](docs/durability.md#a-delayed-green-check-after-dismissal) and contrast review ID matching with decision ordering.
 - [ ] Publish attributed review decisions through the Reviews App. Recheck head and merge base, preserve GitHub review IDs, and reconcile review webhooks and the required `conclusion` check.
 - [x] [Persist a fixture turn, validate typed tool requests and recheck Cedar decisions at dispatch](docs/agents.md#rechecking-a-stored-tool-proposal).
