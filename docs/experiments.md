@@ -723,3 +723,9 @@ Repeated scans selected the same 100 Questions. A timestamp-only cursor skipped 
 [Delay a Question wake past completion](durability.md#a-late-wake-changed-the-next-offer)
 
 The older answer won the next lookup after a late signal. Its version and wake count both stayed at one. Ordering the matching versions by wake insertion kept the newer answer in five paired runs.
+
+## 2026-12-31 · Which acceptance came last?
+
+[Pause one of two writers on either side of wake insertion](durability.md#two-acceptances-in-opposite-commit-order)
+
+B committed before A in both schedules. FindAnswers picked B both times. Moving the pause changed the highest wake ordinal from A to B. A shared lock before allocation held B until A committed.

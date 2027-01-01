@@ -780,3 +780,19 @@ With Compose up, run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/s
 All five repetitions agreed. The delayed call passed the dirty check before settlement and restarted the completed workflow. Its fresh read updated the row even though the answer stayed the same. Both schedules ended clean. Counting business wakes alone misses the changed recommendation.
 
 The disposable schema adds a sequence to question_wakes. The comparison ranks only eligible current versions in this single matching pair. Their acceptances were serialized here. A sequence records allocation order, so this control leaves concurrent commit order open.
+
+## Two acceptances in opposite commit order
+
+Does the [wake comparison](#a-late-wake-changed-the-next-offer) also pick the last committed version? With Compose up, run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestAnswerOrder$'`.
+
+[TestAnswerOrder](../cmd/server/answer_order_test.go) submits valid answers to two matching Questions. Each has its own row lock. Start AcceptAnswer on A and confirm a PostgreSQL lock wait at a fixture trigger. Start B. In the first two schedules wait for B to return and query committed wakes while A is still blocked. In the third, verify B is blocked by A before releasing A. A third Question searches after both commits.
+
+| Pause A | Visible wakes during pause | Last commit | FindAnswers | Largest wake ordinal |
+| --- | --- | --- | --- | --- |
+| After saving state, before wake allocation | B | A | B | A |
+| After inserting wake | B | A | B | B |
+| After inserting wake, both writers lock one matching group before allocation | none | B | B | B |
+
+All five repetitions agreed. [The store](../internal/question/store.go) sets updated with PostgreSQL now(), fixed at transaction start. B starts second in every schedule. The extra sequence in the fixture advances at insertion, even if the transaction then waits. Moving the pause changed the sequence winner without changing commit order.
+
+If the intended rule is last committed acceptance, a shared lock before allocation can make that order explicit. It also made B wait for A, changing the outcome of the race. The control covers one group and two successful writers. It measures neither contention across groups nor the cost of maintaining group identity as prompts change. It does not address source changes after selection.
