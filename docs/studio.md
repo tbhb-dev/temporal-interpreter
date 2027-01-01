@@ -229,3 +229,18 @@ Start with a reserved Question at subject version 1 and answer version 1, undeci
 Pinning a draft's base asks for reconsideration when the decision changes underneath it. Preserving the original submission across uncertain delivery addresses a different problem. A retry and an intentional repeat of the same answer cannot be distinguished by text alone.
 
 **Scope.** [The Node fixture](../web/test/draft.mjs) extracts the checked-in send and submit callbacks. It supplies deterministic IDs and simulated local presence, stubs the POST response to capture the event and injects the GET failure. The Go test separately delivers those captured events to the real HTTP handler, counts signals with a test client, and drives acceptance directly in PostgreSQL. It uses actual run responses for the visible snapshots. These are scripted closures with retained draft state. No browser rendering, user attention, live agent or Temporal worker is measured. Node's TypeScript stripping API is experimental.
+
+### Editing during submission
+
+Run `node --test web/test/draft.test.mjs`. The [test](../web/test/draft.test.mjs) pauses the POST promise after the [panel callbacks](../web/test/panel.mjs) have captured approve. While busy is true, change the simulated text state to changes. Resolve or reject the original request, then inspect the posted event and final draft.
+
+| POST result | Follow-up GET | Posted text | Final draft |
+| --- | --- | --- | --- |
+| accepted | success | approve | empty |
+| duplicate | success | approve | empty |
+| conflict | skipped | approve | changes |
+| accepted | failure | approve | changes |
+
+The busy flag disables the submit button. The text area has no matching busy check. A successful refresh cleared the newer text even though the submitted event contained only the original answer. A duplicate response took the same path. An error preserved the edit but left the user to distinguish a failed submission from a failed refresh.
+
+This test supplies setter functions and a simulated edit. It does not send a second event or render the form. A draft revision at send time would let an editor distinguish clearing the submitted text from discarding an intervening edit. The persisted answer version alone cannot identify local keystrokes.

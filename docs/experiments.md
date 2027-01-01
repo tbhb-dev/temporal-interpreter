@@ -1497,3 +1497,9 @@ One hundred hints triggered 300 list and 300 detail calls. Sharing outstanding r
 [Deliver the panel's draft through the Question handler](studio.md#a-draft-that-crosses-an-answer-replacement)
 
 A refresh moved a retained approval draft from base 1 to 2 and it replaced changes. A failed GET after submission preserved the draft. After polling, sending again advanced approve to version 4. Replaying the original event left version 3 intact.
+
+## 2026-12-31 · An edit during an answer POST
+
+[Change approve to changes before the first reply arrives](studio.md#editing-during-submission)
+
+Successful refresh cleared the unsent edit after either an accepted or duplicate reply. Conflict and refresh failure kept the draft. All four posted events still contained approve.

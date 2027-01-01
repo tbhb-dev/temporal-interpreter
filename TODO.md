@@ -168,6 +168,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Reorder Studio refreshes](docs/studio.md#can-a-poll-undo-a-completion) at request, read and return boundaries.
 - [x] [Count shared stream refreshes](docs/studio.md#one-shared-stream-and-three-panels) across tabs and compare sharing a read with a follow-up.
 - [x] [Submit a retained Question draft](docs/studio.md#a-draft-that-crosses-an-answer-replacement) across a replacement and a failed refresh.
+- [x] [Edit during a pending answer submission](docs/studio.md#editing-during-submission) and check which responses clear the unsent edit.
 - [x] [Check whether a panel sequence orders responses](docs/studio.md#can-the-review-sequence-order-responses) through reservation, settlement and redelivery.
 - [x] [Compare parent and review counters](docs/studio.md#what-does-the-response-counter-block) while two panel seats settle under a parent lock.
 - [x] [Answer after TimerFired](docs/durability.md#the-answer-after-timerfired) and retry a reminder across a lost wake.
