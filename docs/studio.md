@@ -23,3 +23,23 @@
 ## Checks
 
 Run `node --test web/test/fixtures.test.mjs`, `pnpm --dir web check`, `pnpm --dir web build` and `go test ./...`. With the local Compose stack, `PULL_INTEGRATION=1 go test -race -count=1 ./cmd/server -run TestPullPipeline` uses a fresh schema and fake GitHub lookup. Check a saved path with `go run ./cmd/flow verify regression.json`.
+
+## When a renamed wait still typechecks
+
+[WaitRename](../internal/ir/wait_rename_test.go) uses two consecutive v2 selects with the same Decision type. A read node sends one earlier output to the end. Keep the intended producer at step 1. Rename it, optionally reuse its old ID at step 2 and check the compiler, binding picker and recorded source step.
+
+```sh
+go test -race -count=5 -v ./internal/ir -run '^TestWaitRename$'
+```
+
+| Step 1 | Step 2 | Reference on read | Source | Step 2 answers | Step 2 times out |
+| --- | --- | --- | --- | --- | --- |
+| review | retry | nodes.review.output | 1 | answered | answered |
+| _retry | retry | nodes.review.output | Compile error | — | — |
+| _retry | retry | nodes._retry.output | 1 | answered | answered |
+| _retry | review | nodes.review.output | 2 | answered | timeout |
+| _retry | review | nodes._retry.output | 1 | answered | answered |
+
+Step 1 always answers. The dangling reference failed at /nodes/2/routes/0 under send with unknown producer review. Once another wait used that ID, the picker offered the old reference again. Every valid graph followed the same four roles. With equal events the end value could not distinguish a changed source. With different events the stale name delivered timeout instead of answered.
+
+A before-and-after comparison of the producer step catches both edits in this fixed linear graph. Structural edits can move steps, so this is no general identity scheme. These are hand-edited definitions run through the IR state machine, with explicit selection values and no timers or UI automation. The [source rename comparison](../authoring/locations/README.md#a-wait-disappears-after-a-rename) tests a separate risk before compilation.

@@ -12,6 +12,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Move the Pkl and Dhall waits into local imports](authoring/locations/README.md#which-policy-did-the-go-binding-read) and vary the working directory and evaluator lifetime.
 - [x] [Edit and create a Jsonnet import](authoring/locations/README.md#jsonnet-also-remembers-a-missing-file) and vary the VM and FileImporter independently.
 - [x] [Rename retry to _retry](authoring/locations/README.md#a-wait-disappears-after-a-rename) and check both the exported tree and the route lookup.
+- [x] [Reuse a renamed producer’s ID](docs/studio.md#when-a-renamed-wait-still-typechecks) and check the picker, source step and output of two v2 selects.
 - [x] [Compare two waits in JSON, CUE and Jsonnet](authoring/README.md) with identical expansion and workflow checks.
 - [x] [Contrast workflow-specific HCL blocks and source ranges](authoring/README.md#what-workflow-specific-blocks-buy) with the same control.
 - [x] [Run Pkl and Dhall against the same waits](authoring/README.md#two-external-evaluators) and check exported diagnostics.

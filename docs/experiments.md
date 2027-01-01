@@ -1121,3 +1121,9 @@ A new VM with the old FileImporter still reported a missing file after creation 
 [Rename retry and locate its shared route](../authoring/locations/README.md#a-wait-disappears-after-a-rename)
 
 The unquoted CUE label _retry disappeared on export without a workflow diagnostic. Quoting preserved the tree. A dotted lookup still returned an error with Exists true. Explicit string selectors recovered the shared literal. The other five formats preserved the renamed tree.
+
+## 2026-12-31 · Reusing a wait name redirected an answer
+
+[Keep a typed reference while renaming its producer](studio.md#when-a-renamed-wait-still-typechecks)
+
+The compiler rejected a missing producer. Assigning its old name to another compatible wait made the reference valid and selectable again. The recorded source moved from step 1 to step 2 even when both supplied identical answers.
