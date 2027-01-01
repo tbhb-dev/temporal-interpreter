@@ -186,3 +186,22 @@ retry: review & {withinMinutes: 5, on: answered: "escalate"}
 This makes the target a default that can yield to an explicit value. That is a policy change if the original target was required. A source location alone cannot establish that changing a constraint is appropriate. The HCL limitation belongs to the current Go block schema, which defines routes only on the group. No per-wait override or precedence rule was added.
 
 Run `AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^TestRetryRoute$' .`. The [line counter](measure.py) covers the first spelling for each format. Applying the same counting method separately to the CUE default variant gave 9 / 13 for the target line and 12 / 21 for retry. All counts are static. The edits were scripted and provide no independent agent correction rates.
+
+## Two declarations of the same wait
+
+[TestConflictingWaits](conflict_test.go) extends the empty declaration probe. Copy the entire retry wait and set its deadline to 9. Try 5 then 9, 9 then 5 and the identical pair 5 then 5. Each declaration is individually valid. Keep the shared route definitions unchanged.
+
+| Source | Different deadlines, either order | Identical pair | Source location reported | Conflict input / delete |
+| --- | --- | --- | --- | --- |
+| JSON with Go decoder | Last wins | Accepted | None | 186 / 47 |
+| CUE | Rejected | Unified | Both numbers at 18:37 and 19:37 | 131 / 12 |
+| Jsonnet | Rejected | Rejected | Second retry at 16:5–10 | 125 / 7 |
+| HCL with adapter | Rejected | Rejected | Second label at 10:8–15 | 99 / 12 |
+| Pkl | Rejected | Rejected | Second retry on line 19 | 118 / 12 |
+| Dhall | Rejected | Rejected | Record starting at 15:7, retry.on.answered | 116 / 8 |
+
+The [static counts](measure.py) use o200k_base for the full 5 then 9 source and the lines removed to restore 5. That deletion adds zero lines. No agent read, write or correction counts were measured. The test checks the exported tree against the corresponding JSON control for each accepted pair.
+
+A message about the second declaration can direct a deletion. It cannot decide which deadline the author intended. CUE additionally mentions the 30 minute default in a failed branch, but the other conflict identifies both competing literals. Dhall encountered overlapping route fields even when the numbers agreed. Its first reported collision in these runs was unrelated to the deadline change. The HCL rejection comes from our adapter.
+
+The JSON workflow checks found no issue in either order. The comparison decoder also discarded the earlier declaration. An authoring rule requiring unique step declarations must run while the source still preserves them. A rule requiring only consistent values would admit CUE's identical pair. Those policies differ even if the accepted output tree is the same.

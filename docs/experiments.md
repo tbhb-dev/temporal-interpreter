@@ -885,3 +885,9 @@ An injected second leaf response of 8 reached the reducer only when the parent r
 [Reset while a leaf is evaluating](durability.md#reset-while-a-leaf-is-evaluating)
 
 Reset before child dispatch collided with the live child ID. The replacement failed while the leaf remained running and could finish. Retaining the start let the replacement use that result. Both schedules evaluated the leaf once.
+
+## 2026-12-31 · Conflicting deadlines under one step name
+
+[Duplicate a full wait in six formats](../authoring/README.md#two-declarations-of-the-same-wait)
+
+The Go JSON control accepted both orders and chose the last value. CUE located both numbers and unified an identical pair. Dhall reported the shared answer route first. Jsonnet, Pkl and the HCL adapter identified the second declaration. The comparison includes static deletion costs.

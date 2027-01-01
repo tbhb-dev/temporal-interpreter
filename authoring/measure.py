@@ -33,3 +33,7 @@ for lang in ("json", "cue", "jsonnet", "hcl", "pkl", "dhall"):
                 removed += tokens("".join(a[i:j]))
                 added += tokens("".join(b[k:n]))
         print(name, "removed", removed, "added", added, "full output", tokens(output))
+    start = source.rindex("\n", 0, source.index("retry")) + 1
+    end = source.index('    "checkRevision":', start) if lang == "json" else source.index("\n", start) + 1
+    extra = source[start:end].replace("5", "9")
+    print("conflict input", tokens(source[:end] + extra + source[end:]), "repair removed", tokens(extra))
