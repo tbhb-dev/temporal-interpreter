@@ -24,8 +24,9 @@ import (
 
 // Stop after the real reservation commits, without starting an agent.
 func TestFactoryReset(t *testing.T) {
-	for _, mode := range []string{"begin", "build", "bound", "judge-begin", "judge"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, schedule := range []string{"begin", "build", "bound", "judge-begin", "judge", "late-begin", "late-build", "late-bound", "late-judge"} {
+		t.Run(schedule, func(t *testing.T) {
+			mode, late := strings.CutPrefix(schedule, "late-")
 			l := newLab(t)
 			must := func(err error) {
 				t.Helper()
@@ -53,6 +54,8 @@ func TestFactoryReset(t *testing.T) {
 			must(err)
 			l.exec("INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", id, rev, data)
 			l.exec("INSERT INTO reviews(run_id,state) VALUES($1,$2)", id, state)
+			entered, release := make(chan struct{}), make(chan struct{})
+			returned := make(chan error, 1)
 			var launches atomic.Int32
 			var original atomic.Value
 			invoke := func(ctx context.Context, id string, c ir.Call) (ir.Result, error) {
@@ -62,18 +65,31 @@ func TestFactoryReset(t *testing.T) {
 					}
 					task, cancel := context.WithCancel(ctx)
 					defer cancel()
+					ran := false
 					interrupt := func() {
+						ran = true
 						launches.Add(1)
 						original.Store(c.Token)
-						cancel()
+						if late {
+							close(entered)
+							select {
+							case <-release:
+							case <-task.Done():
+							}
+						} else {
+							cancel()
+						}
 					}
 					r, err := review.Execute(task, l.DB, id, c, func(context.Context, review.Record) (review.Reply, error) {
 						interrupt()
-						return review.Reply{}, context.Canceled
+						return review.Reply{Verdict: "approve"}, task.Err()
 					}, func(context.Context, review.Record) (review.Evidence, error) {
 						interrupt()
-						return review.Evidence{}, context.Canceled
+						return review.Evidence{Round: review.Round{Source: "late", Digest: "late", Patch: "late"}}, task.Err()
 					})
+					if late && ran {
+						returned <- err
+					}
 					if task.Err() != nil {
 						return ir.Result{}, temporal.NewNonRetryableApplicationError("fixture interrupted", "Stopped", err)
 					}
@@ -90,9 +106,22 @@ func TestFactoryReset(t *testing.T) {
 			w.RegisterActivityWithOptions(invoke, activity.RegisterOptions{Name: "InvokeV2"})
 			must(w.Start())
 			defer w.Stop()
+			defer func() {
+				select {
+				case <-release:
+				default:
+					close(release)
+				}
+			}()
 			run, err := l.temporal.ExecuteWorkflow(l.ctx, client.StartWorkflowOptions{ID: id, TaskQueue: id, WorkflowExecutionTimeout: time.Minute}, runtime.InterpretV2, runtime.RunV2{ID: id, Definition: raw, Input: input})
 			must(err)
-			if err := run.Get(l.ctx, nil); err == nil || !strings.Contains(err.Error(), "fixture interrupted") {
+			if late {
+				select {
+				case <-entered:
+				case <-l.ctx.Done():
+					t.Fatal(l.ctx.Err())
+				}
+			} else if err := run.Get(l.ctx, nil); err == nil || !strings.Contains(err.Error(), "fixture interrupted") {
 				t.Fatal(err)
 			}
 			it := l.temporal.GetWorkflowHistory(l.ctx, id, run.GetRunID(), false, enum.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
@@ -147,6 +176,20 @@ func TestFactoryReset(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if late {
+				desc, err := l.temporal.DescribeWorkflowExecution(l.ctx, id, run.GetRunID())
+				must(err)
+				if desc.WorkflowExecutionInfo.Status != enum.WORKFLOW_EXECUTION_STATUS_TERMINATED {
+					t.Fatal(desc.WorkflowExecutionInfo.Status)
+				}
+				close(release)
+				select {
+				case err := <-returned:
+					must(err)
+				case <-l.ctx.Done():
+					t.Fatal(l.ctx.Err())
+				}
+			}
 			must(l.DB.QueryRowContext(l.ctx, "SELECT state FROM reviews WHERE run_id=$1", id).Scan(&state))
 			var final review.Record
 			must(json.Unmarshal(state, &final))
@@ -158,6 +201,12 @@ func TestFactoryReset(t *testing.T) {
 				return
 			}
 			t.Logf("launches=%d stage=%s pending=%t question=%t", launches.Load(), final.Stage, final.Factory.Pending != "", final.Question != "")
+			if late && mode != "bound" {
+				if launches.Load() != 1 || final.Stage != "Testing" || final.Factory.Pending != "" || len(final.Factory.Rounds) != 1 || final.Factory.Latest().Patch != "late" {
+					t.Fatal(final)
+				}
+				return
+			}
 			if launches.Load() != 1 || len(final.Factory.Rounds) != 0 {
 				t.Fatal(final)
 			}

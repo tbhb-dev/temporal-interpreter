@@ -917,3 +917,18 @@ Each row launched one callback across the two executions. No patch landed and no
 The factory read routes Building to the held end. The completed result therefore leaves an unresolved reservation. Returning directly to BuildPatch with [a different token](#does-a-reset-preserve-the-operation-token) fails its ownership check. Supplying the known original token in this one-operation fixture reused the interrupted-turn handling and produced an operator Question. The judge recognized an outstanding turn regardless of the new token. Its read route also handles Judging explicitly.
 
 Resetting a failed execution differs from the [ordinary heartbeat retry](../cmd/server/turn_timeout_test.go). The control substitutes the token captured for this exact action. It does not establish that an arbitrary pending token can be adopted, or that the first attempt can no longer return.
+
+## Can the terminated builder still save a patch?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^TestFactoryReset$/^late-'`. Extend [the previous fixture](#reset-with-a-reserved-builder-or-reviewer) by holding the first callback inside the real store operation instead of interrupting it. Reset the active execution after the reservation commits. Let the reset execution finish, fail or reach its operator wait. Cancel the waiting controls for cleanup. Confirm the original Temporal execution is terminated, then allow its callback to return a successful fixture result.
+
+| Reset point | Reset outcome before release | Stored review after release |
+| --- | --- | --- |
+| BeginV2 before BuildPatch | Completed with Building, ready false | Testing, one late patch |
+| BuildPatch | Failed on pending reservation | Testing, one late patch |
+| BuildPatch with original token supplied | Operator wait | Asking, no patch |
+| Judge | Operator wait | Asking, no counted verdict |
+
+Each callback ran once. The late patch cleared the original reservation despite termination of its Temporal execution. The two ordinary builder paths left the original sequence and token eligible. The original-token control had already recorded the interruption under that token. The judge escalation changed the sequence before the old reply arrived.
+
+This measures the PostgreSQL effect of [review.Execute](../internal/review/store.go). The fixture stops before any test run or merge. No successful candidate was sent to a real checkout. The stub deliberately sends no heartbeat while paused. The experiment demonstrates why an operator needs the outcome of outstanding work even after the reset run reports a terminal result.

@@ -807,3 +807,9 @@ A token reservation allowed a second R8 publication after reset. Workflow ID plu
 [Compare recovery of BuildPatch and Judge](durability.md#reset-with-a-reserved-builder-or-reviewer)
 
 Both reset points sent the interrupted reviewer to an operator. The builder either failed on the existing reservation or completed with ready false and the reservation still pending. Supplying its original token reached the interrupted-turn Question without a second launch.
+
+## 2026-12-31 · A terminated builder saved a patch after reset
+
+[Release an active callback after its original execution terminates](durability.md#can-the-terminated-builder-still-save-a-patch)
+
+The old callback moved the review to Testing after the reset run had already completed or failed. Reusing the original token for interrupted-turn recovery left the review Asking with no patch. The escalated judge did not count the late approval.
