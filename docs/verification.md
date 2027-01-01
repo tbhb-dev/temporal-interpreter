@@ -301,3 +301,23 @@ Give [the verifier](../internal/verify/v2.go) both choices with `expect: ["consu
 The compiler accepted all three string comparisons. All three broad checks reported exhaustive with zero violations. [The check on terminal names](../internal/verify/explore.go) asks if each reached end belongs to the allowed set. Even adding a requirement to cover both ends would leave the last row indistinguishable from the first by counts alone. The event-specific checks exposed every misroute. The SDK runs agreed with the verifier's destinations and preserved the selected event in every result.
 
 This uses the existing v2 select and its timeout event. The [authoring comparison](../authoring/README.md#who-defines-the-expiry-event) uses a separate fixture named expired. No translation between the two was assumed. No answer body is consumed by these terminal nodes. This tests routing with one event at a time. See [competing timer and signal deliveries](durability.md#which-clock-closes-a-selection) for the live scheduling question.
+
+## Static witnesses for event routing
+
+Run `go test -race -count=3 -v ./internal/ir -run '^Test(EventWitnesses|ExhaustedWitness)$'`.
+[The test checker](../internal/ir/routing_witness_test.go) extends the [reversed destinations trial](#both-ends-covered-with-both-events-reversed). It compiles a flat select but never starts a workflow. It enumerates declared signals plus timeout, evaluates every explicit event predicate independently and asks the compiled first-match selector which row wins. A separate fixture requirement pairs answered with consume and both cancelled and timeout with escalate.
+
+| Change | Witness |
+| --- | --- |
+| Escalate all except answered, otherwise consume | No mismatch |
+| Escalate only answered | All three destinations reversed |
+| Put answered → consume before non-timeout → escalate | Answered matches rows 0 and 1, correct first choice |
+| Reverse those two rows | Same overlap, answered now reaches escalate |
+| Omit cancelled from declared signals | Required event undeclared |
+| Declare cancelled, escalate only timeout | Cancelled falls through to consume |
+| Add retry without a requirement | Destination unspecified by the requirements |
+| Include a condition on input.score | Unknown at route 0 |
+
+An overlap is a priority dependency, potentially intentional. A fallback makes routing total but cannot supply the author's intended mapping. The requirement is independent of graph coverage. This fixture admits only flat equality and inequality comparisons of out.event to lowercase literals. Other expressions need a broader abstraction or input evidence. Event arrival, timing and which signal wins a race remain runtime questions.
+
+A second fixture sets both A and B to one normal visit each and routes A to B and B to A. Once both limits are spent, A.exhausted → B and B.exhausted → A leave no progress. The existing compiler rejects the graph with `unbounded cycle at a`. Sending either exhausted edge to done compiles. The control graph uses root as the typed payload on those edges. This is a structural check independent of a traversal budget. It does not prove every guarded cycle reachable.

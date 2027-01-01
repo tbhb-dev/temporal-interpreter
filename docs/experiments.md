@@ -1773,3 +1773,38 @@ The starter serializes a 32,769-byte string. A worker tests both ends of the rep
 Every intact run selected release and carried identical argument bytes through live execution and replay. Threshold changes affected future representations. Existing external claims still required their objects even with a higher replay threshold. After removing just the test prefix's objects, every history with a claim failed retrieval. No missing value became null or silently took the reject route. Even an inline initial input could leave run one dependent on external activity and rollover payloads.
 
 This uses the Go SDK's external storage with the existing test driver. Counts are payloads stored or successfully retrieved, including repeated reads. History sizes are protobuf sizes. Timings include cloning the history and are single local samples. This exercises one passing scalar report, no policy for retention, driver migration, eventual consistency or live recovery from missing objects. See the [collection trial](#2027-01-01--does-collection-spend-a-build-attempt) for the changed source file during retry.
+
+## 2027-01-01 · When does an execution argument resolve?
+
+[Visit binding fixture](../internal/runtime/visit_binding_test.go). Run `go test -race -count=3 -v ./internal/runtime -run '^TestVisitBinding$'`. Each row has one visit. The guard is already known and the path is needed only by the operation. A real temporary file is either absent or contains `one`. After the first invocation the upstream subject changes from A to B, the file changes to `two`, and feedback becomes `fix`.
+
+A false guard with eager resolution read the missing path and failed. With the file present it staged a copy before skipping. Split binding did zero reads, stages and attempts in both false cases. With a true guard and missing file it still failed before dispatch. Deferring a read does not make a required file optional.
+
+| True guard, file present | Reads / stages | First argument | Retry argument |
+| --- | ---: | --- | --- |
+| Freeze everything eagerly | 1 / 1 | A/one/initial | A/one/initial |
+| Rebind everything | 2 / 2 | A/one/initial | B/two/fix |
+| Fix subject and path only | 2 / 2 | A/one/initial | A/two/fix |
+| Fix subject, stage after guard, bind feedback per attempt | 1 / 1 | A/one/initial | A/one/fix |
+
+Only the last row changed feedback while preserving both the visit subject and staged bytes. This assumes retries are meant to address the same subject and a new visit would be needed for B. The fixture uses filesystem operations and scripted arguments, no language extension. It does not show how to snapshot a directory atomically, or how to handle a missing input needed by the guard itself.
+
+## 2027-01-01 · What can a notification retry reopen?
+
+[Phase observer fixture](../internal/runtime/phase_observer_test.go). Run `go test -race -count=3 -v ./internal/runtime -run '^TestPhaseObserver$'`. A Temporal SDK test workflow asks an activity to write. The first write commits as ID 1 but returns zero, violating a positive-ID contract. The first notification that reaches its receiver is applied before the reply is lost. Each SDK activity has one infrastructure attempt. The workflow explicitly chooses the next operation.
+
+| Recovery rule | Writes | Settlement IDs | Notification attempts | Applied IDs |
+| --- | ---: | --- | ---: | --- |
+| Restart operation after either error | 3 | 2, 3 | 2 | 2, 3 |
+| Read receipt, retry observer separately | 1 | 1 | 2 | 1, 1 |
+| Also deduplicate by settlement ID | 1 | 1 | 2 | 1 |
+| Receipt unavailable | 1 | None | 0 | None |
+| Observer offline | 1 | 1 | 3 | None |
+
+The whole-operation retry abandoned the first commit, settled the second and reopened the visit after a lost notification reply. Separating notification kept the settlement stable but still let an ordinary receiver apply it twice. An unavailable receipt left validation unresolved. An offline observer left notification pending with the settlement intact. A local validator, a lookup for ambiguous effects and an independently delivered observation have different recovery requirements.
+
+This models a single writer with an authoritative receipt and in-memory effects in the SDK test environment. A receipt can repair the deliberately malformed reply here. It cannot make an invalid committed object valid. No durability or atomic outbox guarantee follows from this test.
+
+## 2027-01-01 · Routing witnesses before execution
+
+[Enumerate finite event guards and check exhausted cycles](verification.md#static-witnesses-for-event-routing). Two overlapping rows both matched answered. Reordering them changed the destination. A fallback absorbed a cancelled event with no dedicated route. The existing compiler already rejected a pair of exhausted routes pointing at each other. A guard depending on a job score was reported as unknown by the event-only checker.

@@ -210,6 +210,9 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 - [x] [Separate collection recovery from build attempts](docs/experiments.md#2027-01-01--does-collection-spend-a-build-attempt) across worker replacement.
 - [x] [Change external storage thresholds across rollover and replay](docs/experiments.md#2027-01-01--changing-the-storage-threshold-across-rollover) and remove the objects.
+- [x] [Defer execution arguments](docs/experiments.md#2027-01-01--when-does-an-execution-argument-resolve) across guards and retries with feedback.
+- [x] [Separate validation recovery from notification attempts](docs/experiments.md#2027-01-01--what-can-a-notification-retry-reopen) after a committed effect.
+- [x] [Check event routing and exhausted cycles](docs/verification.md#static-witnesses-for-event-routing) before execution.
 - [x] [Compare pure skip outputs with reader fallbacks](docs/experiments.md#2027-01-01--who-produced-a-skipped-value) and replay original producer references across rollover.
 - [x] [Crash a publication worker](docs/durability.md#a-worker-exits-before-saving-the-review-id) before saving the review ID and race two writers.
 - [x] [Measure stale success and blocked valid approvals](docs/durability.md#how-long-can-dismissal-stay-green) with expiry, polling and invalidation.
