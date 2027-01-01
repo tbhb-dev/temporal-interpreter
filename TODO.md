@@ -210,6 +210,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare first success with explicit operations](docs/experiments.md#first-success-on-a-live-temporal-queue) and replay both winner orders.
 - [x] [Lose a queue read or stop reply](docs/experiments.md#a-destructive-read-can-change-the-winner) and compare retries and resets with the same two successes.
 - [x] [Repeat an identical queue read](docs/experiments.md#a-second-visit-and-a-second-request) within a loop, across scopes and under a new request.
+- [x] [Reset before stream selection](docs/experiments.md#reset-before-selecting-the-stream) and [read a competing receipt](docs/experiments.md#a-receipt-hidden-from-its-competing-writer) at both transaction outcomes.
 - [x] [Race two SQL reads for one request](docs/experiments.md#one-receipt-for-two-dequeues) and check both order and remaining items.
 - [x] [Compare different requests on one queue](docs/experiments.md#two-requests-sharing-the-queue) with and without skipping a locked head.
 - [x] [Commit an earlier item while a reader waits](docs/experiments.md#can-a-blocked-reader-see-the-earlier-insert) and compare statement boundaries under two isolation levels.

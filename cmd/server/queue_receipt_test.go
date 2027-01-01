@@ -276,3 +276,99 @@ func TestQueueVisibility(t *testing.T) {
 		})
 	}
 }
+
+// The first delivery has consumed X's reply but its receipt is uncommitted.
+// Can the contender identify an exact retry or a changed stream in one query?
+func TestQueueConflict(t *testing.T) {
+	for _, mode := range []string{"combined", "reread", "update", "rollback"} {
+		for _, stream := range []string{"X", "Y"} {
+			t.Run(mode+"/"+stream, func(t *testing.T) {
+				l := newLab(t)
+				must := func(err error) {
+					t.Helper()
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				l.exec(`CREATE TABLE streams(name text PRIMARY KEY,item text);
+ INSERT INTO streams VALUES('X','A'),('Y','B');
+ CREATE TABLE receipts(request text PRIMARY KEY,stream text,reply text)`)
+				begin := func() *sql.Tx {
+					tx, err := l.DB.BeginTx(l.ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+					must(err)
+					t.Cleanup(func() { tx.Rollback() })
+					return tx
+				}
+				fill := func(tx *sql.Tx) {
+					var reply string
+					must(tx.QueryRowContext(l.ctx, `WITH taken AS (
+ DELETE FROM streams WHERE name=(SELECT stream FROM receipts WHERE request='R') RETURNING item
+) UPDATE receipts SET reply=(SELECT item FROM taken) WHERE request='R' RETURNING reply`).Scan(&reply))
+				}
+				a, b := begin(), begin()
+				_, err := a.ExecContext(l.ctx, "INSERT INTO receipts(request,stream) VALUES('R','X')")
+				must(err)
+				fill(a)
+				var original string
+				must(a.QueryRowContext(l.ctx, "SELECT xmin::text FROM receipts").Scan(&original))
+				var pid int
+				must(b.QueryRowContext(l.ctx, "SELECT pg_backend_pid()").Scan(&pid))
+				const insert = "INSERT INTO receipts(request,stream) VALUES('R',$1)"
+				const read = "SELECT stream,reply FROM receipts WHERE request='R'"
+				query := "WITH claim AS (" + insert + " ON CONFLICT DO NOTHING RETURNING stream,reply) SELECT * FROM claim UNION ALL " + read
+				if mode == "update" {
+					query = insert + " ON CONFLICT(request) DO UPDATE SET stream=receipts.stream RETURNING stream,reply"
+				}
+				var actual string
+				var reply sql.NullString
+				done := make(chan error, 1)
+				go func() { done <- b.QueryRowContext(l.ctx, query, stream).Scan(&actual, &reply) }()
+				waitForQueueLock(t, l, a, pid, done)
+				if mode == "rollback" {
+					must(a.Rollback())
+				} else {
+					must(a.Commit())
+				}
+				err = <-done
+				outcome := "empty"
+				if mode == "combined" || mode == "reread" {
+					if err != sql.ErrNoRows {
+						t.Fatal(err, actual, reply)
+					}
+					if mode == "reread" {
+						err = b.QueryRowContext(l.ctx, read).Scan(&actual, &reply)
+					}
+				}
+				if mode != "combined" {
+					must(err)
+					if mode == "rollback" {
+						if actual != stream || reply.Valid {
+							t.Fatal(actual, reply)
+						}
+						fill(b)
+						outcome = "fresh"
+					} else {
+						if actual != "X" || reply.String != "A" {
+							t.Fatal(actual, reply)
+						}
+						outcome = "duplicate"
+						if actual != stream {
+							outcome = "conflict"
+						}
+					}
+				}
+				must(b.Commit())
+				var stored, left, xmin string
+				must(l.DB.QueryRowContext(l.ctx, "SELECT stream||reply,(SELECT item FROM streams),xmin::text FROM receipts").Scan(&stored, &left, &xmin))
+				t.Logf("result=%s receipt=%s remaining=%s rewritten=%t", outcome, stored, left, xmin != original)
+				want, remaining := "XA", "B"
+				if mode == "rollback" && stream == "Y" {
+					want, remaining = "YB", "A"
+				}
+				if stored != want || left != remaining || (xmin != original) != (mode == "update" || mode == "rollback") {
+					t.Fatal(stored, left, xmin)
+				}
+			})
+		}
+	}
+}

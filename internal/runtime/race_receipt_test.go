@@ -32,7 +32,11 @@ func TestRaceReceipt(t *testing.T) {
 	}
 	defer tc.Close()
 	for _, target := range []string{"ReadNext", "StopB"} {
-		for _, policy := range []string{"once", "retry", "receipt", "reset", "bound"} {
+		policies := []string{"once", "retry", "receipt", "reset", "bound"}
+		if target == "ReadNext" {
+			policies = append(policies, "earlier-same", "earlier-blind", "earlier-split", "earlier-check")
+		}
+		for _, policy := range policies {
 			t.Run(target+"/"+policy, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 				defer cancel()
@@ -53,31 +57,67 @@ func TestRaceReceipt(t *testing.T) {
 				var queue, stops, originalToken, activityID string
 				var changed bool
 				var attempts int
+				earlier := strings.HasPrefix(policy, "earlier-")
+				var starts int
+				var savedStream, inputs string
+				other := "BA"
 				receipts := map[string]ir.Result{}
 				invoke := func(ctx context.Context, _ string, c ir.Call) (ir.Result, error) {
 					mu.Lock()
 					defer mu.Unlock()
 					out := ir.Result{Value: c.Input}
+					stream, _ := c.Input.Data["name"].(string)
 					key := c.Token
-					if policy == "bound" {
+					if policy == "bound" || earlier {
 						key = r.ID + "/" + c.ID
 					}
 					if c.Activity == target {
 						attempts++
+						if earlier {
+							inputs += stream
+							if policy == "earlier-split" {
+								key += "/" + stream
+							}
+						}
 						if attempts == 1 {
 							originalToken = c.Token
-							activityID = activity.GetInfo(ctx).ActivityID
+							if !earlier {
+								activityID = activity.GetInfo(ctx).ActivityID
+							}
 						} else {
 							changed = c.Token != originalToken
 						}
 						if saved, ok := receipts[key]; ok {
+							if policy == "earlier-check" && stream != savedStream {
+								return out, errors.New("fixture stream changed")
+							}
 							return saved, nil
 						}
 					}
 					switch c.Activity {
 					case "StartA", "StartB":
+						if earlier && c.Activity == "StartB" {
+							// Idempotent start, mutable stream selection. Reset before
+							// this call so the new scope reads the selection again.
+							starts++
+							if starts == 1 {
+								activityID = activity.GetInfo(ctx).ActivityID
+							}
+							out.Value = raceReply("X")
+							if starts > 1 {
+								if policy != "earlier-same" {
+									out.Value = raceReply("Y")
+								}
+								break
+							}
+						}
 						queue += c.ID
 					case "ReadNext":
+						if stream == "Y" {
+							out.Value = raceReply(other[:1])
+							other = other[1:]
+							break
+						}
 						if queue == "" {
 							return out, errors.New("empty fixture queue")
 						}
@@ -89,8 +129,9 @@ func TestRaceReceipt(t *testing.T) {
 						return out, fmt.Errorf("unexpected operation %s", c.Activity)
 					}
 					if c.Activity == target && attempts == 1 {
-						if policy == "receipt" || policy == "reset" || policy == "bound" {
+						if policy == "receipt" || policy == "reset" || policy == "bound" || earlier {
 							receipts[key] = out
+							savedStream = stream
 						}
 						return ir.Result{}, errors.New("fixture reply lost")
 					}
@@ -111,7 +152,7 @@ func TestRaceReceipt(t *testing.T) {
 				}
 				var result ir.Value
 				err = run.Get(ctx, &result)
-				reset := policy == "reset" || policy == "bound"
+				reset := policy == "reset" || policy == "bound" || earlier
 				if reset {
 					if err == nil || !strings.Contains(err.Error(), "fixture reply lost") {
 						t.Fatal(err)
@@ -145,6 +186,25 @@ func TestRaceReceipt(t *testing.T) {
 				mu.Lock()
 				defer mu.Unlock()
 				t.Logf("attempts=%d changed=%t winner=%v queue=%q stops=%q err=%v", attempts, changed, result.Data["name"], queue, stops, err)
+				if earlier {
+					t.Logf("starts=%d streams=%s other=%s", starts, inputs, other)
+					wantInputs, wantOther := "XY", "BA"
+					if policy == "earlier-same" {
+						wantInputs = "XX"
+					}
+					if policy == "earlier-split" {
+						wantOther = "A"
+					}
+					if starts != 2 || inputs != wantInputs || other != wantOther || !changed || attempts != 2 || queue != "B" {
+						t.Fatal("unexpected stream trace")
+					}
+					if policy == "earlier-check" {
+						if err == nil || !strings.Contains(err.Error(), "fixture stream changed") || stops != "" {
+							t.Fatal(err, stops)
+						}
+						return
+					}
+				}
 				if policy == "once" {
 					if err == nil || !strings.Contains(err.Error(), "fixture reply lost") || attempts != 1 || queue != "B" || stops != map[string]string{"ReadNext": "", "StopB": "B"}[target] {
 						t.Fatal("unexpected single attempt")
@@ -152,6 +212,9 @@ func TestRaceReceipt(t *testing.T) {
 					return
 				}
 				winner, left, writes := "A", "B", "B"
+				if policy == "earlier-split" {
+					winner, writes = "B", "A"
+				}
 				if policy == "retry" || policy == "reset" {
 					if target == "ReadNext" {
 						winner, left, writes = "B", "", "A"

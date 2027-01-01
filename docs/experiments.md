@@ -1580,3 +1580,43 @@ Across 30 local comparisons, parent order changed the review paths when committe
 [Check two destinations after three incomplete expressions](../authoring/locations/README.md#can-i-still-jump-to-the-expiry-target)
 
 The retry declaration survived every edit. Moving the HCL assignment to its own line recovered both later labels and their byte ranges after a missing expression or trailing plus. An opening parenthesis lost both. CUE lost both declarations for all three incomplete expressions.
+
+## 2026-12-31 · Same read after a different queue was selected
+
+### Reset before selecting the stream
+
+The [earlier reset](#a-destructive-read-can-change-the-winner) repeated the read with unchanged input. Move the reset point back to the workflow task scheduling StartB. It starts B once, but returns the current stream name on each execution. ReadNext now receives that name in its typed input. Stream X contains A then B. Y contains B then A. Remove A from X and save its receipt before losing the reply. Reset the failed execution, keeping its workflow ID and graph. The new execution receives a new invocation token.
+
+Run [TestRaceReceipt](../internal/runtime/race_receipt_test.go) on local Temporal. The command also repeats the original ten cases.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^TestRaceReceipt$'
+```
+
+| Inputs on the two reads | How the receipt is used | Winner | X left | Y left | Stop sent |
+| --- | --- | --- | --- | --- | --- |
+| X → X | Workflow and node | A | B | BA | B |
+| X → Y | Workflow and node | A | B | BA | B |
+| X → Y | Add stream to key | B | B | A | A |
+| X → Y | Match stored stream before returning | Failed | B | BA | None |
+
+The unchanged control and blind replay had the same effects despite different inputs. Adding the stream to the key let a second dequeue proceed under the same logical request. Comparing the stored input surfaced the conflict before another effect. It did not restore A or decide whether a new request should continue on Y.
+
+All four schedules repeated three times. This is one visit per execution with a scripted stream selector, an in-memory receipt retained under the worker lock and a recorded stop request. The check initially returned before the harness recorded the second token. Moving the comparison to receipt lookup allowed the test to verify that both attempts occurred under distinct tokens even on conflict.
+
+### A receipt hidden from its competing writer
+
+[The PostgreSQL control](../cmd/server/queue_receipt_test.go) runs separately from Temporal. Give X one item A and Y one item B. In one transaction claim R for X, remove A and save its reply. Before commit, submit R for either X or Y on a second connection. Observe the lock wait, then commit or roll back the first transaction.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestQueueConflict$'
+```
+
+| First transaction | Second connection at read committed | R for X | R for Y | Effect on committed receipt |
+| --- | --- | --- | --- | --- |
+| Commit | INSERT ON CONFLICT DO NOTHING RETURNING, union existing row | Empty | Empty | Unchanged |
+| Commit | Same query then separate SELECT | Duplicate | Conflict | Unchanged |
+| Commit | ON CONFLICT DO UPDATE assigning existing stream to itself | Duplicate | Conflict | New row version |
+| Rollback | Original combined query | Fresh X | Fresh Y | Second writer created receipt |
+
+After commit the insert respected the competing claim while the fallback SELECT in that statement could not see it. The next statement saw X and A. The update returned the same data immediately after waiting, but changed the receipt's PostgreSQL xmin. In all committed cases B remained. After rollback the second claimant consumed only its chosen item. Three repetitions agreed. This tests one unique key with no intervening deletion or retention policy. No caller treats an empty result as permission to consume.
