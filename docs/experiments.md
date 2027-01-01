@@ -849,3 +849,9 @@ A CUE sibling copied the intended fields and matched the first JSON target. The 
 [Cancel during a reserved build](durability.md#cancel-during-a-reserved-build)
 
 A silent builder persisted one patch after the run closed, even when cancellation landed inside the receipt transaction. Waiting for heartbeat cancellation prevented both saves. Subject replacement independently rejected the old output. All five schedules disappeared from the wake scan.
+
+## 2026-12-31 · One earlier heartbeat changed the result
+
+[A second heartbeat after closure](durability.md#a-second-heartbeat-after-closure)
+
+A post-close heartbeat returned with a live Activity context when the builder had just sent another heartbeat. Immediate return saved the patch three times. Waiting for context cancellation saved none.

@@ -79,6 +79,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare operation tokens across retry and reset](docs/durability.md#does-a-reset-preserve-the-operation-token) for the original and successor review requests.
 - [x] [Reset interrupted builder and judge turns](docs/durability.md#reset-with-a-reserved-builder-or-reviewer) and check reservations, launch counts and operator Questions.
 - [x] [Cancel during a reserved build](docs/durability.md#cancel-during-a-reserved-build) before return and during receipt insertion.
+- [x] [Compare first and repeated heartbeats](docs/durability.md#a-second-heartbeat-after-closure) after verified closure.
 - [x] [Return a patch after active reset](docs/durability.md#can-the-terminated-builder-still-save-a-patch) and verify the old execution is terminated before the write.
 - [x] [Advance the subject during a reserved turn](docs/durability.md#which-late-result-clears-the-version-wake) and compare recovery eligibility and verdict attribution.
 - [x] [Answer a Question after its Review becomes outdated](docs/durability.md#the-question-that-outlived-its-review) and compare exact and changed prompts.

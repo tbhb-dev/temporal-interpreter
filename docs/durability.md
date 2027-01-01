@@ -988,3 +988,23 @@ For the last two rows a SHARE lock on review_effects in the private schema allow
 Only the changed subject left a dirty row. That call returned Superseded and kept the original reservation. None qualified for the [wake scan](../cmd/server/v2.go), which excludes canceled runs. An empty wake scan therefore tells an operator very little about whether a patch exists.
 
 Cancellation of the workflow can precede cancellation of the worker context. The heartbeat controls deliberately wait for delivery and exercise the first heartbeat. They establish neither a maximum delay nor an atomic check against run closure. A policy forbidding post-close commits would need ordering at the write boundary. Even a rolled-back receipt says nothing about external work already done.
+
+## A second heartbeat after closure
+
+Repeat the [cancel trial](../cmd/server/factory_cancel_test.go) with one extra heartbeat just before the builder announces its reservation to the test. The HTTP cancellation still happens after that announcement. The second heartbeat runs after confirmed closure, at the same point as the first heartbeat in the original control.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -v -count=3 ./cmd/server -run '^TestFactoryCancel$/^(heartbeat|paired|paired-wait)$'
+```
+
+| First heartbeat | After the post-close call | Patch receipts in three runs |
+| --- | --- | --- |
+| After closure | Wait for context | 0 |
+| Before cancel | Return immediately | 3 |
+| Before cancel | Wait for context | 0 |
+
+On this host the first post-close heartbeat in the unprimed control exposed cancellation within 1.94–2.94 ms. All six repeated calls returned in 23–28 microseconds with no context error. Waiting in the three paired-wait trials exposed cancellation 11.94–11.98 seconds after starting the second call. The test asserts outcomes only. Timing ranges are local observations.
+
+The [build contract](../internal/review/factory.go) sets a 15 second heartbeat timeout. The pinned Go SDK v1.53.0 computes a 12 second throttle interval here (internal/internal_task_handlers.go, getHeartbeatThrottleInterval). The second call can return while the worker still sees a live context. An immediate context check after that call therefore cannot implement a commit guard.
+
+These are controlled callback schedules. Waiting for cancellation on a healthy task would stall useful work. The 15 second wait in the test is a failure bound for a known canceled execution.

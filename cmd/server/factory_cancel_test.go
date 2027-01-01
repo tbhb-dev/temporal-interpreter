@@ -16,7 +16,7 @@ import (
 )
 
 func TestFactoryCancel(t *testing.T) {
-	for _, mode := range []string{"silent", "heartbeat", "changed", "writing", "writing-heartbeat"} {
+	for _, mode := range []string{"silent", "heartbeat", "changed", "writing", "writing-heartbeat", "paired", "paired-wait"} {
 		t.Run(mode, func(t *testing.T) {
 			l := newLab(t)
 			id := l.queue
@@ -27,7 +27,8 @@ func TestFactoryCancel(t *testing.T) {
 				}
 			}
 			writing := mode == "writing" || mode == "writing-heartbeat"
-			heartbeat := mode == "heartbeat" || mode == "writing-heartbeat"
+			paired := mode == "paired" || mode == "paired-wait"
+			heartbeat := mode == "heartbeat" || mode == "writing-heartbeat" || mode == "paired-wait"
 			var task context.Context
 			var token string
 			entered, release := make(chan struct{}), make(chan struct{})
@@ -38,6 +39,9 @@ func TestFactoryCancel(t *testing.T) {
 						return review.Evidence{Title: "fixture issue", Body: "fixture", Attempts: 1}, nil
 					}
 					task, token = ctx, c.Token
+					if paired {
+						activity.RecordHeartbeat(ctx, token)
+					}
 					close(entered)
 					<-release
 					return review.Evidence{Round: review.Round{Source: "late", Digest: "late", Patch: "late"}}, nil
@@ -94,11 +98,16 @@ func TestFactoryCancel(t *testing.T) {
 					t.Fatal("missing version change")
 				}
 			}
-			if heartbeat {
+			start := time.Now()
+			if paired || heartbeat {
 				activity.RecordHeartbeat(task, token)
+				t.Logf("heartbeat returned after %s, task err=%v", time.Since(start), task.Err())
+			}
+			if heartbeat {
 				select {
 				case <-task.Done():
-				case <-time.After(3 * time.Second):
+					t.Logf("cancellation observed after %s", time.Since(start))
+				case <-time.After(15 * time.Second):
 					t.Fatal("heartbeat did not cancel task")
 				}
 			}
@@ -135,7 +144,7 @@ func TestFactoryCancel(t *testing.T) {
 			if eligible {
 				t.Fatal("wake after cancellation")
 			}
-			saved := mode == "silent" || mode == "writing"
+			saved := mode == "silent" || mode == "writing" || mode == "paired"
 			if receipt != saved || dirty != (mode == "changed") {
 				t.Fatal(receipt, dirty)
 			}
