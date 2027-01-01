@@ -112,3 +112,25 @@ The high-level path calls imports.Load without a source ancestor in this version
 **Pkl.** In pkl-go v0.14.0 use FileSource, a temporary root, local file and Pkl modules and the output format property. Evaluate the valid entry, then replace just the expired default in policy.pkl with a typo after a 💡 comment. The same evaluator returned byte-identical original JSON. Giving it another entry filename with identical source still returned the old value. A new evaluator reading the original path returned the edited JSON. Replacing the imported string with the integer 3 and creating a fresh evaluator reported policy.pkl, line 3, with carets for the type and expression.
 
 A type or parse failure can identify an imported file. The successfully exported misspelled target still came without a semantic source range in either binding. These observations support pinning both the import base and the imported bytes, and checking evaluator lifetime when previewing a revision. They cover local files, two explicit uses and one changed dependency. They do not establish cache behavior for other APIs or versions.
+
+### Jsonnet also remembers a missing file
+
+[JsonnetImporter](../importer_test.go) extracts the existing wait function into policy.libsonnet in a temporary directory. The entry imports it by relative path. Run EvaluateFile from another empty directory with an absolute entry path. First evaluate with a valid policy or with the import missing. Then put the same edited policy on disk in both cases. Its expired destination is deliberately misspelled. Compare every successful tree with the corresponding JSON control.
+
+```sh
+GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^TestJsonnetImporter$' .
+```
+
+Run from authoring. With go-jsonnet v0.22.0, the following results depended on the importer instance.
+
+| After the edit | Previously valid | Previously absent |
+| --- | --- | --- |
+| Same VM and FileImporter | escalate | Missing |
+| Reinstall same FileImporter | escalate | Missing |
+| New VM with old FileImporter | escalate | Missing |
+| Original VM with new FileImporter | escalte | escalte |
+| New VM with new default importer | escalte | escalte |
+
+The old importer retained both a successful lookup and a miss. For these edits, replacing the importer was sufficient on the original VM. A new VM with the old importer still served the earlier revision.
+
+A separate fresh EvaluateAnonymousSnippet call with the same absolute name and source failed to resolve the relative import. Its diagnostic displayed waits.jsonnet:1:14–39. The displayed filename gives an error location without establishing the import base. The [in-memory fixture](../editor_test.go) instead maps the import name explicitly. These are local tests with fixed source files, no search path additions and no network imports.
