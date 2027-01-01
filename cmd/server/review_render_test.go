@@ -115,3 +115,85 @@ func TestReviewRendering(t *testing.T) {
 		})
 	}
 }
+
+// Pause one publisher after its reservation commits but before HTTP.
+// During that window upgrade how SQL identifies the two known renderings.
+func TestReviewRenderingCutover(t *testing.T) {
+	const plain = "R8.1/fixture/approved"
+	const summary = "Review complete.\n\n" + plain
+	for _, first := range []string{plain, summary} {
+		second, label := summary, "plain"
+		if first == summary {
+			second, label = plain, "summary"
+		}
+		for _, mode := range []string{"separate", "early", "late", "move"} {
+			t.Run(label+"/"+mode, func(t *testing.T) {
+				l := newLab(t)
+				seedPublication(l, true)
+				h, err := simhub.Run(simhub.Scenario{Repo: "demo/orbit", RepoID: 1, Installation: 2, Steps: []simhub.Step{{Op: "open", Number: 7, SHA: campaignHead}}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				srv := httptest.NewServer(h)
+				t.Cleanup(srv.Close)
+				install := func() {
+					l.exec(`CREATE FUNCTION map_rendering() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN
+ IF NEW.intent=E'Review complete.\n\nR8.1/fixture/approved' THEN NEW.intent='R8.1/fixture/approved'; END IF;
+ RETURN NEW;
+ END $$;
+ CREATE TRIGGER map_rendering BEFORE INSERT ON publication FOR EACH ROW EXECUTE FUNCTION map_rendering()`)
+				}
+				if mode == "early" {
+					install()
+				}
+				a := reviewPublisher{db: l.DB, url: srv.URL + fixturePull + "/reviews", reserve: true, retainIDs: true}
+				b := reviewPublisher{db: l.DB, url: a.url, reserve: true, retainIDs: true}
+				issue := func(p *reviewPublisher, key string) string {
+					t.Helper()
+					result, err := p.publish(l.ctx, key)
+					if err != nil {
+						t.Fatal(err)
+					}
+					return result.Value.Data["phase"].(string)
+				}
+				var other string
+				a.before = func(edge string) {
+					if edge != "post" {
+						return
+					}
+					if mode == "late" || mode == "move" {
+						install()
+					}
+					if mode == "move" {
+						l.exec("UPDATE publication SET intent=$1 WHERE intent=$2", plain, summary)
+					}
+					other = issue(&b, second)
+				}
+				original := issue(&a, first)
+				var rows, empty int
+				var evidence string
+				err = l.DB.QueryRowContext(l.ctx, "SELECT count(*),count(*) FILTER (WHERE receipt=0),max(evidence::text) FILTER (WHERE intent=$1) FROM publication", plain).Scan(&rows, &empty, &evidence)
+				if err != nil {
+					t.Fatal(err)
+				}
+				reviews := h.Snapshot().Truth.Reviews[7]
+				t.Logf("original=%s other=%s writes=%d rows=%d empty=%d plain=%s", original, other, len(reviews), rows, empty, evidence)
+				switch {
+				case mode == "separate":
+					if original != "posted" || other != "posted" || len(reviews) != 2 || rows != 2 || empty != 0 || reviews[0].Body != second || reviews[1].Body != first {
+						t.Fatal(reviews)
+					}
+				case mode == "late" && first == summary:
+					if original != "conflict" || other != "posted" || len(reviews) != 2 || rows != 2 || empty != 1 || evidence != "{1,2}" {
+						t.Fatal(reviews)
+					}
+				default:
+					if original != "posted" || other != "unresolved" || len(reviews) != 1 || reviews[0].Body != first || rows != 1 || empty != 0 || evidence != "{1}" {
+						t.Fatal(reviews)
+					}
+				}
+			})
+		}
+	}
+}

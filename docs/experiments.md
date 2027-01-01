@@ -1268,3 +1268,9 @@ Ran the review suite at ecc9f05 with shuffle seed 8631, Node v26.13.1, the race 
 [Roll back to a plain-body publisher](fault-campaign.md#a-summary-changed-the-publication-key)
 
 A current list contained the right approval. A summary before the marker split both lookup and receipt identity, producing a duplicate that still looked like one success after refresh. A compatible reader recovered the ID on current reads. A stable local key also prevented duplication while reads lagged.
+
+## 2026-12-31 · Two successful posts left a pending reservation
+
+[Switch publication keys between reservation and POST](fault-campaign.md#a-reservation-made-before-the-format-switch)
+
+When a summary writer reserved first, mapping future inserts to the plain key let the other publisher send. The first writer’s receipt went to the new key too. Both IDs appeared together beside an empty old reservation. Moving the existing row during the pause preserved the single send.

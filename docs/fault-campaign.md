@@ -766,3 +766,25 @@ The exact reader requires the entire body to equal the plain marker. The compati
 Even a complete, current list led to a duplicate when both the lookup and the receipt depended on formatting. A compatible lookup recovered the first ID on current reads. When reads lagged it detected the conflict only after the second commit. A receipt under the same logical key suppressed the second write despite the old reader failing to recognize the body. Two SQL rows could describe a single review and one row could hide two.
 
 The trial seeds the earlier state and calls the publication function directly. A test HTTP adapter recognizes one extra spelling on reads. There is no general marker parser, deployment or live provider. Whether a body change needs a new decision is a separate policy choice. [Opposite verdicts](#what-if-the-same-request-carries-opposite-verdicts) exercise a content change that should remain visible.
+
+## A reservation made before the format switch
+
+[ReviewRenderingCutover](../cmd/server/review_render_test.go) starts with an empty list. A plain marker and a marker with a summary represent one approval. The first writer pauses after its SQL reservation commits. Run the entire second publisher before releasing the first POST. Both GETs are current and empty.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewRendering(Cutover)?$'
+```
+
+A private BEFORE INSERT trigger maps the exact summary spelling to the plain marker for new reservations and receipt merges. Compare installing it before either writer, during the pause, or during the pause followed by moving the existing summary row to the plain key. Neither writer changes its HTTP body.
+
+| SQL mapping | First reservation | First writer returns | Second writer returns | Reviews | Receipt rows without an ID |
+| --- | --- | --- | --- | ---: | ---: |
+| Separate keys | Either | posted | posted | 2 | 0 |
+| Before both | Either | posted | unresolved | 1 | 0 |
+| During pause | Plain | posted | unresolved | 1 | 0 |
+| During pause | Summary | conflict | posted | 2 | 1 |
+| During pause plus row move | Either | posted | unresolved | 1 | 0 |
+
+The order-sensitive case left three facts that look inconsistent in isolation. The second writer committed ID 1 under the plain key. The first then committed ID 2, and its receipt merge now went to that same plain key. The old summary reservation remained empty even though both writes succeeded. A query for pending rows alone would find the wrong recovery candidate.
+
+Moving the only reservation before the second writer arrived kept the existing claim effective. This fixture provides a pause with no competing SQL during the move. It does not handle two populated keys, queued legacy writes after removing the trigger, or the policy for merging two different payloads. It is a counterexample to relying on a change to future inserts alone.
