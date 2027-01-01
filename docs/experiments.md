@@ -1455,3 +1455,9 @@ The retrieval results and token cost stayed fixed. A synthesis step needed the p
 [Fix two expiry routes with a shared source](../authoring/locations/README.md#two-suggested-fixes-at-the-same-location)
 
 Either shared substitution removed both diagnostics and left one wrong destination. Two conditional edits produced identical JSON but disagreed on the next generated wait. The defaulted value's position pointed at the imported string constraint.
+
+## 2026-12-31 · Two prompt deliveries at one step
+
+[Pause a prompt between object upload and SQL insertion](durability.md#two-executions-writing-the-same-prompt-slot)
+
+The first SQL event and last notification disagreed in both successful delivery orders. A rejected SQL write still replaced the object named by the earlier event. All three outcomes repeated five times.

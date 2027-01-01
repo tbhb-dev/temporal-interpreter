@@ -1402,3 +1402,23 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestAnswe
 | Rejected after EOF | after rejection | 1 | 1 | yes |
 
 Three repeats per row. There was no resend. Even a keyed destination saw a single original request that could become stale before commit. Reading a second time closed one window and left another between that read and the write. The fixture can consult local SQL just before releasing the bytes because it controls the simulator. It makes no assumption that a forge exposes such a check. The test invokes the Question store directly, with a scripted sender and no real publication or reviewer.
+
+## Two executions writing the same prompt slot
+
+The [selection reset](#different-prompts-at-the-same-step-after-reset) produced two prompts at one step. [TestRecordOverlap](../cmd/server/record_overlap_test.go) isolates the persistence order. Call Store.Record directly with the same logical run, step 2 and selecting phase. Label the two synthetic executions, node IDs and detail strings L and R. Subscribe to the run before either call, then read the SQL event, the run detail and the exact RustFS object named by the SQL row.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestRecordOverlap$'
+```
+
+| Order | SQL event | Run detail | Referenced object | NATS arrivals |
+| --- | --- | --- | --- | --- |
+| L returns, then R returns | L | R | R | L, R |
+| L blocks before SQL insert, R returns, release L | R | L | R | R, L |
+| L returns, SQL rejects R | L | L | R | L |
+
+Five repetitions per schedule. A private trigger holds the L insert after object upload. Confirm the blocking PID via pg_locks before recording R. The rejection case adds a check constraint only after L returns and requires the R call to fail with that constraint name.
+
+The shared object key took the second upload even when its event failed to commit. The SQL row kept the first successful insert. A suppressed duplicate still updated run detail and published to NATS. In the blocked case refetching the run after the final notification would return the L detail alongside the R event. The notification, run summary and object address cannot individually identify the committed prompt.
+
+This injects the calls at the store boundary using a disposable run row. The execution labels are synthetic. No workflow reset or live user selection occurred in this test. The observations cover this subscriber and scheduled ordering only.
