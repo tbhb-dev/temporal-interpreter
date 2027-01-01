@@ -1417,3 +1417,9 @@ The combined statement selects the earliest reply whose position is at least the
 All five repetitions per case agreed. The combined statement waited for the producer and still returned B. Moving the lookup into a later statement let the read committed reader see A. The repeatable read transaction retained its earlier view even across statements. The gate itself was locked without updating its contents. No dequeue or receipt insert occurred in this probe.
 
 This matters when checking eligibility after acquiring ownership. Confirming a wait gives evidence of contention. Visibility of facts on other rows depends on the read that follows. This probe covers a committed insert during a known wait. It cannot detect a producer that has yet to reach the gate.
+
+## 2026-12-31 · Approve twice while a publisher waits
+
+[Compare four publication checks under the same lock](durability.md#reserving-publication-from-a-mixed-read)
+
+A mixed locking read let a local permit commit after approval became changes. Comparing the text caught that case and missed a second approval. Comparing answer versions or reading the wake again stopped both accepted replacements and preserved the permit after rejection.

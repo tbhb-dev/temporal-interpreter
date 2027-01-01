@@ -196,6 +196,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Race two SQL reads for one request](docs/experiments.md#one-receipt-for-two-dequeues) and check both order and remaining items.
 - [x] [Compare different requests on one queue](docs/experiments.md#two-requests-sharing-the-queue) with and without skipping a locked head.
 - [x] [Commit an earlier item while a reader waits](docs/experiments.md#can-a-blocked-reader-see-the-earlier-insert) and compare statement boundaries under two isolation levels.
+- [x] [Reserve publication during answer replacement](docs/durability.md#reserving-publication-from-a-mixed-read) with repeated text and rejection controls.
 - [x] [Register versioned operations](docs/v2.md#registering-an-operation) with typed effects, heartbeat limits and exact worker bindings.
 - [x] [Separate loser cleanup from race completion and try typed findings for independent checks](docs/experiments.md#when-can-the-next-writer-reuse-a-workspace).
 - [x] [Test idempotent compensation for reversible workspace effects, including failed cleanup](docs/experiments.md#undoing-an-interrupted-workspace-setup).

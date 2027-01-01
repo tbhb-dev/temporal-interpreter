@@ -643,7 +643,7 @@ A product decision remains. If a review is historical, keep its receipt and deci
 
 Run [TestAnswerLock](../cmd/server/answer_lock_test.go) with Compose up and `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestAnswerLock$'`.
 
-Suppose Review counted approval at wake 4. Submit a replacement saying changes. Hold a SHARE lock on the isolated schema's question_wakes table so the real AcceptAnswer transaction blocks inserting wake 6 after updating the Question. Start a locking reader. Confirm both waits with pg_blocking_pids, then release the barrier. Establish all three connections before the first pg_stat_activity sample. An earlier harness timed out trying to observe a backend opened after that sample.
+Suppose Review counted approval at wake 4. Submit a replacement saying changes. Hold a SHARE lock on the isolated schema’s question_effects table so the real AcceptAnswer transaction blocks saving its effect after updating the Question and before inserting wake 6. Start a locking reader. Confirm both waits with pg_blocking_pids, then release the barrier. Establish all three connections before the first pg_stat_activity sample. An earlier harness timed out trying to observe a backend opened after that sample.
 
 | Read | Pending | Answer version | Maximum wake | Would a test for no pending answer and wake 4 pass? |
 | --- | --- | ---: | ---: | --- |
@@ -1365,3 +1365,21 @@ Compare dispatching the answer wake immediately with omitting it and replaying t
 All twelve runs took two Remind attempts and settled approve once. A fired timer made the reminder eligible. The answer could still invalidate the operation by advancing the sequence. After the reminder committed, the retry found a receipt with the next deadline. The graph entered sleep again even though the answer was already stored.
 
 Both duplicate deliveries returned HTTP 200 with `accepted=false`. In the last case history showed two timer starts and only the startup signal. The Question was dirty with a pending candidate. A dispatch through the pending scan resumed it. This distinguishes acknowledgement of a replay from recovery of the missing wake. We did not wait out the second deadline. The reminder is a recorded state transition with no external notification.
+
+## Reserving publication from a mixed read
+
+Extend [the locking read](#a-new-answer-beside-an-old-wake) to write local publication permits in the reader transaction. Assume an existing counted approval at answer version 1 and wake 4. Give each proposed policy its own slot. All require no pending answer and maximum wake 4. Compare the locking query alone, additional matching on text or answer version, and repeating the lookup in a separate statement under the acquired lock.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestAnswer(Lock|Reservation)$'
+```
+
+| Replacement | Locking query alone | Plus same text | Plus same version | Separate read |
+| --- | --- | --- | --- | --- |
+| changes | reserved | blocked | blocked | blocked |
+| approve again | reserved | reserved | blocked | blocked |
+| changes rejected for missing presence | reserved | reserved | reserved | reserved |
+
+The test models a policy that treats any accepted replacement as a new decision. The same approval text still advanced the version and produced another wake. On rejection, the version and wake stayed at 1 and 4 and all four checks preserved the original permit.
+
+The original barrier on question_wakes timed out for rejection because that path emits no wake. Blocking the effect insert instead held both writer paths after the Question update. Each result is an actual row in a private permits table or its absence. The test uses the Question store, assumes the earlier Review receipt, and makes no external write. A later replacement can still arrive after this transaction ends.
