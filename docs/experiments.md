@@ -1693,3 +1693,15 @@ A remembered dismissal survived reordered delivery and a frozen listing. A fresh
 ## 2027-01-01 · Recovering a publication from Studio
 
 [Chrome drove the run inspector](studio.md#recovering-a-review-after-worker-loss) after a real worker exit. A frozen listing left publication unconfirmed. After sync, the next lookup recorded the original review ID. Two clicks and one replay made three forge GETs and no additional POST. A stale intent failed before lookup. The disposable adapter used real run data and simulated forge state. Explicit rejection was a separate UI control.
+
+## 2027-01-01 · When PostgreSQL remembers less than Temporal
+
+[Six partial restores](durability.md#restoring-publication-state-behind-temporal) left the destination and completed workflows ahead of the pull and publication tables. Redispatch from an empty index and frozen listing created a second review. Preserving the reservation left recovery unresolved until visibility returned. With a retained execution-to-intent binding the original ID could be restored even while listings stayed frozen. A newer request on the same head produced a different ID. Taking the newest result would have attached it to the wrong request.
+
+## 2027-01-01 · Can repeated reads establish freshness?
+
+[Compare the complete modeled observations](durability.md#what-the-consumer-can-actually-observe). A valid approval and a silently dismissed approval produced identical listings and events across twelve polls, including the same signed submission at second 20. A delivered dismissal distinguished them at second 10. Remembering that dismissal kept the later submission from undoing it. When both channels hid the change, the consumer had no evidence to distinguish the histories.
+
+## 2027-01-01 · Two operators recover the same review
+
+[Hold two approved reads across dismissal](studio.md#two-operators-and-a-delayed-receipt) and deliver the original submission late. Two Chrome processes retained a single dismissed review after both lookups, a replay and reloads. The recovery commands made three forge reads and no publication attempts. The simulator alone changed review state.

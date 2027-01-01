@@ -41,6 +41,7 @@ test("missing evidence cannot establish failure or grant a retry", async () => {
   assert.match(publicationLabel({ ids: [], checked: true }), /unconfirmed/);
   assert.match(publicationLabel({ ids: [], rejected: true }), /failed/);
   assert.match(publicationLabel({ ids: ["1"] }), /published/);
+  assert.match(publicationLabel({ ids: ["1"], dismissed: true }), /dismissed/);
   assert.match(publicationLabel({ ids: ["1", "2"] }), /Conflicting/);
   assert.match(publicationLabel({ ids: ["1"], rejected: true }), /Conflicting/);
 });

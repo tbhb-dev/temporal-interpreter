@@ -4,20 +4,92 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"sync/atomic"
+	"testing"
 
+	"github.com/google/go-github/v88/github"
 	"github.com/tbhb-dev/simhub"
 )
 
+func TestStudioOperators(t *testing.T) {
+	if os.Getenv("STUDIO_PUBLICATION") != "1" {
+		t.Skip("requires Studio and Chrome")
+	}
+	l := newLab(t)
+	h, err := simhub.Run(simhub.Scenario{Repo: "demo/orbit", RepoID: 1, Installation: 2, Steps: []simhub.Step{
+		{Op: "open", Number: 7, SHA: campaignHead}, {Op: "hold"}, {Op: "fault", Method: "POST", Fault: "lost-ack"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Drain()
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	p := &reviewPublisher{db: l.DB, url: srv.URL + fixturePull + "/reviews", reserve: true, retainIDs: true}
+	run := startPublisher(l, p, true)()
+	l.finish(run, "unresolved")
+	if err := h.Apply(simhub.Step{Op: "sync"}); err != nil {
+		t.Fatal(err)
+	}
+	inspectPublication(l, h, p, run.GetID(), true)
+	snap := h.Snapshot()
+	if len(snap.Truth.Reviews[7]) != 1 || snap.Truth.Reviews[7][0].State != "DISMISSED" {
+		t.Fatal(snap.Truth.Reviews)
+	}
+}
+
+// Release two older listing responses only after the dismissal and delayed
+// submission have both been recorded. No approval state comes from the UI.
+func dismissDuringLookup(l *lab, h *simhub.Hub, p *reviewPublisher, intent string) {
+	t := l.t
+	if err := h.Apply(simhub.Step{Op: "dismiss", Number: 7, ID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	events := h.Drain()
+	if len(events) != 2 {
+		t.Fatal(len(events))
+	}
+	for i := 1; i >= 0; i-- {
+		secret := []byte("fixture")
+		req, err := events[i].Request("http://fixture.invalid", secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := github.ValidatePayload(req, secret)
+		req.Body.Close()
+		var e github.PullRequestReviewEvent
+		if err != nil || json.Unmarshal(raw, &e) != nil {
+			t.Fatal("bad delivery", err)
+		}
+		r := e.GetReview()
+		if e.GetRepo().GetID() != 1 || e.GetInstallation().GetID() != 2 || e.GetPullRequest().GetNumber() != 7 || r.GetCommitID() != campaignHead || r.GetBody() != intent || r.GetID() != 1 || r.GetUser().GetLogin() != "fixture" {
+			t.Fatal(e)
+		}
+		if i == 1 && e.GetAction() == "dismissed" {
+			l.exec("INSERT INTO dismissed VALUES($1)", r.GetID())
+		} else if i == 0 && e.GetAction() == "submitted" {
+			if _, err := p.mergeReceipts(l.ctx, intent, []int64{r.GetID()}); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			t.Fatal(e)
+		}
+	}
+}
+
 // One disposable run and one immutable intent. Keep the fixture table and
 // simulator controls out of the normal worker and Studio server.
-func inspectPublication(l *lab, h *simhub.Hub, p *reviewPublisher, id string) {
+func inspectPublication(l *lab, h *simhub.Hub, p *reviewPublisher, id string, competing bool) {
 	t := l.t
 	var intent string
 	if err := l.DB.QueryRowContext(l.ctx, "SELECT intent FROM publication WHERE receipt=0").Scan(&intent); err != nil {
 		t.Fatal(err)
 	}
+	l.exec("CREATE TABLE dismissed(review bigint PRIMARY KEY)")
+	captured := make(chan struct{}, 2)
+	release := make(chan struct{})
 	var checked atomic.Bool
 	path := "/api/runs/" + id
 	handler := l.api()
@@ -36,7 +108,8 @@ func inspectPublication(l *lab, h *simhub.Hub, p *reviewPublisher, id string) {
 			return
 		}
 		var evidence json.RawMessage
-		err := l.DB.QueryRowContext(r.Context(), `SELECT json_build_object('intent',intent,'ids',evidence::text[],'checked',$2::boolean)
+		err := l.DB.QueryRowContext(r.Context(), `SELECT json_build_object('intent',intent,'ids',evidence::text[],'checked',$2::boolean,
+ 'dismissed',EXISTS(SELECT FROM dismissed WHERE review=ANY(evidence)))
  FROM publication WHERE intent=$1`, intent, checked.Load()).Scan(&evidence)
 		if err != nil {
 			fail(w, err)
@@ -67,6 +140,14 @@ func inspectPublication(l *lab, h *simhub.Hub, p *reviewPublisher, id string) {
 				ids = append(ids, v.ID)
 			}
 		}
+		if competing && len(reviews) == 1 && reviews[0].State == "APPROVED" {
+			captured <- struct{}{}
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		if len(ids) > 0 {
 			if _, err := p.mergeReceipts(r.Context(), intent, ids); err != nil {
 				fail(w, err)
@@ -86,7 +167,29 @@ func inspectPublication(l *lab, h *simhub.Hub, p *reviewPublisher, id string) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	before := len(h.Snapshot().Calls)
-	out, err := exec.CommandContext(l.ctx, "node", "../../web/test/publication.cjs", srv.URL, id).CombinedOutput()
+	mode := "single"
+	if competing {
+		mode = "competing"
+	}
+	cmd := exec.CommandContext(l.ctx, "node", "../../web/test/publication.cjs", srv.URL, id, mode)
+	var out []byte
+	var err error
+	done := make(chan struct{})
+	go func() { defer close(done); out, err = cmd.CombinedOutput() }()
+	if competing {
+		func() {
+			defer close(release)
+			for range 2 {
+				select {
+				case <-captured:
+				case <-done:
+					t.Fatalf("missing concurrent lookup: %v %s", err, out)
+				}
+			}
+			dismissDuringLookup(l, h, p, intent)
+		}()
+	}
+	<-done
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}

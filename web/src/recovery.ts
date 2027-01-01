@@ -51,12 +51,14 @@ export type Publication = {
   intent: string;
   ids: string[];
   rejected?: boolean;
+  dismissed?: boolean;
   checked?: boolean;
 };
 
 export function publicationLabel(p: Publication) {
   if (p.ids.length > 1 || (p.rejected && p.ids.length))
     return "Conflicting publication evidence";
+  if (p.ids.length && p.dismissed) return "Review published · dismissed";
   if (p.ids.length) return "Review published";
   if (p.rejected) return "Publication failed · request rejected";
   return p.checked

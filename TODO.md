@@ -211,6 +211,9 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Crash a publication worker](docs/durability.md#a-worker-exits-before-saving-the-review-id) before saving the review ID and race two writers.
 - [x] [Measure stale success and blocked valid approvals](docs/durability.md#how-long-can-dismissal-stay-green) with expiry, polling and invalidation.
 - [x] [Reconcile a simulated review in Studio](docs/studio.md#recovering-a-review-after-worker-loss) and count forge requests after recovery.
+- [x] [Restore the request and publication tables](docs/durability.md#restoring-publication-state-behind-temporal) behind Temporal and a simulated forge.
+- [x] [Compare indistinguishable approval histories](docs/durability.md#what-the-consumer-can-actually-observe) without a freshness oracle.
+- [x] [Race two Studio operators](docs/studio.md#two-operators-and-a-delayed-receipt) against a dismissal and a late submission.
 - [x] [Carry a validated Retry-After into a cancelable durable wait](docs/durability.md#a-durable-retry-after-deadline). Count infrastructure attempts, service requests and domain visits separately.
 - [x] [Measure Question latency under provider saturation and worker process loss](docs/durability.md#a-question-behind-provider-traffic).
 - [x] [Compare first success with explicit operations](docs/experiments.md#first-success-on-a-live-temporal-queue) and replay both winner orders.

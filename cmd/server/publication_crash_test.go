@@ -110,7 +110,7 @@ func TestPublicationCrash(t *testing.T) {
 			}
 			elapsed := time.Since(since)
 			if mode == "reserved" && os.Getenv("STUDIO_PUBLICATION") == "1" {
-				inspectPublication(l, h, pub, first.GetID())
+				inspectPublication(l, h, pub, first.GetID(), false)
 			}
 			want := 1
 			if !pub.reserve {

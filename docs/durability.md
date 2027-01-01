@@ -1476,3 +1476,34 @@ Run `go test -race -count=1 -v ./cmd/server -run '^TestCheckFreshness$'`.
 The first three rows count stale success. The last two count blocked valid approvals. A 59-second result is censored at the end of the window. Renewing a lease on every successful HTTP response kept a stale approval alive exactly as long as polling alone. A fixed deadline limits that exposure but also blocks good work.
 
 The last column remembers a delivered dismissal and renews only after the scheduler knows the listing is current. That knowledge is an optimistic assumption. Identical responses from a frozen and a current replica offer no such proof. The experiment assumes a consumer that can expire the decision without another successful write. It establishes no GitHub expiry guarantee. Delayed competing check writes are a [separate failure](#a-delayed-green-check-after-dismissal).
+
+## Restoring publication state behind Temporal
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=1 -v ./cmd/server -run '^TestPublicationRestore$'` with local Compose running. [Six schedules](../cmd/server/publication_restore_test.go) restore PostgreSQL rows for the pull's review requests and publication index in a disposable schema. The original snapshot has a stored approval for request 8. One control also copies the reservation at insert time, before the receipt update. The harness replaces both tables' contents together after workflow completion. Temporal, the run projection and SimHub stay ahead. This is a logical partial restore with quiescent writers. No cluster backup, failover or storage corruption was involved.
+
+| Surviving evidence | First action after restore | Total forge writes | Result after visibility returns |
+| --- | --- | ---: | --- |
+| Fresh listing | Run publisher | 1 | ID 1 |
+| Empty frozen listing, reservation lost | Run publisher | 2 | Conflict between IDs 1 and 2 |
+| Empty frozen listing, reservation intact | Publisher returns unresolved | 1 | ID 1 |
+| Exact execution and intent retained together | Merge ID from closed execution, run publisher while frozen | 1 | ID 1 |
+| No trusted binding | Hold dispatch and wait for an exact match | 1 | Reconstruct ID 1 |
+| Same head, later request 9 also published | Hold dispatch and match request 8 only | 2 | ID 1 belongs to request 8, ID 2 to request 9 |
+
+The supervisor reopens each execution by workflow and run ID after restoration. Its result identifies a review ID and phase. The intent pairing in the positive control comes from the supervisor's retained pre-restore evidence. The result by itself does not carry that pairing. In the successor control, using the newest result for the restored request would attach the wrong ID even though actor and head agree. Reconstructing the older receipt does not restore request 9 or establish which request is authoritative.
+
+In the duplicate case the first local receipt after restore was ID 2. A fresh read added ID 1 to the evidence set and forced conflict. The successor case also produced two writes, but for two distinct intents. Count IDs per intent before classifying duplicates. In the two unbound schedules the harness keeps the dispatch path disabled and uses only a listing and local evidence merge. If the listing stays empty, competing IDs appear or the request lineage is unclear, leave recovery unresolved for investigation. The trial grants no automatic permission to publish again.
+
+## What the consumer can actually observe
+
+Run `go test -race -count=1 -v ./cmd/server -run '^TestObservableFreshness$'`.
+[The paired histories](../cmd/server/observable_freshness_test.go) compare response status, modeled headers, body bytes and delivered events at twelve five-second intervals starting at zero. The original submission reaches every consumer at second 20. In the dismissed histories revocation precedes the first read. The baseline is a current, valid approval. Only the test oracle reads destination truth to check the scenario. No consumer gets the simulator's frozen flag or sync time.
+
+| History | First difference from valid | Incorrect seconds using listing alone | Incorrect seconds remembering dismissal |
+| --- | --- | ---: | ---: |
+| Valid throughout | None | 0 | 0 |
+| Dismissal lost, listing frozen | None | 60 | 60 |
+| Dismissal delivered at 10, listing frozen | 10 | 60 | 10 |
+| Dismissal lost, listing refreshed at 30 | 30 | 30 | 30 |
+
+The silent pair has identical observations and opposite correct decisions over the entire window. Any deterministic rule using just these observations must make the same choice in both. Expiry can choose to block both. Repeated successes, elapsed time and a valid signature on an old submission cannot distinguish the pair. The delivered dismissal is sufficient to veto that ID even when a signed approval arrives later. This experiment concerns the modeled channels for one ID. A source that guaranteed an authoritative revision or an atomic decision at use would change the premise.

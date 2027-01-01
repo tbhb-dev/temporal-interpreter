@@ -300,3 +300,14 @@ After both workflows complete unresolved, the run inspector displays the publica
 The [test adapter](../cmd/server/publication_studio_test.go) augments the real run detail with the one publication in the disposable database. It matches the fixed pull, actor, head and intent and merges IDs without invoking the dispatcher. Two clicks and a replay issued three GETs and zero writes to SimHub. The browser test checked the panel fit at 1440 × 960. The rejection control checks wording and available actions only. No user study was conducted.
 
 The ordinary API does not serve this fixture table or enable the action. The adapter holds the last lookup flag in memory. IDs persist in PostgreSQL. A receipt confirms publication only. It says nothing about [current approval](durability.md#how-long-can-dismissal-stay-green), and a missing receipt cannot establish failure.
+
+## Two operators and a delayed receipt
+
+Use the [browser prerequisites above](#recovering-a-review-after-worker-loss) and run
+`DURABILITY_INTEGRATION=1 STUDIO_PUBLICATION=1 go test -race -count=1 -v ./cmd/server -run '^TestStudioOperators$'`.
+
+[The fixture](../cmd/server/publication_studio_test.go) loses the response to a committed POST and freezes the listing. The reserved workflow finishes unresolved. After the listing catches up, two independent Chrome processes open the same run without a local receipt. Both click **Check again without posting**. Each handler captures an approved listing and pauses before updating the database.
+
+The supervisor dismisses ID 1. It validates the signed dismissal before processing the older signed submission. The dismissal is recorded separately by ID and the late submission supplies the missing receipt. Only then can both older lookups merge their IDs. Neither can clear the dismissal. Both panels show **Review published · dismissed** and remove the lookup action. Replaying the lookup and reloading both browsers preserves exactly one ID and the dismissed label. The two clicks and replay caused three forge GETs, zero forge POSTs. A stale intent returned 409 before any listing.
+
+The test scopes evidence to one fixed pull, actor, intent and head. The fixture supplies the dismissal table and action. The normal server does not enable either. The browser harness disables SharedWorker inside the test pages so the page-level event stub covers all subscriptions. This exercises command responses and reloads without live event fanout. The schedule orders the evidence writes before the stale handlers resume. It does not order arbitrary browser responses or test an operator authorized to force another POST.
