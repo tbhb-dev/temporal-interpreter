@@ -1,0 +1,10 @@
+{
+ "version":2,"name":"Merge after review","budget":3,"input":"Key","entry":{"to":"read"},
+ "types":{"Key":{"record":{"id":"string"}},"State":{"record":{"phase":"Phase","review":"int"}},"Phase":{"enum":["approved","blocked","sent","observed"]}},
+ "nodes":[
+  {"id":"read","kind":"activity","activity":"ReadApproval","input":"Key","routes":[
+   {"when":"out.phase == 'approved'","to":"merge"},{"to":"done"}]},
+  {"id":"merge","kind":"activity","activity":"MergeApproved","input":"State","routes":[{"to":"done"}]},
+  {"id":"done","kind":"end","input":"State"}
+ ]
+}

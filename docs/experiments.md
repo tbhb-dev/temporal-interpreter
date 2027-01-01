@@ -759,3 +759,9 @@ With no local receipt the publisher ignored the next link and published again. C
 [Reorder signed review events and pages](fault-campaign.md#can-an-old-page-revive-a-dismissed-approval)
 
 A late approval could revive a dismissal even with a fresh read. Remembering dismissal per ID agreed with final state in all 168 orders containing dismissal evidence. Both consumers missed it in all six orders with no such evidence.
+
+## 2026-12-31 · A blocked retry after a successful merge
+
+[Dismiss approval between two merge Activity attempts](fault-campaign.md#which-approval-does-a-merge-retry-use)
+
+Temporal repeated the merge Activity with the same approval input. A fresh check blocked the resend in both the unsent and already-merged schedules. Looking up merged state recovered the outcome but could not tell a peer merge from this workflow's own write.

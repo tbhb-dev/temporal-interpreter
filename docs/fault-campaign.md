@@ -360,3 +360,20 @@ Run `go test -race -count=3 -v ./cmd/server -run '^TestReviewObservation$'`. [Th
 Each consumer retained two distinct publication IDs and correctly kept approval 2 active in every ordering. A last-arrival rule could still revive approval 1. Remembering dismissal per review ID prevented that whenever any source reported it. A refresh can supply a missed dismissal, but the older response can arrive after that refresh. Counting sources as distinct gives 174 schedules, including orders with identical status values. These counts are exhaustive within this fixture and carry no probability estimate.
 
 The comparison assumes dismissal is final for a particular review ID and that both submissions are known approvals for one trusted request. It checks final state in memory. It does not test whether a consumer already acted before learning of the dismissal.
+
+## Which approval does a merge retry use?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestApprovalMerge$'`. [The v2 graph](../cmd/server/testdata/approval-merge.json) reads approval 1 and routes to MergeApproved. [The worker fixture](../cmd/server/approval_merge_test.go) interrupts the first attempt and dismisses the approval before retry. Only the merge Activity retries. Both attempts received approved and ID 1. Every schedule ended with a dismissed review after refreshing the simulator.
+
+| First attempt | Retry policy | Workflow result | Our PUTs | Actually merged |
+| --- | --- | --- | ---: | --- |
+| Interrupted before sending | Trust scheduled input | sent | 1 | Yes |
+| Interrupted before sending | Check current approval | blocked | 0 | No |
+| Interrupted before sending | Check frozen approval | sent | 1 | Yes |
+| PUT succeeded before interruption | Check current approval | blocked | 1 | Yes |
+| PUT succeeded before interruption | Check merged state first | observed | 1 | Yes |
+| A peer merged before interruption | Check merged state first | observed | 0 | Yes |
+
+The first and third cases sent after dismissal. The expected head still matched. Reading the approval again helped only when the read included the dismissal. The second and fourth cases both returned blocked, yet one had already merged. That phase describes the retry's decision. It cannot certify that the operation had no effect.
+
+Checking the merged flag distinguished achieved state from an outstanding merge in these schedules. It left the identity of the successful writer open. The last two runs both observed the same outcome with different PUT counts. The fixture models the lost reply by failing the Activity after a successful simulated HTTP response. It uses a fixed head, one review, a scripted peer and no real repository writes. It leaves open whether a changed authorization should prevent a request already in transit.
