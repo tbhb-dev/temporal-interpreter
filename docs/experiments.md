@@ -1157,3 +1157,9 @@ All six examples accepted 1,441 minutes. With a tighter template, CUE and Pkl id
 [Change an imported default for generated CUE waits](../authoring/locations/README.md#which-deadline-does-the-bound-constrain)
 
 Bounding only the alternative exported 1,441 minutes. Bounding the whole choice blocked inheritance but explicit overrides still worked. Independently checking the named default located both the bad literal and its bound.
+
+## 2026-12-31 · A reviewer completed approved while Pull refused approval
+
+[Reopen a completed reviewer on a different worker](durability.md#a-different-reviewer-worker-reads-the-stored-verdict)
+
+One launch supplied two runs. A new finding and a different scripted reply exposed disagreement between the fixture’s sleep check and the stored decision. Pull declined a blocked approval and could reserve a fix even while the reviewer slept. Checking the stored verdict under the same lock agreed with Pull in all four combinations.

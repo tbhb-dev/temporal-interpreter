@@ -1214,3 +1214,24 @@ DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestSelec
 The original history still named left. The replacement's scheduled input identified right before the store could publish it. That input and the absence of completion were identical evidence about the activity at both pauses. In between, the store advanced the run status to selecting. SQL still described left in the step 2 selecting row. The replacement consumed yes after the activity returned.
 
 This distinguishes the intended prompt from evidence that the store exposed it. The check assumes a single selecting activity per step per execution. It reads two known histories and does not discover the current execution, rebuild missing signals or establish what a person saw.
+
+## A different reviewer worker reads the stored verdict
+
+[ReviewReentry](../cmd/server/review_reentry_test.go) runs the v2 reviewer workflow to completion on R8.1. Open F2 without changing the subject or request. Signal the same workflow ID on a new queue and check it gets a distinct Temporal run. The second worker has the same graph and activity contract. Its scripted reply can differ. The fixture lets a script stand in for a model launch and stores the result in the same transaction.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewReentry$'
+```
+
+| Stored | Later script | Reviewer while F2 open | Pull under lock |
+| --- | --- | --- | --- |
+| approved | approved | sleeping | declined approval |
+| approved | changes | completed approved | declined approval |
+| changes | approved | sleeping | reserved fix for R8 |
+| changes | changes | completed reserve | reserved fix for R8 |
+
+The crossed rows disagree. [CheckVerdict](../cmd/server/review_request_test.go) consults the supplied script to decide whether an open finding blocks progress, then reads the stored verdict to choose the result. The script controls sleep even though the second run never launched another review. Pull checks the stored verdict and open findings together. A completed approved result therefore did not authorize recording the approval. A sleeping reviewer did not prevent a fix.
+
+As a control, pass the already stored verdict to the same check under the Pull lock. That action agreed with Pull in all four rows. Close F2 and wake any sleeper. Both runs finished with the original verdict’s action. The launch list stayed [8] and the revision stayed 1.
+
+This discrepancy belongs to the scripted reviewer fixture. The test holds each worker’s reply constant within a run. It exercises a later run after completion, with direct calls to the Pull consumer under the database lock. There is no model call, forge publication or change to the runtime. A consumer deciding whether work is allowed should recheck the current record even after a successful workflow result.
