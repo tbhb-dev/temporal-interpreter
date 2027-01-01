@@ -1435,3 +1435,17 @@ The caller saw EOF with no visible review. Without a resend the original request
 [Read the review guide and rerun the expanded regression set](fault-campaign.md#follow-an-approval-through-a-change)
 
 At 4dc6302 the server command with shuffle seed 8631 passed 18 top-level tests and 93 direct subtests with no skips in 142.918 seconds. The IR and verifier commands passed too. This local run used GOMAXPROCS=2 and one package at a time. The set combines stale reads, competing writers, key changes, tally and escalation retries, replacement answers and delayed approval delivery. It preserves separate fixtures for the individual observations.
+
+## 2026-12-31 · When complete searches cannot be applied independently
+
+Run `uv run --offline internal/runtime/testdata/retrieval_budget.py` with the [pinned inputs](#2026-12-31--can-one-more-token-displace-a-component). The same nine filtered lines cost 321 excerpt tokens in each case. Keep the connection checks and require different listener ports. Both [Studio](https://github.com/tbhb-dev/temporal-interpreter/blob/07f36a7733bfb14abdbbad7b6e5676596d979ca2/web/vite.config.ts#L7-L9) and [the API](https://github.com/tbhb-dev/temporal-interpreter/blob/07f36a7733bfb14abdbbad7b6e5676596d979ca2/cmd/server/main.go#L68) use 127.0.0.1. Test all 512 subsets of original lines for each target pair. Separately try both orders of global text substitution on the synthetic guide line that mentions both ports.
+
+| New Studio / API ports | Consistent nonempty edits short of all nine lines | Correct sequential substitutions on the shared line |
+| --- | --- | --- |
+| 5174 / 8091 | Studio alone or API alone | either order |
+| 8090 / 8091 | API alone | API first |
+| 8090 / 5173 | none | neither order |
+
+In the middle case, applying the four Studio lines first pointed both listeners at 8090. In the swap, each complete query on its own caused a collision. Either sequential substitution on the shared line also rewrote the first replacement. Applying both replacements to their original matches produced both intended URLs in every case.
+
+The retrieval results and token cost stayed fixed. A synthesis step needed the proposed values to decide which changes could stand alone. These checks model final configuration and exclude temporary ports, startup sequencing, live listeners and model calls. The script produced identical output under the two locale and timezone settings.

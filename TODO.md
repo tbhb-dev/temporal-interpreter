@@ -184,6 +184,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Share a citation across two port edits](docs/experiments.md#2026-12-31--one-citation-carried-two-independent-edits) and compare deduplicating text with dropping edit intent.
 - [x] [Reverse conflicting research questions](docs/experiments.md#2026-12-31--two-questions-sharing-an-id) and compare valid citations with actual question coverage.
 - [x] [Change a question during extraction](docs/experiments.md#2026-12-31--same-git-head-different-research-question) and compare head, content and question version.
+- [x] [Chain and swap the target ports](docs/experiments.md#2026-12-31--when-complete-searches-cannot-be-applied-independently) while holding the retrieved sources constant.
 - [ ] Assess whether independent retrieval and synthesis improve plan quality beyond deterministic extraction.
 
 ### Operations

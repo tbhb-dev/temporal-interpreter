@@ -5,7 +5,7 @@
 """Replay the port-move retrieval trial with whole lines and a token ceiling."""
 from itertools import combinations, zip_longest
 from pathlib import Path
-from re import findall
+from re import findall, sub
 from subprocess import check_output
 
 import tiktoken
@@ -46,12 +46,12 @@ def select(lines, budget, cost):
 
 # Change only the lines a plan cites. The connections below are a separate
 # rubric, evaluated after selection without ranking candidates by the paths.
-def connections(chosen, sources):
+def connections(chosen, sources, targets=None):
     def port(site, old):
         line = sources[site]
         assert str(old) in line
         if site in chosen:
-            line = line.replace(str(old), str(old + 1))
+            line = line.replace(str(old), str(targets[old] if targets else old + 1))
         values = set(findall(r"\b(?:517[34]|809[01])\b", line))
         assert len(values) == 1, (site, values)
         return int(values.pop())
@@ -193,3 +193,38 @@ for first, second in (ports, ports[::-1]):
         merged = merged.replace(port, str(int(port) + 1))
     assert merged == expected and all(port not in merged for port in ports)
     print("last full line lost", first, "combined", merged == expected)
+
+# Keep retrieval fixed. A complete query can occupy the other listener's port.
+api = required - studio
+for name, targets, expected_sizes in (
+    ("free", {5173: 5174, 8090: 8091}, [0, 4, 5, 9]),
+    ("chain", {5173: 8090, 8090: 8091}, [0, 5, 9]),
+    ("swap", {5173: 8090, 8090: 5173}, [0, 9]),
+):
+    consistent = []
+    for n in range(len(required) + 1):
+        for subset in combinations(sorted(required), n):
+            chosen = set(subset)
+            if not all(connections(chosen, sources, targets).values()):
+                continue
+            ui = targets[5173] if "web/vite.config.ts:8" in chosen else 5173
+            server = targets[8090] if "cmd/server/main.go:68" in chosen else 8090
+            if ui != server:
+                consistent.append(chosen)
+    assert list(map(len, consistent)) == expected_sizes
+    assert all(s in (set(), studio, api, required) for s in consistent)
+    print("consistent", name, list(map(len, consistent)))
+
+    # Each edit refers to the original occurrence on the shared guide line.
+    mapped = {str(old): str(new) for old, new in targets.items()}
+    simultaneous = sub(r"\b(?:5173|8090)\b", lambda m: mapped[m[0]], original)
+    assert findall(r"127\.0\.0\.1:(517[34]|809[01])", simultaneous) == list(mapped.values())
+    correct_orders = []
+    for order in (ports, ports[::-1]):
+        rewritten = original
+        for old in order:
+            rewritten = rewritten.replace(old, mapped[old])
+        if rewritten == simultaneous:
+            correct_orders.append(order)
+    print("sequential", name, correct_orders)
+    assert correct_orders == {"free": [ports, ports[::-1]], "chain": [ports[::-1]], "swap": []}[name]
