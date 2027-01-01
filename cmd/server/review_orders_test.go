@@ -16,6 +16,7 @@ func TestReviewRestoreOrders(t *testing.T) {
 	l := newLab(t)
 	const key = "R8.1/fixture/approved"
 	l.exec("CREATE TABLE publication(intent text PRIMARY KEY,receipt bigint NOT NULL DEFAULT 0,decision text,consumed boolean NOT NULL DEFAULT false,evidence bigint[] NOT NULL DEFAULT '{}')")
+	addReviewNotices(l)
 	for _, prior := range []string{"empty", "pending", "granted"} {
 		t.Run(prior, func(t *testing.T) {
 			counts := map[string]int{}
@@ -26,7 +27,7 @@ func TestReviewRestoreOrders(t *testing.T) {
 					t.Fatal(order)
 				}
 				seen[order] = true
-				l.exec("DELETE FROM publication")
+				l.exec("DELETE FROM publication; DELETE FROM review_notices")
 				if prior != "empty" {
 					l.exec("INSERT INTO publication(intent,decision) VALUES($1,$2)", key, map[string]string{"pending": "", "granted": "retry"}[prior])
 				}
@@ -126,6 +127,10 @@ func TestReviewRestoreOrders(t *testing.T) {
 				wantIDs, writes := "{1}", 0
 				if extra {
 					wantIDs, writes = "{1,2}", 1
+				}
+				var notices int
+				if err := l.DB.QueryRowContext(ctx, "SELECT count(*) FROM review_notices WHERE intent=$1", key).Scan(&notices); err != nil || notices != writes {
+					t.Fatal(order, notices, err)
 				}
 				var ids string
 				if err := l.DB.QueryRowContext(ctx, "SELECT evidence::text FROM publication").Scan(&ids); err != nil {

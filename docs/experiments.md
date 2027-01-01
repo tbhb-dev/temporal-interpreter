@@ -1004,3 +1004,9 @@ Both writers waited. Commit returned the original approval twice without another
 [Enumerate 162 restore orders](fault-campaign.md#every-restore-order-after-two-empty-reads)
 
 With two stale readers and one restored publication, 120 schedules created another review. In 24 of these neither caller reported the conflict that SQL eventually retained. A pending reservation without retry permission suppressed every send. The counts describe the finite schedule set only.
+
+## 2026-12-31 · A conflict notice with the evidence
+
+[Persist each distinct conflicting review set](fault-campaign.md#which-conflict-should-an-operator-see)
+
+A private SQL trigger retained the 24 conflicts missed by both callers and kept repeats to one notice per set. Blocking the notice write also blocked the evidence update. A repeated ID from overlapping pages produced a false conflict on the first publisher insert and no notice. The identical read on retry cleared the conflict.

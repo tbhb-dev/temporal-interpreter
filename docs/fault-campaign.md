@@ -523,3 +523,28 @@ Each schedule checks the response at each merge against the IDs available by the
 For example, **ARBPba** restores the old ID between reservations. B returns posted/1 before A merges its new response. A then returns conflict/0. In **APaBbR**, both callers return posted/2. Only the later restore records the conflict.
 
 Across the 162 orders, 120 added a second publication. In 24 of those neither caller saw a conflict. The final evidence contained both IDs in all 120. A consumer that reacts only to conflict responses misses these late discoveries. The schedules serialize individual operations. The [open transaction trial](#race-two-publishers-against-an-uncommitted-restore) separately covers blocking and rollback.
+
+## Which conflict should an operator see?
+
+Install a [test-only PostgreSQL trigger](../cmd/server/review_notice_test.go) in each private schema. After a publication insert or update, collect the distinct evidence IDs in numeric order. If two or more remain, insert one notice keyed by intent and that entire ID set. Nothing sends a message outside the fixture.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReview(Overlap|Notices|RestoreOrders)$'
+```
+
+In the [162 writer schedules](#every-restore-order-after-two-empty-reads), the table contained one notice for each of the 120 schedules with an added publication, including all 24 where neither caller reported conflict. It stayed empty in the other 42. The two concurrent insertions control also produced one notice for the pair. Reversed order and repeated observations added nothing.
+
+Force an insert failure for a third ID with a temporary check constraint. The evidence and notice both stayed at {1,2}. Remove the constraint and retry twice. Evidence reached {1,2,3} and the table contained exactly two notices, one for each observed conflict set. An operator may need the later change even if the first was already addressed. This scheme couples evidence availability to the ability to persist a notice. The trial measures committed rows only. Delivery, acknowledgement and retention are separate questions.
+
+### One review on two pages
+
+[ReviewOverlap](../cmd/server/review_notice_test.go) simulates a client concatenating pages with the boundary entry repeated. The underlying simulator supplies a single list. Feed exactly the same list to the publisher twice.
+
+| Supplied IDs | Initial SQL row | First result / evidence | Second result / evidence | Notices |
+| --- | --- | --- | --- | ---: |
+| 1, 1 | Absent | conflict / {1,1} | posted / {1} | 0 |
+| 1, 1 | Reserved | posted / {1} | posted / {1} | 0 |
+| 1 | Absent | posted / {1} | posted / {1} | 0 |
+| 1, 1, 2 | Absent | conflict / {1,1,2} | conflict / {1,2} | 1 |
+
+The [test publisher](../cmd/server/receipt_conflict_test.go) stores the initial array as supplied and tests cardinality. Its update branch applies DISTINCT. The same input can therefore raise a false conflict on insert and clear it on retry. Both the preexisting row and a distinct input avoided the false alarm. The notice table counted distinct IDs on both paths. These fixtures leave the original publisher behavior observable for comparison.
