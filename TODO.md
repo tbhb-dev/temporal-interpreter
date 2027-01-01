@@ -77,6 +77,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Race two stale writers against receipt recovery](docs/fault-campaign.md#race-two-publishers-against-an-uncommitted-restore) with and without a surviving retry grant.
 - [x] [Enumerate receipt recovery after two empty reads](docs/fault-campaign.md#every-restore-order-after-two-empty-reads) and compare returned conflicts with the final evidence.
 - [x] [Persist distinct review conflict sets](docs/fault-campaign.md#which-conflict-should-an-operator-see) and compare overlapping pages with true duplicate writes.
+- [x] [Acknowledge conflict notices around a third review](docs/fault-campaign.md#acknowledge-the-conflict-an-operator-saw) and replay the same command.
 - [x] [Reverse same-head review commit order](docs/fault-campaign.md#does-a-higher-review-id-identify-the-current-request) and compare highest ID with current request identity.
 - [x] [Submit opposite verdicts for one review request](docs/fault-campaign.md#what-if-the-same-request-carries-opposite-verdicts) and verify the replayed response as well as the write count.
 - [x] [Overlap two dispatchers on one duplicate job](docs/afakt-pull.md#one-inbox-row-and-two-owner-changes) and compare a stale first lookup with a stale second writer.

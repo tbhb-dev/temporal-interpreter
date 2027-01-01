@@ -154,3 +154,106 @@ func TestReviewOverlap(t *testing.T) {
 		})
 	}
 }
+
+// A simulated operator sees one set. Which other notices does the same
+// acknowledgement cover? No real notification or operator command.
+func TestReviewNoticeAck(t *testing.T) {
+	for _, order := range []string{"before", "older", "newest", "rebuilt"} {
+		for _, policy := range []string{"intent", "exact", "subset"} {
+			t.Run(order+"/"+policy, func(t *testing.T) {
+				l := newLab(t)
+				l.exec("CREATE TABLE publication(intent text PRIMARY KEY,receipt bigint NOT NULL DEFAULT 0,evidence bigint[] NOT NULL DEFAULT '{}')")
+				addReviewNotices(l)
+				l.exec("ALTER TABLE review_notices ADD COLUMN acknowledged boolean NOT NULL DEFAULT false")
+				p := reviewPublisher{db: l.DB}
+				merge := func(ids ...int64) {
+					t.Helper()
+					if _, err := p.mergeReceipts(l.ctx, "R8", ids); err != nil {
+						t.Fatal(err)
+					}
+				}
+				pending := func() string {
+					t.Helper()
+					var list string
+					if err := l.DB.QueryRowContext(l.ctx, `SELECT coalesce(string_agg(ids::text,'/' ORDER BY ids),'')
+ FROM review_notices WHERE intent='R8' AND NOT acknowledged`).Scan(&list); err != nil {
+						t.Fatal(err)
+					}
+					return list
+				}
+				read := func() string {
+					t.Helper()
+					var ids string
+					if err := l.DB.QueryRowContext(l.ctx, "SELECT evidence::text FROM publication WHERE intent='R8'").Scan(&ids); err != nil {
+						t.Fatal(err)
+					}
+					return ids
+				}
+				ack := func(seen string) int64 {
+					t.Helper()
+					guard := map[string]string{"intent": "true", "exact": "ids=$1::bigint[]", "subset": "ids <@ $1::bigint[]"}[policy]
+					var args []any
+					if policy != "intent" {
+						args = append(args, seen)
+					}
+					result, err := l.DB.ExecContext(l.ctx, "UPDATE review_notices SET acknowledged=true WHERE intent='R8' AND NOT acknowledged AND "+guard, args...)
+					if err != nil {
+						t.Fatal(err)
+					}
+					n, err := result.RowsAffected()
+					if err != nil {
+						t.Fatal(err)
+					}
+					return n
+				}
+				merge(1, 2)
+				seen := read()
+				if order == "before" {
+					if ack(seen) != 1 {
+						t.Fatal("missing notice")
+					}
+				}
+				if order == "rebuilt" {
+					l.exec("DELETE FROM publication")
+					merge(1, 3)
+				} else {
+					merge(3)
+				}
+				if order == "newest" || order == "rebuilt" {
+					seen = read()
+				}
+				if order != "before" {
+					ack(seen)
+				}
+				prior := pending()
+				if order == "before" && prior != "{1,2,3}" {
+					t.Fatal("missing new notice", prior)
+				}
+				repeat := ack(seen)
+				if (repeat != 0) != (order == "before" && policy == "intent") {
+					t.Fatal("repeat changed", repeat)
+				}
+				want := ""
+				switch order {
+				case "before", "older":
+					if policy != "intent" {
+						want = "{1,2,3}"
+					}
+				case "newest":
+					if policy == "exact" {
+						want = "{1,2}"
+					}
+				case "rebuilt":
+					if policy != "intent" {
+						want = "{1,2}"
+					}
+				}
+				got := pending()
+				t.Logf("seen=%s beforeReplay=%q replayChanged=%d pending=%q", seen, prior, repeat, got)
+				if got != want {
+					t.Fatal(got, want)
+				}
+			})
+		}
+	}
+}

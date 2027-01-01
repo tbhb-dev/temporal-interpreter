@@ -1010,3 +1010,9 @@ With two stale readers and one restored publication, 120 schedules created anoth
 [Persist each distinct conflicting review set](fault-campaign.md#which-conflict-should-an-operator-see)
 
 A private SQL trigger retained the 24 conflicts missed by both callers and kept repeats to one notice per set. Blocking the notice write also blocked the evidence update. A repeated ID from overlapping pages produced a false conflict on the first publisher insert and no notice. The identical read on retry cleared the conflict.
+
+## 2026-12-31 · A replay acknowledged an unseen review
+
+[Acknowledge a notice before and after ID 3 arrives](fault-campaign.md#acknowledge-the-conflict-an-operator-saw)
+
+An intent-wide acknowledgement replay cleared a new notice after the original command had succeeded. A delayed first application could do the same. Comparing the observed ID set prevented both. Exact and subset matching differed when the operator saw a larger set than an earlier notice.

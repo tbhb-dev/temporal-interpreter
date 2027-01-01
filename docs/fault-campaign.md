@@ -548,3 +548,24 @@ Force an insert failure for a third ID with a temporary check constraint. The ev
 | 1, 1, 2 | Absent | conflict / {1,1,2} | conflict / {1,2} | 1 |
 
 The [test publisher](../cmd/server/receipt_conflict_test.go) stores the initial array as supplied and tests cardinality. Its update branch applies DISTINCT. The same input can therefore raise a false conflict on insert and clear it on retry. Both the preexisting row and a distinct input avoided the false alarm. The notice table counted distinct IDs on both paths. These fixtures leave the original publisher behavior observable for comparison.
+
+## Acknowledge the conflict an operator saw
+
+[ReviewNoticeAck](../cmd/server/review_notice_test.go) adds a private acknowledgement flag to the [notice fixture](#which-conflict-should-an-operator-see). Simulate an operator reading one evidence set, applying a command and replaying that command. Compare acknowledging all pending notices for the intent, only an exact ID set, or every notice whose IDs are contained in the observed set. All three queries skip acknowledged rows.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewNoticeAck$'
+```
+
+The table shows which notice remained pending after replay. Every schedule starts with {1,2}. Rebuilding discards the publisher index but keeps the notice table.
+
+| Command timing | Seen | Intent only | Exact | Contained |
+| --- | --- | --- | --- | --- |
+| Acknowledge, add 3, replay | {1,2} | None | {1,2,3} | {1,2,3} |
+| Add 3 before applying the old command | {1,2} | None | {1,2,3} | {1,2,3} |
+| Read after adding 3 | {1,2,3} | None | {1,2} | None |
+| Read after rebuilding with 1 and 3 | {1,3} | None | {1,2} | {1,2} |
+
+The first trial originally asserted every replay changed zero rows. It failed in the first row for intent only. All three policies had a pending notice for {1,2,3} immediately before replay. Repeating the earlier command by intent changed that new row. A command receipt could suppress a repeat, but the second schedule loses the same evidence on the very first application.
+
+Exact matching keeps acknowledgements independent. Containment allows a larger reviewed set to cover an earlier one while protecting a set with an unseen ID. That assumes the action concerns the IDs themselves and the evidence attached to an ID cannot change. The fixture neither resolves the underlying review conflict nor chooses operator policy.
