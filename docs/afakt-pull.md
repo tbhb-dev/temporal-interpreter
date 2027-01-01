@@ -378,3 +378,21 @@ When eligible, offer the same check twice under separate fixture delivery IDs wi
 The unchecked case sent an old snapshot back through Enqueue and moved the owner away from C. Comparing the local generation stopped that regression and detected an observed round trip even with equal final heads. It could not detect unobserved transitions. The dismissal controls dropped the notification. A final current review list confirmed that two prepared repairs no longer had an active objection.
 
 A check identity makes replay measurable and keeps the original reason visible. It cannot keep the read current through dispatch. This experiment stops at a prepared reservation, uses one page of fixture reviews and does not add a production reconciliation route, model call or publication.
+
+## Closing Pull during a delivery
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestDeliveryClose$'`. [The closure fixture](../cmd/server/delivery_close_test.go) runs the actual PullOwner and DeliverRepair workflows on private queues with Compose. Seed a prepared repair and queued delivery. Script a passing candidate and two approvals. The test PushCandidate records publishing and the commit, then holds an already-sent request at a PostgreSQL destination. No agent, Git write or real publication is involved.
+
+On closure, set the destination closed and enqueue the normalized pull closure. Wake the owner. Except for the completed control, wait for the owner to return successfully and the exact delivery child to terminate before allowing the destination write. The fixture deliberately lets the destination finish independently of Activity cancellation.
+
+| Schedule | Child | Finish row | Destination commits | Pending owners |
+| --- | --- | --- | ---: | ---: |
+| Finish before closing | Completed | published | 1 | 0 |
+| Close, no destination check | Terminated | publishing | 1 | 0 |
+| Close, require open | Terminated | publishing | 0 | 0 |
+| Close and reopen, require open | Terminated | publishing | 1 | 0 |
+| Close and reopen, require open and original generation | Terminated | publishing | 0 | 0 |
+
+For the last two rows only the destination reopens before the delayed write. Its generation moves from 1 through 2 to 3. It receives no fresh delivery request. The original request passes an open-only check again. Comparing generation in the same UPDATE keeps it from committing.
+
+[PullOwner](../internal/runtime/pull.go) drains the closure and exits even with a delivery child outstanding. The terminated child cannot finalize the publishing row. [Pending](../internal/pull/inbox.go) discovers work for the owner, including queued delivery, and omits publishing. A clean pending scan and child termination together cannot settle whether publication happened. Recovery would need to find that outstanding intent independently of runnable owner work and reconcile it before any further authorization.

@@ -705,3 +705,9 @@ A second delivery read the right head too late to change the archived observatio
 [Reconsider an archived review with a generation check](afakt-pull.md#reconsider-an-archived-review-without-rewriting-it)
 
 Two submissions of the same check recovered one repair without editing the original archive. Comparing generation and head stopped a known push and a known round trip. A missed push, a hidden dismissal and a dismissal after the read each admitted work on obsolete evidence.
+
+## 2026-12-31 · No pending owner while publication remained uncertain
+
+[Close a pull after dispatch and before destination commit](afakt-pull.md#closing-pull-during-a-delivery)
+
+The owner completed and Temporal terminated its delivery child. Both a late commit and a blocked commit left publishing with zero pending owners. Reopening before the delayed write defeated an open-only check. Checking the original generation at the destination rejected it.
