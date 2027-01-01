@@ -82,6 +82,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare first and repeated heartbeats](docs/durability.md#a-second-heartbeat-after-closure) after verified closure.
 - [x] [Order patch writes and cancellation](docs/durability.md#order-a-patch-against-the-cancellation-record) and replay a version delivery after terminal recording fails.
 - [x] [Replay a missing cancellation](docs/durability.md#can-replaying-a-canceled-object-hide-a-replacement) across replacement startup and check eligibility of the next answer.
+- [x] [Drain queued wakes after cancellation repair](docs/durability.md#can-a-queued-wake-cross-repaired-cancellation) and count the resulting Temporal runs.
 - [x] [Return a patch after active reset](docs/durability.md#can-the-terminated-builder-still-save-a-patch) and verify the old execution is terminated before the write.
 - [x] [Advance the subject during a reserved turn](docs/durability.md#which-late-result-clears-the-version-wake) and compare recovery eligibility and verdict attribution.
 - [x] [Answer a Question after its Review becomes outdated](docs/durability.md#the-question-that-outlived-its-review) and compare exact and changed prompts.

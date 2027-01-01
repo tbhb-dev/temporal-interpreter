@@ -20,9 +20,10 @@ import (
 
 // Try backfilling a missing terminal event from the original object.
 func TestCancelRepair(t *testing.T) {
-	for _, mode := range []string{"before", "begin", "latest-event", "history-only", "after"} {
+	for _, mode := range []string{"before", "queued", "three-queued", "begin", "latest-event", "history-only", "after"} {
 		t.Run(mode, func(t *testing.T) {
-			during := mode != "before" && mode != "after"
+			queued := mode == "queued" || mode == "three-queued"
+			during := !queued && mode != "before" && mode != "after"
 			l := newLab(t)
 			id := l.queue
 			must := func(err error) {
@@ -89,7 +90,15 @@ func TestCancelRepair(t *testing.T) {
 				must(l.Record(l.ctx, old))
 			}
 			l.temporal = wakeClient{l.temporal, id}
-			must(l.server.wake(l.ctx, id))
+			if queued {
+				count := 1
+				if mode == "three-queued" {
+					count = 3
+				}
+				drainCanceledWakes(t, l, old, count)
+			} else {
+				must(l.server.wake(l.ctx, id))
+			}
 			desc, err := l.temporal.DescribeWorkflowExecution(l.ctx, id, "")
 			must(err)
 			current := desc.WorkflowExecutionInfo.Execution.RunId
@@ -118,7 +127,7 @@ func TestCancelRepair(t *testing.T) {
 				}
 				close(release)
 			}
-			if mode != "before" {
+			if !queued && mode != "before" {
 				must(l.temporal.GetWorkflow(l.ctx, id, current).Get(l.ctx, nil))
 			}
 			if mode == "after" {
@@ -138,7 +147,12 @@ func TestCancelRepair(t *testing.T) {
 			if canceled != 1 || status != want {
 				t.Fatal(status, canceled)
 			}
-			if mode == "before" {
+			if queued || mode == "before" {
+				var dirty, pending bool
+				must(l.DB.QueryRowContext(l.ctx, "SELECT dirty,state->>'pending' FROM questions WHERE run_id=$1", id).Scan(&dirty, &pending))
+				if !dirty || !pending || begins.Load() != 1 {
+					t.Fatal(dirty, pending, begins.Load())
+				}
 				if completed != 0 || stage != "Open" {
 					t.Fatal(completed, stage)
 				}
@@ -156,5 +170,47 @@ func TestCancelRepair(t *testing.T) {
 			}
 
 		})
+	}
+}
+
+// Nest the reads so each observer sees a dirty row. Repair once at the
+// innermost boundary and deliver each RPC after the preceding run closes.
+func drainCanceledWakes(t *testing.T, l *lab, old runtime.Event, count int) {
+	t.Helper()
+	seen := map[string]bool{old.TemporalRun: true}
+	var deliver func(int)
+	deliver = func(n int) {
+		if n == 0 {
+			if err := l.Record(l.ctx, old); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		s := *l.server
+		s.temporal = delayedQuestion{l.temporal, func() { deliver(n - 1) }}
+		if err := s.wake(l.ctx, l.queue); err != nil {
+			t.Fatal(err)
+		}
+		d, err := l.temporal.DescribeWorkflowExecution(l.ctx, l.queue, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		run := d.WorkflowExecutionInfo.Execution.RunId
+		if seen[run] {
+			t.Fatal("reused execution", run)
+		}
+		seen[run] = true
+		if err := l.temporal.GetWorkflow(l.ctx, l.queue, run).Get(l.ctx, nil); !temporal.IsCanceledError(err) {
+			t.Fatal(err)
+		}
+		var events int
+		if err := l.DB.QueryRowContext(l.ctx, "SELECT count(*) FROM events WHERE run_id=$1 AND payload->>'temporalRun'=$2", l.queue, run).Scan(&events); err != nil || events != 0 {
+			t.Fatal(events, err)
+		}
+	}
+	deliver(count)
+	t.Logf("late starts=%d", len(seen)-1)
+	if len(seen) != count+1 {
+		t.Fatal(len(seen))
 	}
 }

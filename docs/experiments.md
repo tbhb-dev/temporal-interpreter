@@ -867,3 +867,9 @@ A snapshot and FOR KEY SHARE both allowed the patch after closure. FOR SHARE mad
 [Replay the stored cancellation during replacement startup](durability.md#can-replaying-a-canceled-object-hide-a-replacement)
 
 The latest SQL step still named the original execution after Begin updated the run. Replaying the old event at that point left a successful replacement labeled canceled and excluded a fresh answer from the wake query. Inserting just the historical event preserved completed and wake eligibility.
+
+## 2026-12-31 · Three delayed wakes after cancellation
+
+[Deliver queued wakes after repair](durability.md#can-a-queued-wake-cross-repaired-cancellation)
+
+After the cancellation row recovered, a fresh scan did nothing. Three already eligible calls delivered serially produced three distinct canceled executions, zero new SQL events and no consumption of the pending answer.

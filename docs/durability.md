@@ -1073,3 +1073,19 @@ The critical interval starts when [BeginV2](../internal/runtime/v2.go) sets the 
 Each case retained one canceled event attributed to the original. The during-start repair can make the logical run terminal before the replacement records completion. Subsequent Record calls still append events, but their status update excludes terminal runs. In the reverse order the same exclusion protects completed.
 
 For every answered Question the store accepted a second candidate against answer version 1. The last column tests membership in the actual wake query before dispatch. An operator looking only at delivery receipts would miss the difference. Inserting history alone preserved the current status in this interval. It leaves open how to restore status when there is no replacement, and it bypasses Record's notification.
+
+## Can a queued wake cross repaired cancellation?
+
+Repeat [CancelRepair](../cmd/server/cancel_repair_test.go) with one or three copies of the wake read. The [delayed client](../cmd/server/late_question_test.go) pauses after SQL eligibility and before SignalWithStart. Nest those calls so every read finishes before the original cancellation is restored. Deliver one at a time and await the exact execution between sends.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -v -count=3 ./cmd/server -run '^TestCancelRepair$/^(before|queued|three-queued)$'
+```
+
+| When the wake read runs | Additional Temporal executions | Successful replacement starts in BeginV2 | Additional SQL events |
+| --- | --- | --- | --- |
+| After repair | 0 | 0 | 0 |
+| Once before repair | 1 | 0 | 0 |
+| Three times before repair | 3 | 0 | 0 |
+
+All extra executions had distinct run IDs and closed canceled. BeginV2 refused the canceled row before the first graph step. The Question stayed Open with a pending answer and dirty flag. A count of SQL events alone misses these starts. The schedules force serial delivery after closure. Overlapping signals could reach a single running execution.
