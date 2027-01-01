@@ -18,7 +18,7 @@ Working checklist against the [DSL](https://github.com/open-workflow-specificati
 | Run | No CTK scenario. Unsupported by design in this host probe. Container, script, shell and child workflow backends require separate evaluation. |
 | Set | Nested JSON construction tested. Open context and data schema combinations. |
 | Switch | Ordered cases and default handling rely on compatibility in CTK. Open invalid and multiple defaults. |
-| Try | Static filter and named error tested. Supplemental count probe only. Open named policies, duration, delay, backoff, jitter, conditional catches, failure flow. |
+| Try | Static filter and named error tested. Supplemental count and [paired duration probes](verification.md#retry-duration-ambiguity). Open named policies, general timing, delay, backoff, jitter, conditional catches, failure flow. |
 | Wait | No CTK scenario. One second SDK timer preserves input. Open ISO durations and interaction with cancellations, interrupts and deadlines. |
 | Host | Open workflow and task status transitions, mandatory lifecycle CloudEvents, scheduling and start correlation, timeout interruption, suspension, resumption and cancellation. |
 | Secrets | Open access scope and required authorization faults. No secret provider attached. |

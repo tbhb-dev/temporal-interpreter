@@ -13,11 +13,12 @@ import (
 )
 
 type request struct {
-	Def           object
-	Input         any
-	Compat        bool
-	RetryDelivery bool
-	Resume        *checkpoint
+	Def               object
+	Input             any
+	Compat            bool
+	RetryDelivery     bool
+	SharedRetryWindow bool
+	Resume            *checkpoint
 }
 type visit struct {
 	Path       string
@@ -33,10 +34,11 @@ type result struct {
 	Visits      []visit
 }
 type machine struct {
-	ctx     workflow.Context
-	compat  bool
-	pending *checkpoint
-	waiting bool
+	ctx               workflow.Context
+	compat            bool
+	pending           *checkpoint
+	waiting           bool
+	sharedRetryWindow bool
 	result
 }
 
@@ -133,7 +135,7 @@ func interpret(ctx workflow.Context, in request) (result, error) {
 	}
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 10 * time.Second, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: attempts}})
 	mode, _ := field(in.Def, "use.evaluate.mode")
-	m := machine{ctx: ctx, compat: in.Compat || mode == "loose"}
+	m := machine{ctx: ctx, sharedRetryWindow: in.SharedRetryWindow, compat: in.Compat || mode == "loose"}
 	if err := workflow.SetQueryHandler(ctx, "waiting", func() (bool, error) { return m.waiting, nil }); err != nil {
 		return result{}, err
 	}
@@ -267,9 +269,16 @@ func (m *machine) step(task object, raw any, path string, outer object, index in
 		handler := task["catch"].(object)
 		filter, _ := field(handler, "errors.with")
 		count, _ := field(handler, "retry.limit.attempt.count")
+		var started time.Time
 		for n := 1; ; n++ {
 			m.Visits[index].Attempts = n
-			out, err = m.sequence(task["try"].([]any), input, path+"/try", vars)
+			body := func() (any, object) { return m.sequence(task["try"].([]any), input, path+"/try", vars) }
+			if n == 1 {
+				out, err = body()
+				started = workflow.Now(m.ctx)
+			} else {
+				out, err = m.timedRetry(handler, started, body)
+			}
 			if err == nil {
 				break
 			}

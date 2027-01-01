@@ -64,3 +64,37 @@ go test -run '^$' -fuzz '^FuzzGuardProof$' -fuzztime=5s -parallel=1 .
 GOMAXPROCS=2 go test -run '^$' -bench Guard -benchmem -benchtime=300ms -count=3 .
 OWS_LIVE=1 OWS_REFERENCE=1 OWS_SCHEMA=/tmp/ows-release/schema/workflow.yaml go test -race -count=1 -v .
 ```
+
+## Retry duration ambiguity
+
+[TestRetryDuration](retry_duration_test.go) uses the SDK virtual clock and scripted activities. The [v1.1.0 reference](https://github.com/open-workflow-specification/specification/blob/09ad1deea8a8bb9d34bfded261b14c054dcf92c7/dsl-reference.md#L2216-L2224) gives attempt.duration to all retries together. The [schema descriptions](https://github.com/open-workflow-specification/specification/blob/09ad1deea8a8bb9d34bfded261b14c054dcf92c7/schema/workflow.yaml#L1754-L1770) give it to each retry and reserve duration for the shared window. Neither the schema validator nor the released scenarios decide this timing question.
+
+The fixture defaults to the schema reading. SharedRetryWindow selects the reference reading in the host request. Both execute the same definition with this policy under catch, using a 503 filter. Count three allows the initial call and two retries under either count convention.
+
+```yaml
+retry:
+  delay: {seconds: 0}
+  limit:
+    attempt:
+      count: 3
+      duration: {seconds: 5}
+    duration: {seconds: 20}
+```
+
+The initial failure is immediate. Retry one takes four seconds and fails with 503. Retry two needs four more seconds to succeed. Before running the interpreter, the arithmetic oracle predicts a finish at 8 s against deadlines of min(4+5, 20) = 9 s or min(5, 20) = 5 s. The second reading leaves only one second for retry two.
+
+| Reading | Attempt / shared limits (s) | Calls started | Observed virtual time (s) | Outcome |
+| --- | --- | ---: | ---: | --- |
+| Each retry | 5 / 20 | 3 | 8 | Success |
+| All retries | 5 / 20 | 3 | 5 | Cancel retry two |
+| Each retry | 5 / 6 | 3 | 6 | Cancel retry two |
+| Each retry | 3 / 20 | 2 | 3 | Cancel retry one |
+| All retries | 9 / 20 | 3 | 8 | Success |
+
+Both principal traces contain one wrapper visit with three attempts and three lookup visits with one attempt each, all bound to petId 1. The short total control catches an implementation that resets both limits. The short attempt control catches ignoring the inner deadline. Widening the shared window reverses the failure.
+
+The experiment assumes a hard in-flight cutoff starting at the first failure. On expiry the host requests cancellation and records a synthetic timeout (408). A start-only gate could admit retry two at 4 s and let it finish under either reading. Timing ties, nonzero delays, time spent in the initial operation and whether a destination actually stops remain open. This fixture handles only the paired whole-second limits above. No CTK score includes it.
+
+```sh
+OWS_SCHEMA=/tmp/ows-release/schema/workflow.yaml go test -race -count=5 -v -run '^TestRetryDuration$' .
+```

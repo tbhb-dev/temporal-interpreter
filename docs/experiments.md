@@ -1826,3 +1826,7 @@ With replacement workers the same listen returned the original answer only when 
 [Supplemental verification](../ows/verification.md) killed two interpreter mutations. Eager binding broke false-guard passthrough. Reading one jq value hid a later error. A finite Boolean oracle agreed on 256 evaluations under a fixed input shape. Local jq and gojq differed on large-integer arithmetic and keys_unsorted. Unknown guards remain a separate category from proved type or cardinality errors.
 
 Changing the emitted data projection from .state to .other passed replay with identical terminal traces. Fresh destination writes changed from ok to different. A deployment check relying solely on replay would have missed that change. The upstream CTK matrix is unchanged.
+
+## 2027-01-01 · Does the retry clock reset?
+
+[Two readings of the Open Workflow 1.1.0 retry limit](../ows/verification.md#retry-duration-ambiguity) produced identical visit and attempt counts. With a five-second attempt window and twenty seconds overall, two four-second retries succeeded at eight seconds under the schema reading. With a shared five-second attempt window the host requested cancellation at five seconds. The difference requires an in-flight cutoff. An admission-only check would allow the second retry under both readings. This is supplemental SDK simulation.
