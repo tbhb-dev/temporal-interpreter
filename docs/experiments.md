@@ -801,3 +801,9 @@ The complete SQL pair retained expiry 11. A receipt alone returned applied with 
 [Compare an Activity retry and a workflow reset](durability.md#does-a-reset-preserve-the-operation-token)
 
 A token reservation allowed a second R8 publication after reset. Workflow ID plus step incorrectly returned R8 for a legitimate R9. A request reservation handled both schedules under the fixture's one-post rule.
+
+## 2026-12-31 · Reset left an interrupted builder reserved
+
+[Compare recovery of BuildPatch and Judge](durability.md#reset-with-a-reserved-builder-or-reviewer)
+
+Both reset points sent the interrupted reviewer to an operator. The builder either failed on the existing reservation or completed with ready false and the reservation still pending. Supplying its original token reached the interrupted-turn Question without a second launch.

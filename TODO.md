@@ -74,6 +74,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Exercise Pull and Review at the same head](docs/durability.md#pull-to-review-at-an-unchanged-head). Invalidate before reservation, coalesce causes before claim and deduplicate lost acknowledgements.
 - [x] [Reset a completed review publication](docs/durability.md#reset-a-completed-review-publication) and compare Temporal results with SQL and RustFS evidence.
 - [x] [Compare operation tokens across retry and reset](docs/durability.md#does-a-reset-preserve-the-operation-token) for the original and successor review requests.
+- [x] [Reset interrupted builder and judge turns](docs/durability.md#reset-with-a-reserved-builder-or-reviewer) and check reservations, launch counts and operator Questions.
 - [x] [Reset an approval gate](docs/durability.md#can-an-approval-cross-a-reset) and compare reapplied votes, delayed requests and run-specific delivery.
 - [x] [Reset before a completed approval Update](docs/durability.md#which-update-did-the-reset-run-apply) and compare the original receipt with the new payload.
 - [x] [Reset an inbox after partial restoration](docs/durability.md#what-survives-an-inbox-reset) and redeliver the original key against a changed payload.

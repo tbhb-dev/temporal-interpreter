@@ -899,3 +899,21 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test
 The attempt sequence was 1, 2, 1. The first two deliveries shared a token. The third used a different token at the same step. [InterpretV2](../internal/runtime/v2.go) supplies the Temporal run ID as the scope for [the step token](../internal/ir/state.go).
 
 A token distinguished executions even when the review request stayed fixed. Workflow ID and step collapsed the successor into its predecessor. Only the request key distinguished these two schedules as intended. The fixture holds repository, head, verdict and actor fixed, scripts the request number, and assumes one allowed publication per request. This does not decide whether reset should be allowed to resolve a successor. See [the separate delivery binding experiment](fault-campaign.md#can-one-retry-publish-the-next-request).
+
+## Reset with a reserved builder or reviewer
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestFactoryReset$'`. [TestFactoryReset](../cmd/server/factory_reset_test.go) runs the [factory](../examples/factory.json) and [single-reviewer graph](../examples/review.json) with the real [review transactions](../internal/review/store.go). The builder and judge callbacks cancel their store context after the reservation commits. The fixture classifies this interruption as nonretryable to leave a failed execution and a pending token. No model or workspace is involved.
+
+| Operation | Reset to task scheduling | Result in reset run | Original reservation | Operator Question |
+| --- | --- | --- | --- | --- |
+| BuildPatch | BeginV2 | Completed, Building with ready false | Pending | No |
+| BuildPatch | BuildPatch | Failed, factory effect already reserved | Pending | No |
+| BuildPatch | BuildPatch with original token supplied | Sleeping, Asking | Cleared | Yes |
+| Judge | BeginV2 | Sleeping, Asking | Retained | Yes |
+| Judge | Judge | Sleeping, Asking | Retained | Yes |
+
+Each row launched one callback across the two executions. No patch landed and no verdict counted. Sleeping runs were canceled after observing the wait.
+
+The factory read routes Building to the held end. The completed result therefore leaves an unresolved reservation. Returning directly to BuildPatch with [a different token](#does-a-reset-preserve-the-operation-token) fails its ownership check. Supplying the known original token in this one-operation fixture reused the interrupted-turn handling and produced an operator Question. The judge recognized an outstanding turn regardless of the new token. Its read route also handles Judging explicitly.
+
+Resetting a failed execution differs from the [ordinary heartbeat retry](../cmd/server/turn_timeout_test.go). The control substitutes the token captured for this exact action. It does not establish that an arbitrary pending token can be adopted, or that the first attempt can no longer return.
