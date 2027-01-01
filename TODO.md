@@ -130,6 +130,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Submit conflicting votes through the Studio API](docs/durability.md#two-successful-replies-for-one-approval) while offline and delay a decline into the next gate.
 - [x] [Buffer both a release signal and its timeout](docs/durability.md#which-clock-closes-a-selection) and delay the selecting Activity reply.
 - [x] [Queue a choice for a later wait](docs/durability.md#two-waits-sharing-the-selection-channel) and compare direct Temporal signals with Studio admission.
+- [x] [Reset to a different question at the same step](docs/durability.md#different-prompts-at-the-same-step-after-reset) and compare Studio admission, PostgreSQL, NATS and RustFS.
 - [x] [Redeliver a prior wait during a selection](docs/durability.md#can-the-same-wait-record-reopen-an-old-step) and compare status with the trace and command routes.
 - [ ] Show command receipts, stale decisions and active waits in Studio.
 

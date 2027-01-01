@@ -19,6 +19,9 @@ Each linked trial gives a reproduction command and the limits of its fixture. St
 | --- | --- |
 | Can another writer safely publish this verdict? | [Stale reads and two writers](fault-campaign.md#observations) both produced two reviews from one verdict. A [reservation without confirmation](fault-campaign.md#where-recovery-stops) also occurred with zero writes. |
 | Does the publication receipt still authorize action? | [A retained response can outlive dismissal](fault-campaign.md#how-long-must-the-destination-remember-a-review). A [queued merge](fault-campaign.md#a-merge-after-workflow-completion) can also outlive a blocked workflow. |
+| Can the operator safely retry an acknowledgement? | Compare a [rollback before retry](fault-campaign.md#an-acknowledgement-blocked-behind-a-row-lock) with [unchanged IDs after dismissal](fault-campaign.md#same-review-ids-different-approval-state). |
+| What did the last repair slot buy? | A [delayed failed attempt](afakt-pull.md#a-successful-rerun-and-an-exhausted-repair-budget) used the slot after success. A [retired reservation](afakt-pull.md#retiring-a-repair-before-preparation) counted even without a prepared result. |
+| Does this answer belong to this wait? | Compare [two buffered selections](durability.md#two-waits-sharing-the-selection-channel), [reused steps after reset](durability.md#different-prompts-at-the-same-step-after-reset) and [correct coverage with reversed destinations](verification.md#both-ends-covered-with-both-events-reversed). |
 | When is a canceled build settled? | [Worker context delivery](durability.md#a-second-heartbeat-after-closure) and [SQL write ordering](durability.md#order-a-patch-against-the-cancellation-record) give different answers. A [late repair](durability.md#can-replaying-a-canceled-object-hide-a-replacement) can hide a newer completion. |
 | Which child supplied the result? | Compare [completed child histories](durability.md#reset-a-completed-child-or-its-parent) with [a live child at reset](durability.md#reset-while-a-leaf-is-evaluating). The latest execution and the recorded completion can disagree. |
 | Which authoring errors survive export? | Compare [conflicting declarations](../authoring/README.md#two-declarations-of-the-same-wait), [typed values after save](../authoring/README.md#duplicate-names-at-the-v2-save-boundary) and [source locations](../authoring/locations/README.md). |
@@ -1076,3 +1079,9 @@ Swapping timeout for answered in one select guard preserved both terminal counts
 [Buffer a future answer on either side of the current answer](durability.md#two-waits-sharing-the-selection-channel)
 
 Studio rejected an early second answer and the workflow discarded an extra first answer. A direct step 2 signal queued before step 1 was discarded, while one queued immediately after step 1 was already available when the next wait opened. The latter and an ordinary response had identical signal steps and final output.
+
+## 2026-12-31 · One SQL step showed two different questions
+
+[Choose the other branch after resetting an active wait](durability.md#different-prompts-at-the-same-step-after-reset)
+
+The selecting row named left and the advanced row named right. Studio admitted the left-only response and refused the right-only response. A shared yes completed right. The fixture needed a direct signal to get past a stale first step. Rerunning BeginV2 instead allocated fresh steps and kept both views aligned.

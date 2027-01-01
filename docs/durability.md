@@ -1155,3 +1155,26 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestSelec
 The two direct deliveries use the Temporal client in the isolated fixture. With step 2 first, [selectEvent](../internal/runtime/scope.go) reads and discards the mismatched step, then accepts step 1. With step 1 first it returns immediately. The queued step 2 remains available when the next wait begins. Both histories contain a future answer before the first activity reply. Only one uses it.
 
 The last two rows have identical signal steps and results. Only the last row records the second answer after the second wait opened. A trace that needs to prove the answer followed the prompt must retain that ordering or establish admission at the sender. Studio did reject the premature choice here. This experiment does not include reset, rollover or a timer racing a choice.
+
+## Different prompts at the same step after reset
+
+[SelectionReset](../cmd/server/selection_reset_test.go) starts one workflow with a choice of left or right. Each branch opens a second select. Left accepts yes and leftOnly. Right accepts yes and rightOnly. Pick left through Studio and leave the prompt open. Reset this disposable execution with signal reapplication excluded. Pick right in the replacement. The definition never changes.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestSelectionReset$'
+```
+
+| Reset before | Replacement steps | Choosing right | Selecting row in PostgreSQL | Selecting event on NATS and in RustFS |
+| --- | --- | --- | --- | --- |
+| First Record | 1, 2 | Studio returned 409 for step 1. The fixture then sent right directly to the replacement | left at 2 | right at 2 |
+| BeginV2 | 3, 4 | Studio returned 200 for step 3 | right at 4 | right at 4 |
+
+The first reset reused the recorded BeginV2 offset. SQL already had a maximum step of 2, so the [selection handler](../cmd/server/v2.go) refused the replacement's first choice. The direct signal is an explicit intervention to reach the next prompt.
+
+With right waiting at step 2, submit three choices through Studio. It rejected rightOnly with 409 and accepted leftOnly with 200. The right select discarded leftOnly. Sending yes for step 2 returned 200 and completed right. With fresh steps, Studio rejected the old step 2 yes and the step 4 leftOnly, then accepted rightOnly for step 4.
+
+[Record](../internal/runtime/store.go) writes the object before inserting the event with conflict suppression. For reused step 2 the object now held right while the original selecting row still held left. Both carry a Temporal run ID. Reading the event by logical run, step and phase alone lost that distinction.
+
+The original left prompt never advanced. Its replacement inserted the first advanced event for that step. All three repetitions therefore produced a SQL trace with selecting on left and advanced on right at step 2, from different Temporal runs. For fresh step 4 both phases identified right and the replacement run.
+
+The shared yes has no prompt identity beyond the step in its HTTP body. The test cannot tell whether a person meant the old or new prompt. Fresh numbering separated these two schedules because the earlier rows survived. The experiment does not test a restored database, an in-flight write from a terminated worker or recovery of a partially executed external operation.
