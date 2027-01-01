@@ -249,3 +249,31 @@ AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -count=1 -v -run '^TestExpiry' .
 The shared Pkl edit changes a class declaration that also supplies a default. CUE separates the required label from its value in this file. Both caught a typo against a fixed declaration. Both allowed the author to change that declaration. The other files have no independent event vocabulary in this comparison.
 
 The original checker returned zero issues for every exported tree. It iterates the edges present and checks their destinations and reads. A valid target says nothing about whether the named event can occur or a required edge is absent. A host that requires answered and expired can check these keys independently of the author-editable definitions. No runtime behavior for an unhandled event was simulated.
+
+## Validate minutes before converting to seconds
+
+The [v2 compiler](../internal/ir/compile.go) accepts a select timeout of 1 through 86,400 seconds. For a whole-minute field targeting that node the range is 1 through 1,440. This is a hypothetical translation of one field. The six authoring examples have no runtime adapter.
+
+```sh
+# From authoring with the pinned external tools on PATH
+AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=1 -v -run '^Test(DeadlineNumbers|MinuteLimit)$' .
+(cd .. && go test -race -count=1 -v ./internal/ir -run '^TestWaitMinutes$')
+```
+
+All six [baseline exports](numbers_test.go) preserved 1,440 and 1,441. The shared positive-minute check accepted both. Add a bound to three templates in memory. All accepted 1,440 and rejected 1,441.
+
+- CUE's invalid bound paired the literal at waits.cue line 18 column 37 with the constraint at line 3 column 38. The default also contributed a conflict with 30.
+- Pkl underlined the value on line 18 and the predicate on line 8. Standard input appeared as repl:text. The host needs to retain the file identity.
+- Jsonnet named retry and steps and pointed to the assertion on line 2. The trace omitted the call-site literal. The assertion message needs updating when its range changes.
+- The HCL adapter supplied the exact value range on line 9, columns 35 through 39 exclusive. The host must decide whether to reject it. JSON and Dhall kept their original checks. A shared post-export diagnostic can name /steps/retry/withinMinutes. Locating the original token still requires the [source mapping work](locations/README.md).
+
+The [compiler control](../internal/ir/wait_minutes_test.go) deliberately multiplies before validating. These are separate inputs to Go using exact integers. Each column shows the resulting seconds and compiler decision.
+
+| Minutes | Signed 32-bit arithmetic | Signed 64-bit arithmetic |
+| ---: | --- | --- |
+| 1,440 | 86,400 accepted | 86,400 accepted |
+| 1,441 | 86,460 rejected | 86,460 rejected |
+| 1,073,741,829 | 300 accepted | 64,424,509,740 rejected |
+| 4,611,686,018,427,387,909 | 300 accepted | 300 accepted |
+
+The large inputs are five more than two to the power of 30 or 62. Multiplying by 60 discards the high term at the corresponding width. Jsonnet already rounded the last literal down by five during export. The other five exporters preserved it on the 64-bit test host. Check the original integer against the target range before narrowing or multiplying. Once the compiler receives 300 seconds it has no evidence of the original edit.

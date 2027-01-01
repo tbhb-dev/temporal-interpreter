@@ -1145,3 +1145,9 @@ A sequence cursor missed a late commit. Polling pending rows recovered it. A rol
 [Race two publishers through two dropped connections](fault-campaign.md#what-a-spent-retry-proves)
 
 Both POSTs ended in EOF and all four commit combinations left identical publication state while reads lagged. The losing writer and a replay of the decision added no sends. Fresh reads found zero, one or two IDs. Zero remained unresolved. The stored verdict avoided all new launches.
+
+## 2026-12-31 · A minute limit belongs before conversion
+
+[Compare the source edit with the select compiler](../authoring/README.md#validate-minutes-before-converting-to-seconds)
+
+All six examples accepted 1,441 minutes. With a tighter template, CUE and Pkl identified the edit and constraint. Jsonnet identified the assertion and field. A deliberately unchecked Go conversion wrapped oversized integers to 300 seconds, which compiled successfully. The interpreter has no such adapter.
