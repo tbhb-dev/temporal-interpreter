@@ -1274,3 +1274,9 @@ A current list contained the right approval. A summary before the marker split b
 [Switch publication keys between reservation and POST](fault-campaign.md#a-reservation-made-before-the-format-switch)
 
 When a summary writer reserved first, mapping future inserts to the plain key let the other publisher send. The first writer’s receipt went to the new key too. Both IDs appeared together beside an empty old reservation. Moving the existing row during the pause preserved the single send.
+
+## 2026-12-31 · A publisher queued during a key change
+
+[Confirm the writer is blocked before releasing the SQL transaction](fault-campaign.md#queue-a-second-writer-during-the-switch)
+
+Committing the mapping and row move together kept one review in both writer orders. Rolling back let both post. The corrected probe required a waiting publication table lock and a matching blocking PID before proceeding.

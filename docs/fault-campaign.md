@@ -788,3 +788,15 @@ A private BEFORE INSERT trigger maps the exact summary spelling to the plain mar
 The order-sensitive case left three facts that look inconsistent in isolation. The second writer committed ID 1 under the plain key. The first then committed ID 2, and its receipt merge now went to that same plain key. The old summary reservation remained empty even though both writes succeeded. A query for pending rows alone would find the wrong recovery candidate.
 
 Moving the only reservation before the second writer arrived kept the existing claim effective. This fixture provides a pause with no competing SQL during the move. It does not handle two populated keys, queued legacy writes after removing the trigger, or the policy for merging two different payloads. It is a counterexample to relying on a change to future inserts alone.
+
+### Queue a second writer during the switch
+
+The [same test](../cmd/server/review_render_test.go) also opens a transaction, installs the mapping trigger and starts the second publisher on a different connection. Wait for an ungranted RowExclusiveLock on the publication table whose blocking PIDs include the switching transaction. Only then move the reservation and commit or roll back. Release the original POST after the competing caller returns.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewRenderingCutover$/^(plain|summary)$/^(commit|rollback)$'
+```
+
+In all six commits the waiting caller returned unresolved. The original publisher committed the only review. All six rollbacks restored separate keys and both publishers posted. In the plain-first order the queued summary writer needed the new mapping. In the summary-first order the queued plain writer needed the earlier reservation to move. Both controls used a current empty list and exactly one reservation at switch time.
+
+The first probe polled pg_stat_activity from the open switching transaction and timed out without confirming the blocked writer. Those trials supply no outcome evidence. Checking pg_locks for the specific table, lock mode and blocking PID observed the wait in both orders. The test measures ordering only. Holding a table lock during a migration has an availability cost this fixture does not quantify.

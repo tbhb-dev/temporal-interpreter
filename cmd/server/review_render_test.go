@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/tbhb-dev/simhub"
 )
@@ -126,7 +128,7 @@ func TestReviewRenderingCutover(t *testing.T) {
 		if first == summary {
 			second, label = plain, "summary"
 		}
-		for _, mode := range []string{"separate", "early", "late", "move"} {
+		for _, mode := range []string{"separate", "early", "late", "move", "commit", "rollback"} {
 			t.Run(label+"/"+mode, func(t *testing.T) {
 				l := newLab(t)
 				seedPublication(l, true)
@@ -136,16 +138,14 @@ func TestReviewRenderingCutover(t *testing.T) {
 				}
 				srv := httptest.NewServer(h)
 				t.Cleanup(srv.Close)
-				install := func() {
-					l.exec(`CREATE FUNCTION map_rendering() RETURNS trigger LANGUAGE plpgsql AS $$
+				const install = `CREATE FUNCTION map_rendering() RETURNS trigger LANGUAGE plpgsql AS $$
  BEGIN
  IF NEW.intent=E'Review complete.\n\nR8.1/fixture/approved' THEN NEW.intent='R8.1/fixture/approved'; END IF;
  RETURN NEW;
  END $$;
- CREATE TRIGGER map_rendering BEFORE INSERT ON publication FOR EACH ROW EXECUTE FUNCTION map_rendering()`)
-				}
+ CREATE TRIGGER map_rendering BEFORE INSERT ON publication FOR EACH ROW EXECUTE FUNCTION map_rendering()`
 				if mode == "early" {
-					install()
+					l.exec(install)
 				}
 				a := reviewPublisher{db: l.DB, url: srv.URL + fixturePull + "/reviews", reserve: true, retainIDs: true}
 				b := reviewPublisher{db: l.DB, url: a.url, reserve: true, retainIDs: true}
@@ -163,10 +163,14 @@ func TestReviewRenderingCutover(t *testing.T) {
 						return
 					}
 					if mode == "late" || mode == "move" {
-						install()
+						l.exec(install)
 					}
 					if mode == "move" {
 						l.exec("UPDATE publication SET intent=$1 WHERE intent=$2", plain, summary)
+					}
+					if mode == "commit" || mode == "rollback" {
+						other = queueRenderingWriter(t, l, install, &b, second, plain, summary, mode == "commit")
+						return
 					}
 					other = issue(&b, second)
 				}
@@ -180,7 +184,7 @@ func TestReviewRenderingCutover(t *testing.T) {
 				reviews := h.Snapshot().Truth.Reviews[7]
 				t.Logf("original=%s other=%s writes=%d rows=%d empty=%d plain=%s", original, other, len(reviews), rows, empty, evidence)
 				switch {
-				case mode == "separate":
+				case mode == "separate" || mode == "rollback":
 					if original != "posted" || other != "posted" || len(reviews) != 2 || rows != 2 || empty != 0 || reviews[0].Body != second || reviews[1].Body != first {
 						t.Fatal(reviews)
 					}
@@ -196,4 +200,61 @@ func TestReviewRenderingCutover(t *testing.T) {
 			})
 		}
 	}
+}
+
+// CREATE TRIGGER holds a table lock. Observe the waiting publisher before
+// moving the key, then release the transaction by commit or rollback.
+func queueRenderingWriter(t *testing.T, l *lab, install string, p *reviewPublisher, key, plain, summary string, commit bool) string {
+	t.Helper()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, err := l.DB.BeginTx(l.ctx, nil)
+	must(err)
+	defer tx.Rollback()
+	_, err = tx.ExecContext(l.ctx, install)
+	must(err)
+	var pid int
+	must(tx.QueryRowContext(l.ctx, "SELECT pg_backend_pid()").Scan(&pid))
+	type outcome struct {
+		phase string
+		err   error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		r, err := p.publish(l.ctx, key)
+		phase, _ := r.Value.Data["phase"].(string)
+		done <- outcome{phase, err}
+	}()
+	// Inspect this table's lock queue directly. The blocked session
+	// can open after the transaction holding the lock has started.
+	ctx, cancel := context.WithTimeout(l.ctx, 6*time.Second)
+	defer cancel()
+	for {
+		var waiting bool
+		must(tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM pg_locks
+ WHERE relation='publication'::regclass AND NOT granted AND mode='RowExclusiveLock'
+ AND $1=ANY(pg_blocking_pids(pid)))`, pid).Scan(&waiting))
+		if waiting {
+			break
+		}
+		select {
+		case result := <-done:
+			t.Fatalf("publisher returned without blocking: %s %v", result.phase, result.err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	_, err = tx.ExecContext(l.ctx, "UPDATE publication SET intent=$1 WHERE intent=$2", plain, summary)
+	must(err)
+	if commit {
+		must(tx.Commit())
+	} else {
+		must(tx.Rollback())
+	}
+	result := <-done
+	must(result.err)
+	return result.phase
 }
