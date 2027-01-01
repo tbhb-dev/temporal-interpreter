@@ -1274,3 +1274,23 @@ In the second row the intermediate retry failed with stale panel reservation. Th
 All twelve schedules ran the callback once. Each ended Outdated at version 8 with counted false. The duplicate version event changed nothing and the server scan still selected the review, including after a late approval. Compare the [single Judge result that cleared the flag](#which-late-result-clears-the-version-wake). A returned approval from an old seat can coexist with retirement. A pending marker can outlive its owner.
 
 This test uses the store and server query directly with a running database row. The runner cancels its caller context in the cancellation case. There is no live worker, replacement vote for version 8 or measurement of wake delivery.
+
+## A dirty review that the sweep skips
+
+[ReviewSeatWorkflow](../cmd/server/review_seat_workflow_test.go) runs the [panel graph](../examples/panel.json) on Temporal. Pause the agy callback after reservation. Submit version 8 while it is judging version 7. Release the callback with an approval. Vary whether the database saves that answer and whether the activity returns it. Submit the same version event again after the workflow ends and inspect the [server query](../cmd/server/v2.go).
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewSeatWorkflow$'
+```
+
+| Fault | Seat attempts | Stored seat | Run | Dirty | Selected by sweep |
+| --- | ---: | --- | --- | --- | --- |
+| None | 1 | approve | completed | no | no |
+| Return error after commit | 2 | approve | completed | no | no |
+| Reject final vote in PostgreSQL | 2 | pending | failed | yes | no |
+
+The target callback ran once in each case. Every review ended Outdated. The first two runs read back version 8 and completed uncounted. When the final save failed, the retry hit [stale panel reservation](#retire-a-reserved-panel-seat). The fork failed. The version event was already recorded and replay returned false. The dirty flag survived, but the query excludes failed runs. A scan with no matches therefore covers two very different outcomes.
+
+**Recovery control.** Remove the temporary constraint and explicitly signal with start on the isolated queue using the same ID, definition and input. A different Temporal run completed Outdated at version 8 and cleared dirty without another seat attempt. The old seat stayed pending. This demonstrates what a fresh read accomplished. It does not establish that every failed workflow should be restarted or that a pending historical seat needs a new turn.
+
+The worker uses test callbacks and the real review store. The save fault is a check constraint on the last seat’s approval. The lost reply is a retryable activity error. The test executes the sweep query directly, without the periodic dispatcher or an operator UI.

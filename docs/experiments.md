@@ -1182,3 +1182,9 @@ A failed final save left the seat pending. Redelivery settled it unavailable wit
 [Retire a panel while its reviewer is running](durability.md#retire-a-reserved-panel-seat)
 
 Version 8 invalidated the sequence of a pending version 7 seat. A retry failed until the original approval arrived, then returned that approval. Canceling the first caller left the seat pending through two retries. Every review remained Outdated, uncounted and eligible for wake.
+
+## 2026-12-31 · A failed panel kept a wake that the sweep skipped
+
+[Compare a lost save with a lost activity reply after retirement](durability.md#a-dirty-review-that-the-sweep-skips)
+
+Both faults took two seat attempts and one callback. The failed save left a pending seat and a dirty review under a failed run. The sweep excluded it. A fresh run completed Outdated and cleared the wake without revisiting the seat. The lost reply recovered automatically.
