@@ -1116,3 +1116,20 @@ Both early parent resets started a new execution under the same child workflow I
 [RecordPartition](../internal/runtime/hierarchy.go) only replaces a running row. All six schedules left **both SQL rows at 7 with the original run IDs**. Following the latest child by workflow ID can disagree with the parent's input. Following the terminal SQL rows can disagree with the reset parent's output. To explain a particular total, inspect that parent's history and follow the exact child execution it consumed.
 
 The paired reset also removes one possible explanation for the mismatch. The second reduction began after the new leaf had finished. It still reduced 7. The test verifies exactly one completed child in the selected parent history and matches its run ID to the original leaf in this schedule.
+
+## Reset while a leaf is evaluating
+
+[ActivePartitionReset](../cmd/server/active_partition_test.go) holds the first map Activity before evaluation. Wait for the parent's workflow task following ChildWorkflowExecutionStarted. Choose between that task and the earlier one that issued the child start. The child ID and the outstanding work are identical in both schedules.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -v -count=5 ./cmd/server -run '^TestActivePartitionReset$'
+```
+
+| Reset task | Replacement parent | Original leaf before release | SQL root / leaf after release |
+| --- | --- | --- | --- |
+| Issues start | ChildWorkflowExecutionAlreadyStartedError | Running after parent failure | failed / completed |
+| Acknowledges start | Completed with total 7 | Running | completed / completed |
+
+The original parent was terminated in both cases. For the earlier reset we waited for replacement failure and checked the original leaf was still running in Temporal and SQL before releasing its Activity. The later reset consumed that same leaf. Each case ended with one evaluation, the original leaf execution still current, and a root row naming the replacement. Unlike the [completed tree trial](#reset-a-completed-child-or-its-parent), both partition rows were still writable at reset.
+
+[Child options](../internal/runtime/hierarchy.go) request termination on parent close and wait for cancellation. In this local reset schedule a failed replacement still left live child work. The experiment checks the interval until explicit release. It does not establish how long an unattended leaf would survive.

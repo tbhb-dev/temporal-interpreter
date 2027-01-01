@@ -84,6 +84,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Replay a missing cancellation](docs/durability.md#can-replaying-a-canceled-object-hide-a-replacement) across replacement startup and check eligibility of the next answer.
 - [x] [Drain queued wakes after cancellation repair](docs/durability.md#can-a-queued-wake-cross-repaired-cancellation) and count the resulting Temporal runs.
 - [x] [Reset a completed child or its parent](docs/durability.md#reset-a-completed-child-or-its-parent) and compare consumed results with latest executions and stored rows.
+- [x] [Reset around a live child start](docs/durability.md#reset-while-a-leaf-is-evaluating) and check whether work outlives the replacement.
 - [x] [Return a patch after active reset](docs/durability.md#can-the-terminated-builder-still-save-a-patch) and verify the old execution is terminated before the write.
 - [x] [Advance the subject during a reserved turn](docs/durability.md#which-late-result-clears-the-version-wake) and compare recovery eligibility and verdict attribution.
 - [x] [Answer a Question after its Review becomes outdated](docs/durability.md#the-question-that-outlived-its-review) and compare exact and changed prompts.

@@ -879,3 +879,9 @@ After the cancellation row recovered, a fresh scan did nothing. Three already el
 [Reset a completed child or its parent](durability.md#reset-a-completed-child-or-its-parent)
 
 An injected second leaf response of 8 reached the reducer only when the parent reset before child dispatch. A leaf-only reset left the parent at 7 even while the reducer reply was paused. Resetting the leaf first and then rerunning the reducer also produced 7. Both terminal partition rows still described the original executions in all six schedules.
+
+## 2026-12-31 · A failed reset left the leaf running
+
+[Reset while a leaf is evaluating](durability.md#reset-while-a-leaf-is-evaluating)
+
+Reset before child dispatch collided with the live child ID. The replacement failed while the leaf remained running and could finish. Retaining the start let the replacement use that result. Both schedules evaluated the leaf once.
