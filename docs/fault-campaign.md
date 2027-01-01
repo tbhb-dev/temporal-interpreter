@@ -676,3 +676,24 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestRevie
 | Intent and sorted evidence IDs | {1,2} → {1,2,5} |
 
 A last-arrival display on the first stream shrinks the evidence. Intent alone suppresses the change. Exact sets work here because each notice reports IDs only. [Approval state can change under identical IDs](#same-review-ids-different-approval-state). Even exact deduplication cannot order two previously unseen sets. The test models crashes with rollback and keeps locks across delivery to expose the boundary. It measures neither network failures nor long-lived lock cost.
+
+## What a spent retry proves
+
+[ReviewSpent](../cmd/server/review_spent_test.go) starts with a stored R8.1 approval and freezes the empty review list. A loopback HTTP handler drains a POST or commits it in SimHub and discards the response. In either case it closes the connection. Apply the [one-use resend decision](#can-an-operator-safely-authorize-a-resend) after the first disconnect. Release two competing publishers only once both have read the empty list.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewSpent$'
+```
+
+Every schedule returned EOF on the original call. One competing caller got EOF, the other unresolved. Reapplying the decision touched zero rows. Another stale lookup returned unresolved. PostgreSQL showed retry consumed, receipt zero and empty evidence.
+
+| Original committed | Retry committed | Reviews | After refreshing reads |
+| --- | --- | ---: | --- |
+| No | No | 0 | unresolved |
+| No | Yes | 1 | posted |
+| Yes | No | 1 | posted |
+| Yes | Yes | 2 | conflict |
+
+All twelve runs made exactly two POST attempts and zero model launches. The grant bounded dispatch. It gave no lower bound on commits. Reconciliation recovered the visible IDs without a third POST. The empty case stayed unresolved even after sync. Only the harness knew both requests were finished. An empty list alone cannot rule out a [late first write](#can-an-operator-safely-authorize-a-resend).
+
+These are direct publisher calls with real PostgreSQL transactions. The observation comparison covers caller outcomes and publication state. The fixture can inspect hidden commits and the simulated forge log. No Temporal worker or real forge participated.

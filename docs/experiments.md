@@ -1139,3 +1139,9 @@ A five-second wait hid the difference between no signal and a signal at six seco
 [Follow conflict notices through commit and rollback](fault-campaign.md#dispatch-notices-across-a-commit-gap)
 
 A sequence cursor missed a late commit. Polling pending rows recovered it. A rollback after delivery put {1,2} back in flight while {1,2,5} passed it. Keeping one receipt per intent hid review 5. Keeping one per intent and evidence set preserved both observations and suppressed the replay.
+
+## 2026-12-31 · One retry grant left zero to two reviews
+
+[Race two publishers through two dropped connections](fault-campaign.md#what-a-spent-retry-proves)
+
+Both POSTs ended in EOF and all four commit combinations left identical publication state while reads lagged. The losing writer and a replay of the decision added no sends. Fresh reads found zero, one or two IDs. Zero remained unresolved. The stored verdict avoided all new launches.
