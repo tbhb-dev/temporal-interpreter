@@ -1046,3 +1046,9 @@ The test-only retirement left no pending work when a later review requested chan
 [Withdraw a job before claim, build, review or publication](afakt-pull.md#when-does-delivery-need-the-failed-job)
 
 Hiding the failed job before claim left a review objection but no delivery proposal. Hiding it after claim still allowed SQL publication intent with fixture approvals. A changed owner generation stopped that transition. No external action was attempted.
+
+## 2026-12-31 · Recover a receipt while approval is blocked
+
+[Open a finding after the resend grant](fault-campaign.md#a-new-finding-after-the-resend-grant)
+
+Binding the old intent with a live retry grant let the publisher send a first approval or a duplicate while Pull refused to record approval. Checking the current request first also prevented receipt discovery. A read-only pass recovered visible evidence and spent no grant.

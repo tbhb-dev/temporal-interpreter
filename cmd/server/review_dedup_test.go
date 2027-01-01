@@ -314,7 +314,7 @@ func startPublisher(l *lab, pub *reviewPublisher, stored bool) func() client.Wor
 	return startPublication(l, pub.invoke, stored)
 }
 
-func startPublication(l *lab, op runtime.Operation, stored bool) func() client.WorkflowRun {
+func seedPublication(l *lab, stored bool) {
 	t := l.t
 	s := subject{campaignHead, 8, 1}
 	r := reviewRequest{ID: 8, Revision: 1, Subject: s, Claimed: true, Causes: []string{"initial"}}
@@ -328,6 +328,10 @@ func startPublication(l *lab, op runtime.Operation, stored bool) func() client.W
 	l.exec("CREATE TABLE subject_fixture(state jsonb)")
 	l.exec("INSERT INTO subject_fixture VALUES($1)", raw)
 	l.exec("CREATE TABLE publication(intent text PRIMARY KEY, receipt bigint NOT NULL DEFAULT 0, decision text, consumed boolean NOT NULL DEFAULT false, evidence bigint[] NOT NULL DEFAULT '{}')")
+}
+
+func startPublication(l *lab, op runtime.Operation, stored bool) func() client.WorkflowRun {
+	seedPublication(l, stored)
 	types := ir.Types{"Key": {Record: ir.Fields{"id": "string"}}, "State": {Record: ir.Fields{"phase": "string", "review": "int"}}}
 	l.register("PostReview", types, "Key", ir.ExternalEffect, op)
 	graph, rev, _ := l.prepareGraph("post-review", l.queue)
@@ -339,7 +343,7 @@ func startPublication(l *lab, op runtime.Operation, stored bool) func() client.W
 		graph.Input = ir.Value{Tag: "Key", Data: map[string]any{"id": graph.ID}}
 		data, err := json.Marshal(graph.Input)
 		if err != nil {
-			t.Fatal(err)
+			l.t.Fatal(err)
 		}
 		l.exec("INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", graph.ID, rev, data)
 		return l.wake(graph)

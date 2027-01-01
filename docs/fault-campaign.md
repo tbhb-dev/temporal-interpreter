@@ -611,3 +611,27 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestRevie
 Before retry, commit left the new notice alone and rollback left both notices. Three runs agreed. The first statement's snapshot excluded the later insert. The retry saw both rows. A committed command receipt prevented a second application. Rollback removed that receipt, so the first **successful** application could acknowledge evidence outside the operator's view. Matching the observed set constrained that first application too.
 
 This private schema isolates SQL effects. It assumes a single command payload and stable IDs. It does not simulate HTTP delivery or resolve [changes to the same reviews](#same-review-ids-different-approval-state).
+
+## A new finding after the resend grant
+
+[ReviewBlocker](../cmd/server/review_blocker_test.go) keeps the head, plan and claimed request R8.1 fixed. Start with a stored approval and a durable publication reservation. Interrupt before send or lose a committed POST reply. Record a fixture retry grant, then open finding F2 before using it. Expect no new approval writes while the finding is open. Try three paths.
+
+- **Current** calls the normal fixture operation. It checks eligibility before even listing reviews.
+- **Bound** calls the [original intent publisher](#can-one-retry-publish-the-next-request) directly. This time it has an unspent retry grant.
+- **Observe** lists reviews and merges matching IDs only. It cannot send a POST.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewBlocker$'
+```
+
+Each cell shows new writes during recovery, locally recorded IDs immediately afterwards and IDs after a synchronized observation with F2 still open.
+
+| Prior outcome | Current | Bound | Observe |
+| --- | --- | --- | --- |
+| Interrupted before POST | 0, {} → {} | 1, {1} → {1} | 0, {} → {} |
+| Lost reply, visible review | 0, {} → {1} | 0, {1} → {1} | 0, {1} → {1} |
+| Lost reply, hidden review | 0, {} → {1} | 1, {2} → {1,2} | 0, {} → {1} |
+
+Only the two new writes consumed the grant. In all nine cases the pull refused RecordApproval and the scripted reviewer launch count stayed zero. Binding the retry to R8 prevented changing requests. It did not establish that R8 was still eligible to send. Checking eligibility before every read also delayed discovery of a visible receipt.
+
+Three repetitions used the Go adapter directly with PostgreSQL and SimHub. The observer assumes a complete list after synchronization. An empty read alone cannot establish whether the original writer stopped. No retry expiration or grant revocation was modeled here.
