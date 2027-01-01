@@ -1115,3 +1115,9 @@ Dhall's Go file decoder selected a working-directory policy. Passing the entry p
 [Replace the Jsonnet VM or the importer](../authoring/locations/README.md#jsonnet-also-remembers-a-missing-file)
 
 A new VM with the old FileImporter still reported a missing file after creation and an old route after an edit. The original VM picked up both changes with a fresh importer. The same displayed filename on an anonymous snippet did not establish a relative import base.
+
+## 2026-12-31 · A leading underscore hid one wait
+
+[Rename retry and locate its shared route](../authoring/locations/README.md#a-wait-disappears-after-a-rename)
+
+The unquoted CUE label _retry disappeared on export without a workflow diagnostic. Quoting preserved the tree. A dotted lookup still returned an error with Exists true. Explicit string selectors recovered the shared literal. The other five formats preserved the renamed tree.

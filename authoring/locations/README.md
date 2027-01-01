@@ -134,3 +134,24 @@ Run from authoring. With go-jsonnet v0.22.0, the following results depended on t
 The old importer retained both a successful lookup and a miss. For these edits, replacing the importer was sufficient on the original VM. A new VM with the old importer still served the earlier revision.
 
 A separate fresh EvaluateAnonymousSnippet call with the same absolute name and source failed to resolve the relative import. Its diagnostic displayed waits.jsonnet:1:14–39. The displayed filename gives an error location without establishing the import base. The [in-memory fixture](../editor_test.go) instead maps the import name explicitly. These are local tests with fixed source files, no search path additions and no network imports.
+
+## A wait disappears after a rename
+
+[WaitLabel and GeneratedLabel](../labels_test.go) rename retry to _retry. A leading underscore is allowed by the v2 [identifier expression](../../internal/ir/types.go) used for [node IDs](../../internal/ir/compile.go). The two-wait fixture represents steps as object keys. This checks the authoring step before any conversion to nodes.
+
+```sh
+AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^Test(Wait|Generated)Label$' .
+```
+
+Run from authoring with the pinned CLIs. Compare the complete exported tree to JSON after changing only the name.
+
+| Source edit | Result |
+| --- | --- |
+| JSON, Jsonnet, HCL, Pkl and Dhall | Kept both waits and matched the renamed control |
+| CUE field `_retry: review & {withinMinutes: 5}` | Valid export, exactly the renamed wait absent |
+| CUE field `"_retry": review & {withinMinutes: 5}` | Matched the renamed control |
+| CUE comprehension over the renamed string with a quoted interpolated key | Kept both generated waits. The field position was generated.cue:10:9 |
+
+The unquoted CUE label is hidden. The common checker reported no issues because no other step refers to retry in this fragment. Checking only diagnostics would miss the deletion.
+
+A second trap survives quoting. Looking up the visible key by parsing `steps._retry.on.expired` produced a hidden-label error with Exists still true. Check Err and construct the path from string selectors. Using cue.MakePath with cue.Str for each component recovered escalate and its original waits.cue:16:22 location. This one label illustrates a mismatch between a workflow name, a source identifier and a lookup expression. It does not establish a naming convention for afakt.
