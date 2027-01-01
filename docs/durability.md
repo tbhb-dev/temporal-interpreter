@@ -1342,3 +1342,26 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestRevie
 All six runs returned Asking from both store calls, logged one sleep and one resume, and finished Outdated with three seat callbacks. Both parent and Question qualified for dispatch after the change, including at TimerStarted in the late case. Only the Question qualified after the parent finished. An early wake worked even though it preceded the retry. A sleeping event alone says nothing about how long the parent waited.
 
 Here the retry finds a receipt for the Question itself. There is no intervening sequence check before sleep. Reconsidering the parent still leaves a separately dispatchable request for version 7. We deliberately left the Question worker off. See [the later answer experiment](#the-question-that-outlived-its-review) for what can happen when one starts.
+
+## The answer after TimerFired
+
+Run [TestReminderDelivery](../cmd/server/reminder_delivery_test.go) on the local stack.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReminderDelivery$'
+```
+
+Seed a reserved operator Question as sent with a deadline five seconds ahead. Observe TimerFired in Temporal history before submitting a valid local answer. Pause the first Remind activity before it enters the store or after its transaction commits. In both cases deliver the answer during the pause, then release the activity and lose its reply through a retryable error.
+
+Compare dispatching the answer wake immediately with omitting it and replaying the identical answer through the HTTP handler. The periodic dispatcher is off. In the last case wait for a second timer and check the pending row before invoking the server's wake path once.
+
+| Answer committed | Wake handling | Superseded reminder attempts | Reminders saved | Sleep records | Recovery |
+| --- | --- | ---: | ---: | ---: | --- |
+| Before reminder | immediate | 2 | 0 | 1 | reread |
+| Before reminder | duplicate HTTP delivery | 2 | 0 | 1 | reread |
+| After reminder | immediate | 0 | 1 | 2 | buffered signal |
+| After reminder | duplicate HTTP delivery | 0 | 1 | 2 | explicit dispatch |
+
+All twelve runs took two Remind attempts and settled approve once. A fired timer made the reminder eligible. The answer could still invalidate the operation by advancing the sequence. After the reminder committed, the retry found a receipt with the next deadline. The graph entered sleep again even though the answer was already stored.
+
+Both duplicate deliveries returned HTTP 200 with `accepted=false`. In the last case history showed two timer starts and only the startup signal. The Question was dirty with a pending candidate. A dispatch through the pending scan resumed it. This distinguishes acknowledgement of a replay from recovery of the missing wake. We did not wait out the second deadline. The reminder is a recorded state transition with no external notification.

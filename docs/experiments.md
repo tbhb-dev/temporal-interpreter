@@ -23,6 +23,7 @@ Each linked trial gives a reproduction command and the limits of its fixture. St
 | Does the publication receipt still authorize action? | [A retained response can outlive dismissal](fault-campaign.md#how-long-must-the-destination-remember-a-review). A [queued merge](fault-campaign.md#a-merge-after-workflow-completion) can also outlive a blocked workflow. |
 | Can the operator safely retry an acknowledgement? | Compare a [rollback before retry](fault-campaign.md#an-acknowledgement-blocked-behind-a-row-lock) with [unchanged IDs after dismissal](fault-campaign.md#same-review-ids-different-approval-state). |
 | What did the last repair slot buy? | A [delayed failed attempt](afakt-pull.md#a-successful-rerun-and-an-exhausted-repair-budget) used the slot after success. A [retired reservation](afakt-pull.md#retiring-a-repair-before-preparation) counted even without a prepared result. |
+| Is the wait still active? | [Identical sleeping responses](studio.md#one-sleeping-response-for-three-timer-states) span three timer states. [A late answer](durability.md#the-answer-after-timerfired) can still supersede a reminder after the timer fires. |
 | Does this answer belong to this wait? | Compare [two buffered selections](durability.md#two-waits-sharing-the-selection-channel), [reused steps after reset](durability.md#different-prompts-at-the-same-step-after-reset) and [correct coverage with reversed destinations](verification.md#both-ends-covered-with-both-events-reversed). |
 | When is a canceled build settled? | [Worker context delivery](durability.md#a-second-heartbeat-after-closure) and [SQL write ordering](durability.md#order-a-patch-against-the-cancellation-record) give different answers. A [late repair](durability.md#can-replaying-a-canceled-object-hide-a-replacement) can hide a newer completion. |
 | Which child supplied the result? | Compare [completed child histories](durability.md#reset-a-completed-child-or-its-parent) with [a live child at reset](durability.md#reset-while-a-leaf-is-evaluating). The latest execution and the recorded completion can disagree. |
@@ -1310,3 +1311,9 @@ Changing the head withdrew the first pending answer. A correction submitted even
 [Compare the full Studio run response against Temporal history](studio.md#one-sleeping-response-for-three-timer-states)
 
 The API returned identical bytes before timer creation, while outstanding and after cancellation. The panel's buffered wake started and canceled its timer in a single workflow task. A later wake used two tasks. Both recorded one sleep and one resume.
+
+## 2026-12-31 · A timer fired before an answer
+
+[Lose a reminder reply and the answer wake](durability.md#the-answer-after-timerfired)
+
+An answer before the reminder transaction superseded both attempts even after TimerFired. After commit the cached reminder put the graph back to sleep. Repeating the answer through HTTP acknowledged a duplicate. The dirty row still needed dispatch.
