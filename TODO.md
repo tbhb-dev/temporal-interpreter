@@ -68,6 +68,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Change review request during a publication retry](docs/fault-campaign.md#can-one-retry-publish-the-next-request) and compare receipt ownership under fresh and stale reads.
 - [x] [Reverse same-head review commit order](docs/fault-campaign.md#does-a-higher-review-id-identify-the-current-request) and compare highest ID with current request identity.
 - [x] [Submit opposite verdicts for one review request](docs/fault-campaign.md#what-if-the-same-request-carries-opposite-verdicts) and verify the replayed response as well as the write count.
+- [x] [Overlap two dispatchers on one duplicate job](docs/afakt-pull.md#one-inbox-row-and-two-owner-changes) and compare a stale first lookup with a stale second writer.
 - [x] [Exercise Pull and Review at the same head](docs/durability.md#pull-to-review-at-an-unchanged-head). Invalidate before reservation, coalesce causes before claim and deduplicate lost acknowledgements.
 - [x] [Recover a claimed review](docs/durability.md#recovering-a-claimed-review). Kill the worker on either side of commit and Temporal acceptance, terminate Pull and race two submissions.
 - [x] [Supersede a claimed review during recovery](docs/durability.md#when-a-review-becomes-outdated-during-recovery). Retire the delayed review without a scripted launch or fix charge. Resume Pull against the current request.

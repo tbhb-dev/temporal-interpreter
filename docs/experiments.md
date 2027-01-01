@@ -687,3 +687,9 @@ Rewind C to A while preserving the receipt. Repeating the same atomic push moved
 [Reorder delivery finalization and CI observations](afakt-pull.md#which-publication-does-a-ci-job-confirm)
 
 Finalizing an uncertain push first could leave the matching job in the inbox without a CI receipt. Job first produced ci_success even after an uncertain finalizer. With two publishing generations naming the same candidate, one job supplied both receipts. Commit evidence alone could not identify a particular push.
+
+## 2026-12-31 · Two deliveries, one inbox event and a stale owner
+
+[Race dispatchers on a duplicate job](afakt-pull.md#one-inbox-row-and-two-owner-changes)
+
+A second dispatcher moved the owner from B/2 back to A/3 while the only inbox event still described B/2. The owner treated that failure as superseded. Serializing before checking for duplicates kept B. In a separate serial trial, a stale first read survived two fresh duplicate lookups. A distinct job restored B.

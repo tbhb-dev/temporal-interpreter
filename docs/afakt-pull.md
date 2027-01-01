@@ -315,3 +315,25 @@ The job transaction considers publishing and published rows. It skips blocked an
 Advance A → C → A with distinct push observations. Seed another publishing record at generation three. Observe the same job on C, now the open head again. If both repairs named C, both acquired ci_success with the same job ID. If the second named D, only the first acquired the receipt and the second remained publishing. The predicate matches owner and candidate commit across generations.
 
 That is useful evidence about the tested commit. It cannot identify the writer that put C on the branch. The fixture explicitly supplies both publishing rows and does not show that normal builders regenerate an identical commit, or that any decision used a stale receipt.
+
+## One inbox row and two owner changes
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestDuplicateDispatch$'`. The [dispatcher fixture](../cmd/server/duplicate_dispatch_test.go) uses real PostgreSQL transactions, [dispatchPull](../cmd/server/pulls.go), [Enqueue](../internal/pull/inbox.go) and NextPull. Inject normalized deliveries with different IDs for one required job failure on B, observation job/42. Supply the pull snapshots at lookup. The current host starts one ordered dispatcher. Overlapping two calls tests a possible second dispatcher.
+
+1. Start with an existing owner on A at generation 1 except in the new-owner control. Allocate a lower delivery sequence and hold that insertion uncommitted. Commit the higher sequence.
+2. Dispatch the visible higher sequence. In overlap cases, block its final delivery update after Enqueue. Commit the lower insertion. A second dispatcher can now lock that different row. Verify in PostgreSQL that it waits on the first dispatcher before releasing the first.
+3. Inspect the durable state after both deliveries finish. Submit a third delivery of job/42 with a current B lookup, then call NextPull. In the two cases ending on A, also submit a distinct job/43 on B.
+
+| Dispatcher schedule | Lookup order | Only inbox input and generation | Owner after two deliveries | job/42 after third lookup |
+| --- | --- | --- | --- | --- |
+| Serial | B, A | B/2 | B/2 | Current |
+| Serial, stale first | A, B | A/1 | A/1 | Same generation, checked B against A |
+| Overlap | B, A | B/2 | A/3 | Superseded |
+| Overlap, lock existing owner first | B, A | B/2 | B/2 | Current |
+| Overlap, new owner | B, A | B/1 | B/1 | Current |
+
+The second dispatcher can pass the duplicate check before the first commits. It then waits on the owner upsert. After release it changes B back to A and the inbox uniqueness constraint suppresses its row. Both deliveries finish. NextPull classifies the single surviving job as superseded. With a new owner, the conflicting run insertion already serialized the transactions before the duplicate check. A test-only trigger locking an existing owner before that check also kept B.
+
+The same-key third lookup left every owner unchanged. A distinct observation restored B at generation 2 in the stale-first case and generation 4 in the overlapping case. The original job then remained superseded in each. Deduplicating a delivery and deciding when to reconcile a fresh snapshot are separate concerns. Serialization alone cannot fix a stale first lookup.
+
+Five repetitions per schedule. The original harness tried adding its barrier trigger after opening an insertion on the same table, blocking setup. The fixture installs that trigger before opening either transaction. The checks stop at NextPull and exclude repair dispatch, webhook parsing and real GitHub reads.
