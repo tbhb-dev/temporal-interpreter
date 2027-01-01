@@ -19,8 +19,17 @@ import (
 // Reset while the left prompt is open. Choose right in the replacement.
 // Both prompts support yes, but each also has one distinct answer.
 func TestSelectionReset(t *testing.T) {
-	for _, target := range []string{"Record", "BeginV2"} {
-		t.Run(target, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, target    string
+		retained, first int
+	}{
+		{"Record", "Record", 2, 1},
+		{"BeginV2", "BeginV2", 2, 3},
+		{"partial", "BeginV2", 1, 2},
+		{"empty", "BeginV2", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target, first := tc.target, tc.first
 			l := newLab(t)
 			must := func(err error) {
 				t.Helper()
@@ -43,22 +52,29 @@ func TestSelectionReset(t *testing.T) {
 			l.start()
 			run, err := l.temporal.ExecuteWorkflow(l.ctx, client.StartWorkflowOptions{ID: id, TaskQueue: id, WorkflowExecutionTimeout: 2 * time.Minute}, "InterpretV2", runtime.RunV2{ID: id, Definition: def, Input: input})
 			must(err)
-			post := func(step int, event string, code int) {
+			choice := func(step int, event string) []byte {
 				t.Helper()
 				body, err := json.Marshal(runtime.Selection{Step: step, Event: event})
 				must(err)
+				return body
+			}
+			post := func(body []byte, code int) {
+				t.Helper()
 				req := httptest.NewRequestWithContext(l.ctx, "POST", "http://127.0.0.1:8090/api/runs/"+id+"/selection", bytes.NewReader(body))
 				req.Header.Set("Content-Type", "application/json")
 				res := httptest.NewRecorder()
 				l.api().ServeHTTP(res, req)
-				t.Logf("step=%d event=%s HTTP=%d", step, event, res.Code)
+				t.Logf("body=%s HTTP=%d", body, res.Code)
 				if res.Code != code {
 					t.Fatal(res.Body.String())
 				}
 			}
 			waitForPhase(t, l.ctx, l.server, id, "selecting", 0)
-			post(1, "left", 200)
-			waitForPhase(t, l.ctx, l.server, id, "selecting", 1)
+			post(choice(1, "left"), 200)
+			left := waitForPhase(t, l.ctx, l.server, id, "selecting", 1)
+			saved := choice(left, "yes")
+			// Remove only the tail of this disposable run's event projection.
+			l.exec("DELETE FROM events WHERE run_id=$1 AND step>$2", id, tc.retained)
 			it := l.temporal.GetWorkflowHistory(l.ctx, id, run.GetRunID(), false, enum.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
 			var point int64
 			for it.HasNext() {
@@ -97,18 +113,14 @@ func TestSelectionReset(t *testing.T) {
 					return e
 				}
 			}
-			first := 1
-			if target == "BeginV2" {
-				first = 3
-			}
 			prompt("choose", first)
-			if first == 1 {
-				post(1, "right", 409)
+			if target == "Record" {
+				post(choice(1, "right"), 409)
 				// Drive the replacement's actual wait when the old SQL maximum
 				// prevents the Studio route from targeting it.
 				must(l.temporal.SignalWorkflow(l.ctx, id, next, "selection", runtime.Selection{Step: 1, Event: "right"}))
 			} else {
-				post(first, "right", 200)
+				post(choice(first, "right"), 200)
 			}
 			right := prompt("right", first+1)
 			var row, stored runtime.Event
@@ -124,21 +136,24 @@ func TestSelectionReset(t *testing.T) {
 				t.Fatal(stored)
 			}
 			want := "rightOnly"
-			if first == 1 {
+			if target == "Record" {
 				if row.Call.ID != "left" || row.TemporalRun != run.GetRunID() {
 					t.Fatal(row)
 				}
-				post(2, "rightOnly", 409)
-				post(2, "leftOnly", 200)
-				post(2, "yes", 200)
-				want = "yes"
+				post(choice(2, "rightOnly"), 409)
+				post(choice(2, "leftOnly"), 200)
 			} else {
 				if row.Call.ID != "right" || row.TemporalRun != next {
 					t.Fatal(row)
 				}
-				post(2, "yes", 409)
-				post(4, "leftOnly", 409)
-				post(4, "rightOnly", 200)
+				post(choice(first+1, "leftOnly"), 409)
+			}
+			if bytes.Equal(saved, choice(first+1, "yes")) {
+				post(saved, 200)
+				want = "yes"
+			} else {
+				post(saved, 409)
+				post(choice(first+1, "rightOnly"), 200)
 			}
 			var out ir.Value
 			must(l.temporal.GetWorkflow(l.ctx, id, next).Get(l.ctx, &out))

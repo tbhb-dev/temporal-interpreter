@@ -1177,4 +1177,22 @@ With right waiting at step 2, submit three choices through Studio. It rejected r
 
 The original left prompt never advanced. Its replacement inserted the first advanced event for that step. All three repetitions therefore produced a SQL trace with selecting on left and advanced on right at step 2, from different Temporal runs. For fresh step 4 both phases identified right and the replacement run.
 
-The shared yes has no prompt identity beyond the step in its HTTP body. The test cannot tell whether a person meant the old or new prompt. Fresh numbering separated these two schedules because the earlier rows survived. The experiment does not test a restored database, an in-flight write from a terminated worker or recovery of a partially executed external operation.
+The shared yes has no prompt identity beyond the step in its HTTP body. The test cannot tell whether a person meant the old or new prompt. Fresh numbering separated these two schedules because the earlier rows survived. The next trial varies which rows survive. Neither trial models an in-flight write from a terminated worker or recovery of a partially executed external operation.
+
+### Reusing step numbers after losing the event projection
+
+Save the exact body `{"step":2,"event":"yes"}` while left is selecting. Hold it at the client. For the BeginV2 reset above, retain all events, only those through step 1 or none. The fixture removes only later events for this run in an isolated schema. Keep the run, definition and Temporal history. Choose right through Studio. When right opens, send the saved bytes to the same logical run URL. No direct signal is needed in these three cases.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestSelectionReset$/(BeginV2|partial|empty)$'
+```
+
+| Highest surviving step | New choose → right | Saved yes | Answer used by right |
+| --- | --- | --- | --- |
+| 2 | 3 → 4 | 409 | Fresh rightOnly |
+| 1 | 2 → 3 | 409 | Fresh rightOnly |
+| None | 1 → 2 | 200 | Saved yes |
+
+In all three cases SQL, RustFS and the new selecting notification agreed on right. Studio rejected leftOnly at the right prompt. With no surviving steps, a freshly encoded yes for right was byte-for-byte identical to the one saved for left. The replacement advanced right and returned yes. Three repetitions agreed.
+
+Fresh numbering here comes from the highest retained step. Agreement between the current projections cannot identify which prompt produced an old submission. This is selective loss of a test projection, not a full PostgreSQL backup restore. No reset signal was reapplied.

@@ -1085,3 +1085,9 @@ Studio rejected an early second answer and the workflow discarded an extra first
 [Choose the other branch after resetting an active wait](durability.md#different-prompts-at-the-same-step-after-reset)
 
 The selecting row named left and the advanced row named right. Studio admitted the left-only response and refused the right-only response. A shared yes completed right. The fixture needed a direct signal to get past a stale first step. Rerunning BeginV2 instead allocated fresh steps and kept both views aligned.
+
+## 2026-12-31 · An old answer matched a new prompt byte for byte
+
+[Resubmit the exact old choice after losing event rows](durability.md#reusing-step-numbers-after-losing-the-event-projection)
+
+Rerunning BeginV2 rejected an old step 2 yes with one or two prior steps retained. With none retained, the new prompt reused step 2. The body matched a fresh yes byte for byte. Studio accepted it and the replacement completed the other branch, even though every projection agreed on the active prompt.
