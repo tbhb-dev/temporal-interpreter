@@ -35,22 +35,29 @@ Each linked trial gives a reproduction command and the limits of its fixture. St
 
 ### Replaying the review and runtime trials
 
-At `bbbd51b` with the local Compose services running, Go 1.27.3 and Node 26.13.1, seed 3107 passed 57 server tests with 262 immediate subtests and nine runtime tests with 64 immediate subtests. No skips in either selection. The packages took 209.767 s and 41.749 s respectively. These are single runs, including tests that assert known failure modes. Shuffling varies test order and leaves the forced interleavings inside each test intact.
+Run from the repository root with the local Compose services running and the simulator modules cached. Go 1.27.3 and Node 26.13.1 were used for these runs. The counts give top-level tests and immediate subtests. Neither selection skipped any cases.
+
+| Commit | Shuffle seed | Server | Runtime |
+| --- | ---: | --- | --- |
+| `bbbd51b` | 3107 | 57 + 262 in 209.767 s | 9 + 64 in 41.749 s |
+| `585553f` | 5841 | 64 + 299 in 170.266 s | 12 + 77 in 34.950 s |
+
+The commands below reproduce the second selection. It includes the [combined publication trial](fault-campaign.md#two-publishers-and-a-lost-reply-on-one-request), [blocked answer writers](studio.md#two-writers-blocked-behind-settlement), [queue conflicts](#a-receipt-hidden-from-its-competing-writer) and [merge base comparisons](simulators.md#two-merge-bases-and-a-missing-deletion). For the first selection use [the original commands](https://github.com/tbhb-dev/temporal-interpreter/blob/c0342b62d02d1e362007ecc9b6010f78f0674408/docs/experiments.md#replaying-the-review-and-runtime-trials) at `bbbd51b`. The selections differ and these single timings do not establish a speedup. Shuffling varies test order and leaves the forced interleavings inside each test intact.
 
 ```sh
 export GOMAXPROCS=2
 DURABILITY_INTEGRATION=1 STUDIO_CAPTURE=1 \
-  go test -p 1 -parallel 1 -race -timeout 35m -count=1 -shuffle=3107 -v ./cmd/server \
-  -run '^Test(Review.*|Publication.*|Answer.*|Record.*|Queue(Receipt|Head|Visibility)|WaitProjection|Question(Draft|Receipt)|PullQuestionWithdrawal|ReminderDelivery|ReplacementAnswer|DismissedReviewIdentity|ReconcileArchivedReview|RequestIdentity|SupersededReviewRecovery)$'
+  go test -p 1 -parallel 1 -race -timeout 35m -count=1 -shuffle=5841 -v ./cmd/server \
+  -run '^Test(Review.*|Publication.*|Answer.*|Record.*|Queue(Receipt|Head|Visibility|Conflict)|WaitProjection|Question(Draft|Receipt)|PullQuestionWithdrawal|ReminderDelivery|ReplacementAnswer|DismissedReviewIdentity|ReconcileArchivedReview|RequestIdentity|SupersededReviewRecovery)$'
 DURABILITY_INTEGRATION=1 RESEARCH_INTEGRATION=1 \
-  go test -p 1 -parallel 1 -race -timeout 15m -count=1 -shuffle=3107 -v ./internal/runtime \
-  -run '^Test(FirstSuccessDelivery|Race.*|Research.*|SettledDiagnostics)$'
+  go test -p 1 -parallel 1 -race -timeout 15m -count=1 -shuffle=5841 -v ./internal/runtime \
+  -run '^Test(FirstSuccessDelivery|Race.*|ReviewBase.*|Research.*|SettledDiagnostics)$'
 node --test web/test/*.test.mjs
 (
   export GOWORK=off GOPROXY=off
   for module in faultlab simhub simllm; do
     (cd "$module" && go mod verify && go vet ./... &&
-      go test -race -p 1 -count=1 -shuffle=3107 ./...) || exit 1
+      go test -race -p 1 -count=1 -shuffle=5841 ./...) || exit 1
   done
 )
 ```
@@ -1638,3 +1645,7 @@ The host applied its default for both omission and explicit null. Only omission 
 [Supply an absent value to retry](../authoring/README.md#clearing-the-short-deadline)
 
 Four fixtures refused to export. JSON preserved null and the workflow checker reported the deadline. The HCL host expanded the five-minute wait to 30 minutes with no issue.
+
+## 2026-12-31 · Combined regression with the competing reviewers
+
+[Replay the expanded selections](#replaying-the-review-and-runtime-trials) at `585553f` with seed 5841. All 64 server tests and 12 runtime tests passed with the race detector, including 376 immediate subtests. All 13 Node tests passed. The authoring module passed separately with the null and omission trials at `aa67add`. A passing trial can confirm a counterexample.
