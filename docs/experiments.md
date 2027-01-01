@@ -1238,3 +1238,20 @@ Of 512 subsets of the nine runtime and guide lines, exactly four kept every rela
 For the whole-query trial, exclude Go tests as in the earlier control. Take all matches of a port if they fit. Otherwise try the other port. Both orders kept the four relationships consistent at every integer budget from 0 through 321. With Studio first, increasing 182 to 183 switched the selected work from API to Studio. A consistent plan can still change scope when the budget changes.
 
 Here the two queries happened to separate the two independent edits perfectly. A shared line, tests in scope, computed ports or a requirement to deploy both changes together could remove that advantage. The checks model agreement of configuration values. They do not measure connectivity, implementation success or agent judgment. Both locale and time zone runs produced identical output.
+
+## 2026-12-31 · One citation carried two independent edits
+
+Repeat the [partial port move](#2026-12-31--which-partial-port-moves-stay-consistent) with one controlled change in memory. Append an API link to the existing Studio guide link on README line 19. Run `uv run --offline internal/runtime/testdata/retrieval_budget.py` with the cached inputs. The two original revisions have identical filtered lines. The added link is synthetic.
+
+The Studio query now costs 198 excerpt tokens and the API query 233. They share one 95-token line. A single copy of each distinct line costs 336 tokens. Charging both queries separately costs 431. At 384 tokens the union fits only when the shared line is counted once.
+
+| Selection and edit rule | Result in both query orders |
+| --- | --- |
+| Keep one query, update every port on its lines | The guide also moves the other link while its listener stays put |
+| Keep one query, update only its own matches | One coherent port move |
+| Keep both, assign every line to the first query that cites it | The second port moves everywhere except the shared link |
+| Keep both, retain both matches on the shared line | Both moves complete |
+
+Two independent whole-line replacements prepared from the original each discarded the other change when applied last. Combining the disjoint replacements preserved both. All nine distinct citations were present even in the first-owner failure. Sharing source text saves space in a combined input. A synthesizer still needs both reasons for selecting that text. Separate workers reading their own excerpts would still read the shared line twice.
+
+The [script](../internal/runtime/testdata/retrieval_budget.py) checks the actual edited strings and both orders. No model, working-tree port change or live request was involved. Both locale runs agreed.

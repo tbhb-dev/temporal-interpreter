@@ -144,3 +144,52 @@ for rev in ("07f36a7733bfb14abdbbad7b6e5676596d979ca2", "67e667a822f97db3689d830
         print(label, "first full", first, "stable", stable, "losses", drops)
         if label == "filtered":
             assert (first, stable, drops) == (321, 321, 1)
+
+
+# Controlled edit of the identical filtered inputs. One Markdown line now
+# carries two decisions, so a citation alone no longer identifies the edit.
+shared = "README.md:19"
+lines = {location(line): line for line in baseline}
+lines[shared] = lines[shared].rstrip() + " · API http://127.0.0.1:8090/api\n"
+ports = ("5173", "8090")
+hits = {port: {site for site, line in lines.items() if port in line} for port in ports}
+assert hits["5173"] & hits["8090"] == {shared}
+cost = {site: len(enc.encode_ordinary(line)) for site, line in lines.items()}
+union = sum(cost.values())
+print("shared", cost[shared], "distinct", union, "separate", union + cost[shared])
+for first, second in (ports, ports[::-1]):
+    one = sum(cost[site] for site in hits[first])
+    print("first", first, "cost", one)
+    for plan in ("line", "match", "first owner", "both"):
+        edits = {first: hits[first], second: set()}
+        if plan == "line":
+            edits[second] = {shared}
+        elif plan == "first owner":
+            edits[second] = hits[second] - {shared}
+        elif plan == "both":
+            edits[second] = hits[second]
+        text = lines.copy()
+        for port, sites in edits.items():
+            for site in sites:
+                text[site] = text[site].replace(port, str(int(port) + 1))
+        stale = {port: {site for site in hits[port] if port in text[site]} for port in ports}
+        mixed = [port for port in ports if stale[port] and stale[port] != hits[port]]
+        finished = [port for port in ports if not stale[port]]
+        if plan == "both":
+            expected = text[shared]
+        print(plan, "mixed", mixed, "finished", finished)
+        assert mixed == ([second] if plan in ("line", "first owner") else [])
+        assert len(finished) == (2 if plan == "both" else 1)
+
+    # Two independent edits computed from the same original line. Compare
+    # replacing the line twice with combining the two disjoint matches.
+    original = lines[shared]
+    proposals = [original.replace(p, str(int(p) + 1)) for p in (first, second)]
+    assert first not in proposals[0] and second in proposals[0]
+    assert first in proposals[1] and second not in proposals[1]
+    merged = original
+    for port in (first, second):
+        assert merged.count(port) == 1
+        merged = merged.replace(port, str(int(port) + 1))
+    assert merged == expected and all(port not in merged for port in ports)
+    print("last full line lost", first, "combined", merged == expected)
