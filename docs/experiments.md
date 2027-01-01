@@ -1386,3 +1386,34 @@ Two read committed transactions both see no result for R. The queue contains A t
 In the last two schedules the first transaction inserts the request key, removes A and fills the reply before commit. Confirm with pg_blocking_pids that the second reader is blocked inserting the same request key. After commit the second reader gets no claim and leaves the queue alone. After rollback it acquires the claim and takes the restored A.
 
 Five repetitions each. Rolling back the losing deletion conserved both items but did not enforce FIFO order. Reserving first handled both failure cuts **for the same request**. This test gives no ordering between different keys. Both tables belong to one database in a disposable schema. A remote dequeue would have a different transaction boundary.
+
+### Two requests sharing the queue
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestQueue(Receipt|Head)$'`. [TestQueueHead](../cmd/server/queue_receipt_test.go) keeps the reservation inside each read committed transaction but changes the request keys to R1 and R2. Both can reserve immediately. R1 removes A and holds its transaction open. R2 selects the earliest item by position with one of two locking clauses.
+
+| R2 lock | R1 outcome | R2 received | Remaining | Could R2 commit before R1 resolved? |
+| --- | --- | --- | --- | --- |
+| FOR UPDATE SKIP LOCKED | commit | B | empty | yes |
+| FOR UPDATE | commit | B | empty | no |
+| FOR UPDATE SKIP LOCKED | rollback | B | A | yes |
+| FOR UPDATE | rollback | A | B | no |
+
+Five repetitions per case. In the skip cases R2 committed before resolving R1. In the wait cases the test observed the blocking backend before releasing R1. Both commit cases left identical request assignments despite different visibility to callers. After rollback, skipping let the only successful caller receive B with A still available.
+
+The request key handles duplicate readers of one result. A distinct caller can still pass a locked item. Whether concurrency is worth that reordering depends on the queue contract. A and B were both committed before this test started. A [late insert with a lower sequence](fault-campaign.md#dispatch-notices-across-a-commit-gap) raises a separate visibility problem.
+
+### Can a blocked reader see the earlier insert?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestQueueVisibility$'`. In [the visibility probe](../cmd/server/queue_receipt_test.go), B at position 2 is committed. The producer locks a separate gate row with ID 1 and inserts A at position 1. Start a reader, observe it blocked by the producer through pg_blocking_pids, then commit the producer.
+
+The combined statement selects the earliest reply whose position is at least the ID returned by `SELECT id FROM gate FOR UPDATE` in a scalar subquery. The split version first locks the gate and then passes the returned ID into a second statement. Both lock the selected reply. Leave both items in place and read the head again.
+
+| Isolation | How the reader locks and selects | First result | Next statement | Fresh transaction |
+| --- | --- | --- | --- | --- |
+| Read committed | combined | B | A | A |
+| Read committed | split | A | A | A |
+| Repeatable read | split | B | B | A |
+
+All five repetitions per case agreed. The combined statement waited for the producer and still returned B. Moving the lookup into a later statement let the read committed reader see A. The repeatable read transaction retained its earlier view even across statements. The gate itself was locked without updating its contents. No dequeue or receipt insert occurred in this probe.
+
+This matters when checking eligibility after acquiring ownership. Confirming a wait gives evidence of contention. Visibility of facts on other rows depends on the read that follows. This probe covers a committed insert during a known wait. It cannot detect a producer that has yet to reach the gate.
