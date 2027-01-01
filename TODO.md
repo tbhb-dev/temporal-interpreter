@@ -89,6 +89,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Change an earlier answer during an offer](docs/durability.md#which-prior-answer-gets-offered) and compare the effect of reads, rejections and retries on ranking.
 - [x] [Delay a Question wake until both answers settle](docs/durability.md#a-late-wake-changed-the-next-offer) and compare the next recommendation with wake order.
 - [x] [Reverse commit order for two matching answers](docs/durability.md#two-acceptances-in-opposite-commit-order) and compare lookup, wake allocation and shared locking.
+- [x] [Queue opposing offer replies before expiry](docs/durability.md#which-offer-reply-survives-expiry) and hold row reads or receipt writes across a real deadline.
 - [x] [Submit conflicting votes through the Studio API](docs/durability.md#two-successful-replies-for-one-approval) while offline and delay a decline into the next gate.
 - [x] [Buffer both a release signal and its timeout](docs/durability.md#which-clock-closes-a-selection) and delay the selecting Activity reply.
 - [x] [Redeliver a prior wait during a selection](docs/durability.md#can-the-same-wait-record-reopen-an-old-step) and compare status with the trace and command routes.

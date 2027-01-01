@@ -796,3 +796,21 @@ Does the [wake comparison](#a-late-wake-changed-the-next-offer) also pick the la
 All five repetitions agreed. [The store](../internal/question/store.go) sets updated with PostgreSQL now(), fixed at transaction start. B starts second in every schedule. The extra sequence in the fixture advances at insertion, even if the transaction then waits. Moving the pause changed the sequence winner without changing commit order.
 
 If the intended rule is last committed acceptance, a shared lock before allocation can make that order explicit. It also made B wait for A, changing the outcome of the race. The control covers one group and two successful writers. It measures neither contention across groups nor the cost of maintaining group identity as prompts change. It does not address source changes after selection.
+
+## Which offer reply survives expiry?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestOffer(Reply|Lock)$'` with Compose up. [The paired fixtures](../cmd/server/offer_reply_test.go) separate HTTP admission, the PostgreSQL row lock and the first workflow read.
+
+Seed a live offer. Call the Question HTTP handler while its private queue has no worker. Each reply with a new ID before expiry returned 200 with accepted=true. Move the stored deadline into the past, replay the first ID, then start a real worker. The identical retry returned 200 with accepted=false. A changed payload under that ID produced a conflict. A fresh enough after expiry returned 409 even when no earlier reply existed.
+
+| Before expiry in commit order | Stored deliveries | Stage after worker resumed |
+| --- | ---: | --- |
+| enough | 1 | Withdrawn |
+| ask | 1 | Open |
+| enough, ask | 2 | Open |
+| ask, enough | 2 | Withdrawn |
+| none | 0 | Open |
+
+[Receive](../internal/question/question.go) replaces the reply while the same offer is live. Retrying the first delivery did not restore it. [The graph](../examples/question.json) checks enough before the elapsed deadline. A stored enough could therefore withdraw the Question after expiry. The no-reply control gets an explicit wake. This schedule moves a clock field and exercises queued signals, without waiting for a ten-minute timer.
+
+The second fixture uses a real deadline. Two submissions for separate Questions both reached verified PostgreSQL waits before expiry and returned after it. Holding the initial Question row lock yielded “offer expired” with no receipt. Holding receipt insertion yielded success and one receipt. [Submit](../internal/question/store.go) checks the clock after acquiring the row and before writing the delivery. Neither arrival time nor commit time alone predicts the response. The test fails if it cannot establish both waits in time.

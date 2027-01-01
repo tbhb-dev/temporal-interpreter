@@ -729,3 +729,9 @@ The older answer won the next lookup after a late signal. Its version and wake c
 [Pause one of two writers on either side of wake insertion](durability.md#two-acceptances-in-opposite-commit-order)
 
 B committed before A in both schedules. FindAnswers picked B both times. Moving the pause changed the highest wake ordinal from A to B. A shared lock before allocation held B until A committed.
+
+## 2026-12-31 · Two accepted replies to one offer
+
+[Queue opposing replies and cross a deadline under lock](durability.md#which-offer-reply-survives-expiry)
+
+The last distinct reply controlled the action after worker recovery. Exact retries preserved that choice. Both blocked submissions spanned the real deadline. Only the one blocked after validation committed.
