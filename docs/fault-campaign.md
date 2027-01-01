@@ -11,6 +11,31 @@ A successful workflow can leave a duplicate review. We lost the activity result 
 
 The decisive observation came from [simhub](../simhub/README.md). The adapter checks both its call log and the reviews stored on the pull. It separately checks the returned review ID, the workflow result and the completion event in PostgreSQL. Counting workflow completions alone would have missed the duplicate.
 
+## Did we already review this change?
+
+Start with the logical request. In this fixture the head can stay fixed while a new finding, plan revision or explicit follow-up changes what the reviewer must consider. Compare the [subject and request fields](#what-counts-as-the-same-review-here) before counting retries. In the R8 → R9 control two reviews were intentional.
+
+For a single request, track these observations separately. A workflow history alone cannot answer all six questions.
+
+| Question | Evidence to inspect | Observed result |
+| --- | --- | --- |
+| Did the workflow run again? | Workflow ID and distinct Temporal run IDs | [Two runs reused one verdict](durability.md#a-different-reviewer-worker-reads-the-stored-verdict). |
+| Did the provider do more work? | Provider calls tied to the request, including attempts that lost their reply | [One run with two activity attempts](#one-recorded-launch-can-hide-two-model-calls) made one or two generations. |
+| Is there a durable decision? | Committed outcome for this request and revision, plus any reserved seats | [Three approving callbacks](durability.md#when-saving-a-panel-vote-fails) left only two saved approvals and an incomplete panel. |
+| Did a publication commit? | Every distinct matching destination ID and the local reservation or receipt | [The same two disconnects](#what-a-spent-retry-proves) hid zero, one or two commits. |
+| Is the approval still usable? | Current review status, subject and blocking findings at the action boundary | [A cached success survived dismissal](#how-long-must-the-destination-remember-a-review). |
+| Did someone see a conflict? | Committed evidence set, notice delivery and the exact acknowledgement | [Both publishers missed the duplicate](#every-restore-order-after-two-empty-reads) in 24 schedules. [A replayed notice](#dispatch-notices-across-a-commit-gap) arrived after a larger set. |
+
+**Recovery choices in the fixture.** Reuse a valid stored verdict when only publication needs attention. If the intent already has a matching receipt, inspect its current status before acting. If the outcome is unknown, an empty list can coexist with a delayed write. Waiting can strand an unsent approval. A deliberate retry can duplicate a committed one. A [destination that remembers the logical request](#can-an-operator-safely-authorize-a-resend) changes this tradeoff only while the key survives and every writer uses it. Multiple distinct matching IDs are evidence worth retaining even if one is later dismissed.
+
+These are experiments across separate fixtures. They do not establish a single end-to-end guarantee. For a combined regression run use the local Compose services and Node with TypeScript support. The fixed shuffle seed varies test order relative to declaration order. Barriers inside each trial control the critical interleavings.
+
+```sh
+DURABILITY_INTEGRATION=1 STUDIO_CAPTURE=1 go test -race -count=1 -shuffle=8631 -v ./cmd/server \
+  -run '^Test(Review(Dedup|Spent|NoticeDispatch|Reentry|TurnLoss|SeatSave|SeatRetire|SeatWorkflow|GrantWindow)|PublicationRecovery)$'
+STUDIO_CAPTURE=1 go test -race -count=1 -shuffle=8631 ./internal/ir ./internal/verify
+```
+
 ## Reproduce
 
 Use the local Compose services from the [setup guide](../README.md). Run from the repository root. The test provisions a fresh schema, task queue and simulated pull for each trial. Only disposable worker subprocesses exit. No live GitHub or model calls are involved.

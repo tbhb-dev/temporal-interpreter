@@ -17,6 +17,7 @@ Each linked trial gives a reproduction command and the limits of its fixture. St
 
 | Decision | Evidence to compare |
 | --- | --- |
+| Did we already review this change? | [Follow one request from provider calls to conflict notices](fault-campaign.md#did-we-already-review-this-change) and replay the combined regression suite. |
 | Did the reviewer run twice? | A [single committed launch](fault-campaign.md#one-recorded-launch-can-hide-two-model-calls) hid two generations. [Two reviewer runs](durability.md#a-different-reviewer-worker-reads-the-stored-verdict) reused one verdict but disagreed with Pull about a new blocker. |
 | Can another writer safely publish this verdict? | [Stale reads and two writers](fault-campaign.md#observations) both produced two reviews from one verdict. A [reservation without confirmation](fault-campaign.md#where-recovery-stops) also occurred with zero writes. |
 | Does the publication receipt still authorize action? | [A retained response can outlive dismissal](fault-campaign.md#how-long-must-the-destination-remember-a-review). A [queued merge](fault-campaign.md#a-merge-after-workflow-completion) can also outlive a blocked workflow. |
@@ -1255,3 +1256,9 @@ The Studio query now costs 198 excerpt tokens and the API query 233. They share 
 Two independent whole-line replacements prepared from the original each discarded the other change when applied last. Combining the disjoint replacements preserved both. All nine distinct citations were present even in the first-owner failure. Sharing source text saves space in a combined input. A synthesizer still needs both reasons for selecting that text. Separate workers reading their own excerpts would still read the shared line twice.
 
 The [script](../internal/runtime/testdata/retrieval_budget.py) checks the actual edited strings and both orders. No model, working-tree port change or live request was involved. Both locale runs agreed.
+
+## 2026-12-31 · Follow a review from generation through reconciliation
+
+[Six questions and a combined regression run](fault-campaign.md#did-we-already-review-this-change)
+
+Ran the review suite at ecc9f05 with shuffle seed 8631, Node v26.13.1, the race detector and local Compose. All ten selected server tests passed, including 54 named subtests. The IR and verifier packages passed with Studio capture enabled. Independent schemas and queues isolate the cases. Shuffling the tests checks for interference across fixtures and gives no estimate of how often a race occurs.
