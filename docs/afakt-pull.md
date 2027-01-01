@@ -269,3 +269,21 @@ Add an independent generation ref initially at G0. When modeling a cooperating w
 A failed non-atomic push still published the candidate. Naming a lease for the second ref without sending its update did not check the generation. Even the atomic pair missed the return when the other writer left generation untouched.
 
 This is a local transport comparison with synthetic commits and explicit ref transitions. The second ref is a control, with no change to the delivery path. It requires a destination supporting atomic pushes and coverage of all relevant transitions. Draft state, pull closure and plan revisions can change independently of either Git ref. The test does not exercise a live forge, approval or sandbox.
+
+### Can a receipt ref prevent a second push?
+
+Run `go test -race -count=3 -v ./internal/runtime -run '^TestRepairLease$/^receipt-'`. Add a named receipt ref for one operation. An atomic push expects branch A and an absent receipt. It proposes branch C and a commit S pointing back to C. Discard the first outcome or omit that push. Change the remote as shown, inspect both refs, then submit the same candidate again. T is a distinct receipt commit for a second attempt at the same operation. The ref name stays fixed within each schedule.
+
+| First delivery and intervention | Before retry | Proposed receipt | Retry result | After retry |
+| --- | --- | --- | --- | --- |
+| Omitted | A, absent | S | Success | C, S |
+| Installed both | C, S | S | Success | C, S |
+| Installed both, rewind branch | A, S | S | Success | C, S |
+| Installed both, rewind branch | A, S | T | Rejected | A, S |
+| Omitted | A, absent | T | Success | C, T |
+| Installed both, rewind and delete receipt | A, absent | T | Success | C, T |
+| Omitted, another writer installs C | C, absent | T | Success | C, T |
+
+The third row moved the branch twice across the two pushes. Proposing S again left Git with no change to send for the receipt. The absent-ref lease did not block the branch update. Proposing T forced the receipt to participate and rejected the pair. A reader that sees an existing receipt can stop and investigate a later rewind instead of attempting to restore the branch.
+
+Deleting the receipt erased the difference between a dropped push and an applied push followed by a rewind. In the last row the retry installed a receipt without moving the branch. A receipt alone could not attribute that transition to the publisher. These are local Git experiments with serialized interventions and discarded outcomes. They do not implement a recovery policy or simulate an interrupted Git transport.

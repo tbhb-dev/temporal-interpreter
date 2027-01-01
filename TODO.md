@@ -92,6 +92,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 - [x] [Record ACP launch identity](docs/agents.md#acp-identity-and-trailers), retain host-written trailers with the builder and reviewers, and check provider independence before publishing a repair.
 - [x] [Exercise the repair branch lease across a rewind and recreation](docs/afakt-pull.md#what-does-a-repair-branch-lease-remember) and check atomic generation updates.
+- [x] [Retry a repair push with a create-only receipt ref](docs/afakt-pull.md#can-a-receipt-ref-prevent-a-second-push) and distinguish rewinds, lost evidence and a competing writer.
 - [x] [Compare reviewed diff with integrated tree after a competing merge](docs/simulators.md#the-review-diff-and-the-integrated-tree) and observe simulated approval IDs.
 - [x] [Delay a successful check update past dismissal](docs/durability.md#a-delayed-green-check-after-dismissal) and contrast review ID matching with decision ordering.
 - [ ] Publish attributed review decisions through the Reviews App. Recheck head and merge base, preserve GitHub review IDs, and reconcile review webhooks and the required `conclusion` check.

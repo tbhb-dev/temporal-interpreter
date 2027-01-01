@@ -121,4 +121,58 @@ func TestRepairLease(t *testing.T) {
 			}
 		})
 	}
+
+	// Discard the first reply. Each delivery expects an absent receipt
+	// ref at a stable name and tries to install it alongside C.
+	stamp := commit("receipt for C attempt one", c)
+	retryStamp := commit("receipt for C attempt two", c)
+	for _, tc := range []struct {
+		name, prior, retry        string
+		before, seen, after, last string
+	}{
+		{"dropped", "none", stamp, a, "", c, stamp},
+		{"unchanged", "applied", stamp, c, stamp, c, stamp},
+		{"rewound", "rewind", stamp, a, stamp, c, stamp},
+		{"rewound-new-stamp", "rewind", retryStamp, a, stamp, a, stamp},
+		{"dropped-new-stamp", "none", retryStamp, a, "", c, retryStamp},
+		{"forgotten", "forget", retryStamp, a, "", c, retryStamp},
+		{"other-writer", "other", retryStamp, c, "", c, retryStamp},
+	} {
+		t.Run("receipt-"+tc.name, func(t *testing.T) {
+			ref := "refs/heads/agent/work-" + tc.name
+			receipt := "refs/heads/agent/receipt-" + tc.name
+			git(remote, "update-ref", ref, a)
+			send := func(value string) error {
+				_, err := gitText(t.Context(), source, "push", "--atomic", "--force-with-lease="+ref+":"+a, "--force-with-lease="+receipt+":", remote, c+":"+ref, value+":"+receipt)
+				return err
+			}
+			switch tc.prior {
+			case "other":
+				git(remote, "update-ref", ref, c, a)
+			case "applied", "rewind", "forget":
+				if err := send(stamp); err != nil {
+					t.Fatal(err)
+				}
+				if tc.prior != "applied" {
+					git(remote, "update-ref", ref, a, c)
+				}
+				if tc.prior == "forget" {
+					git(remote, "update-ref", "-d", receipt, stamp)
+				}
+			}
+			read := func() (string, string) {
+				return git(remote, "rev-parse", ref), git(remote, "for-each-ref", "--format=%(objectname)", receipt)
+			}
+			before, seen := read()
+			if before != tc.before || seen != tc.seen {
+				t.Fatal(before, seen)
+			}
+			err := send(tc.retry)
+			after, last := read()
+			t.Logf("beforeC=%t receipt=%t retryFailed=%t changedHead=%t", before == c, seen != "", err != nil, after != before)
+			if (err != nil) != (tc.after == a) || last != tc.last || after != tc.after {
+				t.Fatal(after, last, err)
+			}
+		})
+	}
 }

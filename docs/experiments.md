@@ -675,3 +675,9 @@ This measures retrieval and deterministic grouping on one small task. A full imp
 [Eleven local Git schedules](afakt-pull.md#what-does-a-repair-branch-lease-remember)
 
 A lease expecting A blocked B and a deleted branch. It accepted A after a rewind or recreation. An atomic pair with a generation update detected a cooperating writer's return. A non-atomic push reported failure while publishing the candidate. Naming the second lease without sending that ref did not block publication.
+
+## 2026-12-31 · A create-only receipt lease allowed a second branch update
+
+[Retry after losing a push result](afakt-pull.md#can-a-receipt-ref-prevent-a-second-push)
+
+Rewind C to A while preserving the receipt. Repeating the same atomic push moved the branch back to C. A different proposed receipt at the same name forced a conflict. Deleting the receipt removed that protection. When another writer had already installed C, the retry could create the receipt without changing the branch.
