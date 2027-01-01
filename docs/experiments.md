@@ -1423,3 +1423,9 @@ This matters when checking eligibility after acquiring ownership. Confirming a w
 [Compare four publication checks under the same lock](durability.md#reserving-publication-from-a-mixed-read)
 
 A mixed locking read let a local permit commit after approval became changes. Comparing the text caught that case and missed a second approval. Comparing answer versions or reading the wake again stopped both accepted replacements and preserved the permit after rejection.
+
+## 2026-12-31 · An approval arrived after replacement
+
+[Delay the original HTTP request across a changed answer](durability.md#a-replacement-after-dispatch)
+
+The caller saw EOF with no visible review. Without a resend the original request could still commit an obsolete approval. A second check caught an earlier correction but missed one committed between the check and release.

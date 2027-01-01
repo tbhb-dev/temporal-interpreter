@@ -1383,3 +1383,22 @@ DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestAnswe
 The test models a policy that treats any accepted replacement as a new decision. The same approval text still advanced the version and produced another wake. On rejection, the version and wake stayed at 1 and 4 and all four checks preserved the original permit.
 
 The original barrier on question_wakes timed out for rejection because that path emits no wake. Blocking the effect insert instead held both writer paths after the Question update. Each result is an actual row in a private permits table or its absence. The test uses the Question store, assumes the earlier Review receipt, and makes no external write. A later replacement can still arrive after this transaction ends.
+
+### A replacement after dispatch
+
+Take the [answer-version check](#reserving-publication-from-a-mixed-read) one step farther. [TestAnswerDispatch](../cmd/server/answer_dispatch_test.go) saves the version of an approved operator answer as a permit. Hold the pull head fixed. Check that version and the pending flag before sending an APPROVE request to the [delayed destination](../cmd/server/publication_recovery_test.go). Its loopback HTTP handler retains the bytes and closes the connection. Verify EOF and zero reviews before releasing anything.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestAnswerDispatch$'
+```
+
+| Replacement saying changes | Check before releasing bytes | HTTP attempts | Approvals in SimHub | Permit current at end |
+| --- | --- | ---: | ---: | --- |
+| Settled before local check | no request | 0 | 0 | no |
+| Settled after EOF | none | 1 | 1 | no |
+| Settled after EOF | after settlement | 1 | 0 | no |
+| Settled after release check, before commit | before settlement | 1 | 1 | no |
+| Pending after EOF | while pending | 1 | 0 | no |
+| Rejected after EOF | after rejection | 1 | 1 | yes |
+
+Three repeats per row. There was no resend. Even a keyed destination saw a single original request that could become stale before commit. Reading a second time closed one window and left another between that read and the write. The fixture can consult local SQL just before releasing the bytes because it controls the simulator. It makes no assumption that a forge exposes such a check. The test invokes the Question store directly, with a scripted sender and no real publication or reviewer.
