@@ -1422,3 +1422,21 @@ Five repetitions per schedule. A private trigger holds the L insert after object
 The shared object key took the second upload even when its event failed to commit. The SQL row kept the first successful insert. A suppressed duplicate still updated run detail and published to NATS. In the blocked case refetching the run after the final notification would return the L detail alongside the R event. The notification, run summary and object address cannot individually identify the committed prompt.
 
 This injects the calls at the store boundary using a disposable run row. The execution labels are synthetic. No workflow reset or live user selection occurred in this test. The observations cover this subscriber and scheduled ordering only.
+
+### Choose the active execution separately
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestRecordScope$'`. [The control](../cmd/server/record_scope_test.go) changes only a private schema and its test writer. Include execution in the event key and object path. Begin with L active. Store L but delay publishing its NATS hint. An explicit transaction switches the owner to R and attempts to insert R's prompt. Only an inserted event for the active owner updates the detail and qualifies for notification. Repeat L after the switch. Delay L's original notification until the end in all cases.
+
+| Intervention | Owner / detail | SQL rows | Arrivals | Matching final owner |
+| --- | --- | ---: | --- | --- |
+| Commit switch | R / R | 2 | R, L | R |
+| Roll back switch | L / L | 1 | L | L |
+| Omit R notification, repeat identical R | R / R | 2 | L | none |
+| Store R before switching | R / L | 2 | L | none |
+| Same early R, promote matching row | R / R | 2 | R, L | R |
+
+All five repeats per case retained two readable objects, including an unreferenced R after rollback. The additional execution key kept L and R separate. Repeated writes within one execution used identical bytes. The test makes no claim about conflicting writes inside that key.
+
+An early R event entered the history without becoming current. When the owner changed, the duplicate insert returned no row to drive the summary update. The promotion control instead looked up the selected execution, step and phase and required the stored JSON to match before projecting that event inside the switch transaction.
+
+The subscriber comparison uses the final database owner. A delayed L notification could still arrive last, and a missing R notification stayed missing on redelivery. A reader can use any hint to refetch the current state. If all hints are lost, this test provides no recovery mechanism. The ownership choice is scripted and the notification omission is deliberate. No application schema or worker changed.

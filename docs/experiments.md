@@ -1461,3 +1461,9 @@ Either shared substitution removed both diagnostics and left one wrong destinati
 [Pause a prompt between object upload and SQL insertion](durability.md#two-executions-writing-the-same-prompt-slot)
 
 The first SQL event and last notification disagreed in both successful delivery orders. A rejected SQL write still replaced the object named by the earlier event. All three outcomes repeated five times.
+
+## 2026-12-31 · The successor recorded its prompt early
+
+[Separate execution history from ownership](durability.md#choose-the-active-execution-separately)
+
+An execution-specific key kept both prompt objects. When R recorded its prompt before activation, switching owners and repeating the insert left the detail on L. Promoting the matching stored event repaired that case. A suppressed duplicate still could not restore a missed notification.
