@@ -1133,3 +1133,25 @@ DURABILITY_INTEGRATION=1 go test -race -v -count=5 ./cmd/server -run '^TestActiv
 The original parent was terminated in both cases. For the earlier reset we waited for replacement failure and checked the original leaf was still running in Temporal and SQL before releasing its Activity. The later reset consumed that same leaf. Each case ended with one evaluation, the original leaf execution still current, and a root row naming the replacement. Unlike the [completed tree trial](#reset-a-completed-child-or-its-parent), both partition rows were still writable at reset.
 
 [Child options](../internal/runtime/hierarchy.go) request termination on parent close and wait for cancellation. In this local reset schedule a failed replacement still left live child work. The experiment checks the interval until explicit release. It does not establish how long an unattended leaf would survive.
+
+## Two waits sharing the selection channel
+
+[SelectionBuffer](../cmd/server/selection_buffer_test.go) asks whether two waits for answered can share a reply. Hold the response from the first selecting Record after its SQL commit. Submit choices in order and release the activity. Verify the recorded steps in Temporal history and count signals before that activity completion. The second wait times out after three seconds without a matching selection.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestSelectionBuffer$'
+```
+
+| Choices while the first response is held | Signals recorded before reply | Later submissions | Second result |
+| --- | --- | --- | --- |
+| Studio 1 then 2 | 1 | None | timeout |
+| Studio 1 twice | 1, 1 | None | timeout |
+| Direct 2 then Studio 1 | 2, 1 | None | timeout |
+| Studio 1 then direct 2 | 1, 2 | None | answered |
+| Studio 1 | 1 | Studio 1 then 2 during the second wait | answered |
+
+[Studio](../cmd/server/v2.go) returned 409 for an early step 2 and a late step 1. It returned 200 twice for the duplicate step 1 before advancement. The second wait discarded that extra answer. Matching the event name alone was insufficient to carry a response forward.
+
+The two direct deliveries use the Temporal client in the isolated fixture. With step 2 first, [selectEvent](../internal/runtime/scope.go) reads and discards the mismatched step, then accepts step 1. With step 1 first it returns immediately. The queued step 2 remains available when the next wait begins. Both histories contain a future answer before the first activity reply. Only one uses it.
+
+The last two rows have identical signal steps and results. Only the last row records the second answer after the second wait opened. A trace that needs to prove the answer followed the prompt must retain that ordering or establish admission at the sender. Studio did reject the premature choice here. This experiment does not include reset, rollover or a timer racing a choice.

@@ -1070,3 +1070,9 @@ CUE and Pkl rejected a misspelled assignment against a fixed declaration. Editin
 [Pair each event with its required destination](verification.md#both-ends-covered-with-both-events-reversed)
 
 Swapping timeout for answered in one select guard preserved both terminal counts and the returned events. Checking allowed ends passed exhaustively. Separate expectations for answer and timer rejected both paths. The Temporal SDK test clock reproduced both misroutes.
+
+## 2026-12-31 · One selection channel and two waits
+
+[Buffer a future answer on either side of the current answer](durability.md#two-waits-sharing-the-selection-channel)
+
+Studio rejected an early second answer and the workflow discarded an extra first answer. A direct step 2 signal queued before step 1 was discarded, while one queued immediately after step 1 was already available when the next wait opened. The latter and an ordinary response had identical signal steps and final output.
