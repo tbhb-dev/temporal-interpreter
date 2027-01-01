@@ -1058,3 +1058,9 @@ Binding the old intent with a live retry grant let the publisher send a first ap
 [Close a finding before dispatch and vary revocation timing](fault-campaign.md#when-can-a-finding-revoke-a-resend)
 
 Clearing an unconsumed grant after the retry GET stopped a duplicate. Doing so after reservation affected zero rows even before the POST. Withdrawing the grant also left an interrupted first send unresolved when no review existed.
+
+## 2026-12-31 · A valid destination under a misspelled event
+
+[Change the expiry label while holding the destination fixed](../authoring/README.md#who-defines-the-expiry-event)
+
+CUE and Pkl rejected a misspelled assignment against a fixed declaration. Editing the declaration itself allowed both waits to lose their expired route. All exported variants passed the fixture checker that inspected only edges present.

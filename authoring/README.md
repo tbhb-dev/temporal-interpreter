@@ -229,3 +229,23 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestAutho
 Both spellings name distinct JSON members. The typed Go reader accepts either for the same struct field. The last two rows received the same revision ID. Canonical map serialization already put the capitalized spelling first before PostgreSQL saw the bytes. The original typed value changed in one order even though the generic JSON tree kept both members.
 
 This narrows the JSON comparison. Raw repeated keys, including escaped equivalents, were rejected by v2. A conversion through a generic map can erase that evidence. For an editor, compare the exact field names and typed values across the save boundary as well as the expanded JSON tree. The experiment leaves the decoder and runtime unchanged.
+
+## Who defines the expiry event
+
+[ExpiryName and ExpiryOverride](expiry_test.go) leave the destination escalate intact. Change the shared route name from expired to expierd, then separately remove the route. Edit both JSON copies. Use the same source fragments as the [withdrawn edit](edits.json). Compare each successful export with the edited JSON control, run the original workflow checker and independently look up the event named expired on both waits.
+
+```sh
+AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -count=1 -v -run '^TestExpiry' .
+```
+
+| Edit | Observed result |
+| --- | --- |
+| CUE route typo with unchanged #Wait | Both expanded waits reported the unknown field at line 16, column 13 and an incomplete required field at line 6, column 18 |
+| CUE route deleted | Both pointed at the required string on line 6, column 18. There is no remaining assignment to underline |
+| CUE schema and assignment renamed together | Export succeeded with two misspelled events |
+| JSON, Jsonnet, HCL, Pkl and Dhall shared route changed or removed | All matched the corresponding edited JSON. Neither wait had an expired destination |
+| Pkl instance override with Routes held fixed | The correct assignment matched the baseline. The typo failed at steps.review.on, underlined expierd on line 17 and suggested expired |
+
+The shared Pkl edit changes a class declaration that also supplies a default. CUE separates the required label from its value in this file. Both caught a typo against a fixed declaration. Both allowed the author to change that declaration. The other files have no independent event vocabulary in this comparison.
+
+The original checker returned zero issues for every exported tree. It iterates the edges present and checks their destinations and reads. A valid target says nothing about whether the named event can occur or a required edge is absent. A host that requires answered and expired can check these keys independently of the author-editable definitions. No runtime behavior for an unhandled event was simulated.
