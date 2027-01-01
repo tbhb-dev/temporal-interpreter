@@ -169,6 +169,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Count shared stream refreshes](docs/studio.md#one-shared-stream-and-three-panels) across tabs and compare sharing a read with a follow-up.
 - [x] [Submit a retained Question draft](docs/studio.md#a-draft-that-crosses-an-answer-replacement) across a replacement and a failed refresh.
 - [x] [Edit during a pending answer submission](docs/studio.md#editing-during-submission) and check which responses clear the unsent edit.
+- [x] [Resubmit after an answer conflict](docs/studio.md#two-tabs-and-one-pending-answer) across application, rejection and withdrawal.
 - [x] [Check whether a panel sequence orders responses](docs/studio.md#can-the-review-sequence-order-responses) through reservation, settlement and redelivery.
 - [x] [Compare parent and review counters](docs/studio.md#what-does-the-response-counter-block) while two panel seats settle under a parent lock.
 - [x] [Answer after TimerFired](docs/durability.md#the-answer-after-timerfired) and retry a reminder across a lost wake.
@@ -209,6 +210,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Reserve publication during answer replacement](docs/durability.md#reserving-publication-from-a-mixed-read) with repeated text and rejection controls.
 - [x] [Delay the original approval](docs/durability.md#a-replacement-after-dispatch) across an answer change, pending correction and rejection.
 - [x] [Follow an approval through a change](docs/fault-campaign.md#follow-an-approval-through-a-change) and replay the expanded review regression set in shuffled order.
+- [x] [Replay the server and runtime trials](docs/experiments.md#replaying-the-review-and-runtime-trials) and verify the three standalone modules offline.
 - [x] [Register versioned operations](docs/v2.md#registering-an-operation) with typed effects, heartbeat limits and exact worker bindings.
 - [x] [Separate loser cleanup from race completion and try typed findings for independent checks](docs/experiments.md#when-can-the-next-writer-reuse-a-workspace).
 - [x] [Test idempotent compensation for reversible workspace effects, including failed cleanup](docs/experiments.md#undoing-an-interrupted-workspace-setup).

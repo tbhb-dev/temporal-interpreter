@@ -244,3 +244,18 @@ Run `node --test web/test/draft.test.mjs`. The [test](../web/test/draft.test.mjs
 The busy flag disables the submit button. The text area has no matching busy check. A successful refresh cleared the newer text even though the submitted event contained only the original answer. A duplicate response took the same path. An error preserved the edit but left the user to distinguish a failed submission from a failed refresh.
 
 This test supplies setter functions and a simulated edit. It does not send a second event or render the form. A draft revision at send time would let an editor distinguish clearing the submitted text from discarding an intervening edit. The persisted answer version alone cannot identify local keystrokes.
+
+### Two tabs and one pending answer
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestAnswerConflict$'` against the local stack. [The handler trial](../cmd/server/answer_conflict_test.go) sends A (changes) and B (approve) at subject version 1 and answer base 0. A gets HTTP 200 with `accepted=true`. B gets 409 while A is pending. Hold B's ID and base fixed, settle A, then submit B again.
+
+| Fate of A | Second B | HTTP for B | Final answer | Stored deliveries / signal attempts |
+| --- | --- | --- | --- | --- |
+| Applied | approve | 409 | changes v1 | 1 / 1 |
+| Rejected for missing presence | approve | 200 fresh | approve v1 | 2 / 2 |
+| Rejected for missing presence | abstain | 200 fresh | abstain v1 | 2 / 2 |
+| Edit withdrew the Question | approve | 409 | none v0 | 2 / 2 including edit |
+
+The pending and stale conflicts in the first row had identical bodies. The first 409 left no delivery for B. A delayed retry could become the first recorded use of B, even with changed text. By contrast an exact replay of A returned 200 with `accepted=false` in all four rows, and changing A's text returned 409. The [store](../internal/question/store.go) binds the ID when it records a candidate. Later rejection leaves that binding intact.
+
+A client deciding whether to resend needs both the latest Question state and the operator's current intent. Retrying every 409 can submit a draft after the operator has moved on. Three runs agreed. These are ordered HTTP handler calls with real PostgreSQL transactions, manual activity execution and counted signal attempts. Presence is a fixture flag. The trial does not exercise browser retry policy or worker delivery.

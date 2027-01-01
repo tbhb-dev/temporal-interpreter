@@ -29,6 +29,32 @@ Each linked trial gives a reproduction command and the limits of its fixture. St
 | Which child supplied the result? | Compare [completed child histories](durability.md#reset-a-completed-child-or-its-parent) with [a live child at reset](durability.md#reset-while-a-leaf-is-evaluating). The latest execution and the recorded completion can disagree. |
 | Which authoring errors survive export? | Compare [conflicting declarations](../authoring/README.md#two-declarations-of-the-same-wait), [typed values after save](../authoring/README.md#duplicate-names-at-the-v2-save-boundary) and [source locations](../authoring/locations/README.md). |
 | Is this evidence enough to plan? | [Token budgets](#2026-12-31--can-one-more-token-displace-a-component) can displace a component. [Question collisions](#2026-12-31--two-questions-sharing-an-id) can leave three citations for two questions. [A changed request](#2026-12-31--same-git-head-different-research-question) can invalidate a finding at the same commit. |
+| Can I resend a draft after a failed refresh? | Compare [a retained draft](studio.md#a-draft-that-crosses-an-answer-replacement) with [an edit during the POST](studio.md#editing-during-submission). |
+| Can a retry change a race winner? | [Repeat a destructive read](#a-destructive-read-can-change-the-winner), then [put two requests on the same queue](#two-requests-sharing-the-queue). |
+
+### Replaying the review and runtime trials
+
+At `bbbd51b` with the local Compose services running, Go 1.27.3 and Node 26.13.1, seed 3107 passed 57 server tests with 262 immediate subtests and nine runtime tests with 64 immediate subtests. No skips in either selection. The packages took 209.767 s and 41.749 s respectively. These are single runs, including tests that assert known failure modes. Shuffling varies test order and leaves the forced interleavings inside each test intact.
+
+```sh
+export GOMAXPROCS=2
+DURABILITY_INTEGRATION=1 STUDIO_CAPTURE=1 \
+  go test -p 1 -parallel 1 -race -timeout 35m -count=1 -shuffle=3107 -v ./cmd/server \
+  -run '^Test(Review.*|Publication.*|Answer.*|Record.*|Queue(Receipt|Head|Visibility)|WaitProjection|Question(Draft|Receipt)|PullQuestionWithdrawal|ReminderDelivery|ReplacementAnswer|DismissedReviewIdentity|ReconcileArchivedReview|RequestIdentity|SupersededReviewRecovery)$'
+DURABILITY_INTEGRATION=1 RESEARCH_INTEGRATION=1 \
+  go test -p 1 -parallel 1 -race -timeout 15m -count=1 -shuffle=3107 -v ./internal/runtime \
+  -run '^Test(FirstSuccessDelivery|Race.*|Research.*|SettledDiagnostics)$'
+node --test web/test/*.test.mjs
+(
+  export GOWORK=off GOPROXY=off
+  for module in faultlab simhub simllm; do
+    (cd "$module" && go mod verify && go vet ./... &&
+      go test -race -p 1 -count=1 -shuffle=3107 ./...) || exit 1
+  done
+)
+```
+
+All 13 Node tests passed. Each standalone module passed verification, vet and race tests with cached dependencies. The Node fixtures exercise callbacks outside a browser. The Go selections use fixture providers and isolated local state. They exclude the separate [authoring modules](../authoring/README.md). Check the selected names when comparing later commits because the patterns also include new tests.
 
 ### Two waits in six authoring formats
 
@@ -1503,3 +1529,15 @@ A refresh moved a retained approval draft from base 1 to 2 and it replaced chang
 [Change approve to changes before the first reply arrives](studio.md#editing-during-submission)
 
 Successful refresh cleared the unsent edit after either an accepted or duplicate reply. Conflict and refresh failure kept the draft. All four posted events still contained approve.
+
+## 2026-12-31 · Combined regression run
+
+[Replay reviews, publication, answers, queue interleavings and runtime races](#replaying-the-review-and-runtime-trials)
+
+Both shuffled selections passed without skips at `bbbd51b`. The standalone modules passed offline. A passing counterexample reproduces the behavior described in its trial.
+
+## 2026-12-31 · Can a conflicted answer become fresh?
+
+[Submit two answers at base zero](studio.md#two-tabs-and-one-pending-answer)
+
+Pending and stale submissions returned identical 409 bodies. After the pending answer failed presence validation, the other ID could submit either its original text or a different answer. Replaying the recorded candidate still returned duplicate.
