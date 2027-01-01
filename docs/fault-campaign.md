@@ -395,3 +395,32 @@ Attempt two sees dismissal and returns blocked. Wait for Temporal workflow compl
 The disconnect, workflow result and pull state at workflow completion agreed in every row. The queued bytes outlived all three. A replacement approval let an earlier request commit under an any-approval rule. Whether approvals transfer across requests is a separate policy choice.
 
 The gateway queues in memory. Only the SHA check is native to the simulated merge. The 403 responses come from fixture checks with no intervening writes. The fixture knows the original ID independently of the SHA-only body. It does not establish support for that condition on a live service, or require a real gateway to preserve canceled requests.
+
+## How long must the destination remember a review?
+
+Run [ReviewRetention](../cmd/server/review_retention_test.go) with local Compose.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewRetention$'
+```
+
+Start with a stored R8 approval. The gateway holds the first POST and disconnects its caller. The Temporal Activity retry sends identical bytes, commits review 1 and receives the response. Wait for workflow completion before changing the destination index. In half the schedules dismiss review 1. Hold list reads, deliver the queued request, reconcile once against the stale view, sync and reconcile again. The publisher retains the union of observed publication IDs.
+
+| Index at delayed delivery | Delayed bytes | HTTP | Writes / rows | Active with no dismissal | Active after dismissal | Fresh reconciliation |
+| --- | --- | ---: | --- | ---: | ---: | --- |
+| Original response | Original | 200 | 1 / 1 | 1 | 0 | posted/1 |
+| Key only | Original | 410 | 1 / 1 | 1 | 0 | posted/1 |
+| Entry removed | Original | 201 | 2 / 2 | 2 | 1 | conflict/0 |
+| Original response | Reordered | 201 | 2 / 2 | 2 | 1 | conflict/0 |
+| Response indexed by sorted fields | Reordered | 200 | 1 / 1 | 1 | 0 | posted/1 |
+
+The first four rows index the exact request bytes. In the last two rows the gateway reserializes the queued body as a sorted map of the three generated string fields. The final row also applies this transformation at lookup and insertion. This limited comparison omits path, actor and other scope because those are fixed here. It assumes well-formed fixture requests and defines no general JSON normalization rule.
+
+All ten schedules had four list GETs, three POST arrivals at the gateway (including release), three workflow completions, one stored verdict and zero reviewer launches. Count SimHub commits independently from its final review list. Every stale reconciliation returned posted/1. Only the refreshed read exposed the second publication. In dismissed cases the publisher could combine ID 1 from its local receipt with the newly visible ID 2.
+
+Two observations matter for recovery.
+
+- A successful caller can still have an older copy in transit. Forgetting the key at caller completion allowed that copy to create another approval, including after dismissal. Keeping a retired key prevented the write even without a replayable response.
+- Every cached 200 response returned the original APPROVED state for ID 1, including after dismissal. It proves a past publication. Current approval requires separate evidence.
+
+The index and delayed body live in the test gateway. Expiry is an explicit removal between operations, with no clock or measured safe lifetime. The key-only control retains the request bytes. HTTP 410 is a fixture choice. This tests neither a live forge guarantee nor a storage saving.

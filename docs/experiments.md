@@ -897,3 +897,9 @@ The Go JSON control accepted both orders and chose the last value. CUE located b
 [Compare typed source, canonical revision and PostgreSQL](../authoring/README.md#duplicate-names-at-the-v2-save-boundary)
 
 The interpreter rejected repeated budget keys, including an escaped equivalent. With two different capitalizations Go read the last member into one field. One order read as 9 before save and 8 in the canonical bytes and database. Both orders shared one revision ID.
+
+## 2026-12-31 · A delayed review outlived its receipt
+
+[Retire the key or reorder the queued request](fault-campaign.md#how-long-must-the-destination-remember-a-review)
+
+A late request created another approval after dismissal when the destination forgot the key or keyed raw bytes and saw reordered fields. A retained key blocked the write. A replayed success still described a dismissed approval as approved. All stale reads reported one publication until refresh.
