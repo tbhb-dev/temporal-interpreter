@@ -747,3 +747,9 @@ An empty evidence default yielded unresolved/1 on a stale read and posted/1 when
 [Release an old review response after conflict and retry through Temporal](fault-campaign.md#can-a-late-writer-undo-a-receipt-conflict)
 
 The delayed scalar writer could overwrite the receipt while both IDs survived. Rejecting that update stopped the attempt. After dismissal of the remaining approval, the old retry completed with posted/1 and the evidence-aware retry returned conflict/0. Both retained the same database evidence.
+
+## 2026-12-31 · A duplicate without stale data or competing writers
+
+[Put a matching approval on page two](fault-campaign.md#when-the-matching-review-is-on-page-two)
+
+With no local receipt the publisher ignored the next link and published again. Combining pages recovered the existing review on a stable list. A dismissal followed by replacement between reads made two historical approvals appear current together.

@@ -317,3 +317,31 @@ Start a fresh workflow with scalar 1 and evidence containing both IDs. Only 2 is
 The workflow never consumed the errored attempt's posted/2. With no approvals left, the old retry read the stored scalar from the reservation and returned success without changing it. All four runs retained the same receipt, both evidence IDs and two review records. A successful publication receipt by itself cannot establish current approval or historical uniqueness.
 
 The retry control switches functions inside one registered Activity handler. It does not deploy a second worker build. The nonretryable mapping handles the fixture exception only. It says nothing about transient database errors.
+
+## When the matching review is on page two
+
+With Compose running, use `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewPage$'`. [TestReviewPage](../cmd/server/review_page_test.go) feeds the publisher a first page with a next link, a combined list or a gateway error. SimHub returns a full list. The fixture models pages by taking one row in creation order from each separate GET. The publisher uses a PostgreSQL reservation with evidence retention. Unless specified, it starts with no receipt.
+
+Start with an unrelated comment and matching approval 2. Both are already visible.
+
+| Response | Publisher result | Active matches after publication |
+| --- | --- | ---: |
+| First page with next link | posted/3 | 2 |
+| Same page with stored receipt 2 | posted/2 | 1 |
+| Combined list | posted/2 | 1 |
+| Gateway returns 503 for incomplete list | Error | 1 |
+
+The fixture publisher decodes the first array and ignores the next link. One extra approval resulted even though the list was current and there was only one writer. A local reservation only helped if the earlier receipt survived.
+
+Now start with approval 1 and an unrelated comment. Dismiss 1 after collecting the first page and before fetching the second.
+
+| Response | Publisher result | Active matches after publication |
+| --- | --- | ---: |
+| Combined list | posted/1 | 0 |
+| Fresh full read after collecting pages | posted/3 | 1 |
+| Fresh full read with stored receipt 1 | posted/1 | 0 |
+| Add matching approval 3 after dismissal and collect all pages | conflict/0 | 1 |
+
+In the last row the assembled list showed two approvals that were never active together. Both really were published. The evidence conflict makes sense as publication history. It would be misleading as a count of simultaneous approvals. Refreshing the full list alone also allowed a fresh post after dismissal when the receipt was missing.
+
+The gateway responses are scripted. The test exercises the existing publisher against a simulated API. It assumes stable order and no deletion, and measures neither provider page sizes nor snapshot guarantees.
