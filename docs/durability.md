@@ -1049,3 +1049,27 @@ Remove both fixture triggers to restore normal writes. POST the same version 2 d
 The replacement read the changed subject and returned Outdated with ready false. It did not launch a new builder or publish the patch. The HTTP acknowledgement only tells us that the change was stored. [wake](../cmd/server/v2.go) uses the SQL status to decide whether it can signal or start. A successful replacement can therefore hide a prior cancellation in the latest status.
 
 All schedules repeated three times against local Temporal and PostgreSQL with synthetic builder output. These triggers test ordering and failure in a disposable schema. They add no runtime policy.
+
+## Can replaying a canceled object hide a replacement?
+
+[CancelRepair](../cmd/server/cancel_repair_test.go) opens a real Question and waits for TimerStarted. A private trigger rejects the canceled event insert through retry exhaustion. The fixture reads the resulting object by step, checks the original Temporal run ID and submits a version 1 answer to the Question. Only the timing and scope of the repair change.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -v -count=3 ./cmd/server -run '^TestCancelRepair$'
+```
+
+Here “replay” means feeding the recovered object to [Store.Record](../internal/runtime/store.go) outside an Activity. The object keeps its original execution ID. The server has no automatic repair process that does this.
+
+The critical interval starts when [BeginV2](../internal/runtime/v2.go) sets the run to running and returns the last trace offset. Hold its reply. Temporal already reports a different execution. The newest SQL step still belongs to the canceled execution because BeginV2 writes no step. A check against that last step admits the stale repair.
+
+| Repair | SQL status | Question | Replacement completion events | Next answer eligible to wake |
+| --- | --- | --- | --- | --- |
+| Before wake | canceled | Open | 0 | Not tested |
+| While Begin reply held | canceled | Answered | 1 | No |
+| Same, check latest step first | canceled | Answered | 1 | No |
+| Same, insert event only | completed | Answered | 1 | Yes |
+| After replacement completes | completed | Answered | 1 | Yes |
+
+Each case retained one canceled event attributed to the original. The during-start repair can make the logical run terminal before the replacement records completion. Subsequent Record calls still append events, but their status update excludes terminal runs. In the reverse order the same exclusion protects completed.
+
+For every answered Question the store accepted a second candidate against answer version 1. The last column tests membership in the actual wake query before dispatch. An operator looking only at delivery receipts would miss the difference. Inserting history alone preserved the current status in this interval. It leaves open how to restore status when there is no replacement, and it bypasses Record's notification.

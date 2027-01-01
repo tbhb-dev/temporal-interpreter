@@ -861,3 +861,9 @@ A post-close heartbeat returned with a live Activity context when the builder ha
 [Order a patch against the cancellation record](durability.md#order-a-patch-against-the-cancellation-record)
 
 A snapshot and FOR KEY SHARE both allowed the patch after closure. FOR SHARE made cancellation wait for an earlier writer and rejected a later one. Exhausting three Record attempts left a canceled object beside a running SQL row. A version change then started a replacement that completed Outdated. A single failed attempt recovered and the same change left the run canceled.
+
+## 2026-12-31 · A repaired cancellation hid an answered Question
+
+[Replay the stored cancellation during replacement startup](durability.md#can-replaying-a-canceled-object-hide-a-replacement)
+
+The latest SQL step still named the original execution after Begin updated the run. Replaying the old event at that point left a successful replacement labeled canceled and excluded a fresh answer from the wake query. Inserting just the historical event preserved completed and wake eligibility.
