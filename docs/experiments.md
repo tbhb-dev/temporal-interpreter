@@ -1218,3 +1218,23 @@ All six examples could preserve in, true, false and null as wait names. Direct r
 [Move the live interpolation across a literal copy](../authoring/locations/README.md#same-compiler-diagnostic-three-different-edits)
 
 An extra dollar sign moved the correct edit without changing the diagnostic or file size. Escaping the keyword changed its width too. Of two candidate edits in each graph, only the live interpolation compiled after renaming its producer.
+
+## 2026-12-31 · Which partial port moves stay consistent?
+
+Run `uv run --offline internal/runtime/testdata/retrieval_budget.py` with the [same pinned revisions and vocabulary](#2026-12-31--can-one-more-token-displace-a-component). Take a deliberately simple plan. Replace 5173 with 5174 and 8090 with 8091 everywhere on the selected lines. Apply the substitutions in memory and read the resulting ports. No listener starts.
+
+The [extra checks](../internal/runtime/testdata/retrieval_budget.py) model four relationships. The CLI target must agree with the server listener and accepted host. Studio’s proxy target must agree with those same ports and its configured port must match the expected browser origin. The README link must name the Studio port. Both rows of the guide’s port table must agree with the configured listeners.
+
+Of 512 subsets of the nine runtime and guide lines, exactly four kept every relationship consistent on each revision. Those were the empty plan, the four Studio-port lines, the five API-port lines and all nine. Only the last completed the requested move. Among subsets with seven relevant lines and two complete components the number of failed checks ranged from one through four.
+
+| Filtered retrieval | Ceiling | Excerpt tokens used | Lines | Failed checks | Ports moved everywhere |
+| --- | ---: | ---: | ---: | --- | --- |
+| Git order by line | 280 | 263 | 8 | Studio | API |
+| Git order by line | 281 | 281 | 7 | Studio, link, table | None |
+| Whole Studio query first | 280 or 281 | 183 | 4 | None | Studio |
+| Whole API query first | 280 or 281 | 138 | 5 | None | API |
+| Either whole query first | 321 | 321 | 9 | None | Both |
+
+For the whole-query trial, exclude Go tests as in the earlier control. Take all matches of a port if they fit. Otherwise try the other port. Both orders kept the four relationships consistent at every integer budget from 0 through 321. With Studio first, increasing 182 to 183 switched the selected work from API to Studio. A consistent plan can still change scope when the budget changes.
+
+Here the two queries happened to separate the two independent edits perfectly. A shared line, tests in scope, computed ports or a requirement to deploy both changes together could remove that advantage. The checks model agreement of configuration values. They do not measure connectivity, implementation success or agent judgment. Both locale and time zone runs produced identical output.
