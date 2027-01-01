@@ -1194,3 +1194,9 @@ Both faults took two seat attempts and one callback. The failed save left a pend
 [Move retirement across the retry transaction](durability.md#move-retirement-across-the-retry-transaction)
 
 After the same failed approval save, retirement just before the retry left a failed workflow and a pending seat. Retirement just after the retry left an unavailable seat and a completed Outdated result. Neither schedule repeated the turn.
+
+## 2026-12-31 · An approval and a retired ballot shared a captured scenario
+
+[Capture a panel with and without a version change](studio.md#captured-ballots-and-version-changes)
+
+The expected paths distinguished the runs. The captured effects alone counted the old approval. Starting at version 8 counted the same votes there too. Restoring version 8 at tally reproduced the retired trace exactly.

@@ -66,3 +66,25 @@ Times are relative to retry opening. Equality goes to timeout in this simulator.
 In the binding trials, read initially forwarded review. Redirecting it to retry preserved every node ID in order. The producer changed from step 1 to 2 even when both answered. When retry timed out the end value changed too. Swapping the two waits instead changed the order comparison and kept the answer attached to review. Removing retry left an unknown effect and verification rejected the scenario.
 
 The test checks the same node sequence criterion as Studio and inspects sources and values separately. It exercises no browser actions, real timers or Temporal replay.
+
+## Captured ballots and version changes
+
+[CapturePanel](../internal/verify/capture_panel_test.go) takes the unanimous approval from the [example scenario](../examples/scenarios/panel.json) and runs the verifier twice. Both runs start at version 7. The second injects version 8 at tally. Feed each trace to the same Studio capture function used in the [wait trial](#what-survives-a-captured-wait).
+
+```sh
+STUDIO_CAPTURE=1 go test -race -count=3 -v ./internal/verify -run '^TestCapturePanel$'
+```
+
+The captured scenario strings were byte-identical. Both pinned the three branch replies. The expected paths differed after tally.
+
+| Scenario and starting input | Last visits after tally | Final version | Counted |
+| --- | --- | ---: | --- |
+| Original, 7 | finished | 7 | yes |
+| Version change, 7 | readPanel → retired | 8 | no |
+| Effects captured from retired trace, 7 | finished | 7 | yes |
+| Same effects, edit input to 8 | finished | 8 | yes |
+| Restore the version change at tally, 7 | readPanel → retired | 8 | no |
+
+The path comparison catches the missing retirement. Editing the starting version changes what the votes apply to and leaves the approval path intact. Restoring the timed version event reproduced the full original retired trace. A pinned vote can drive a simulation on a different input. It carries no evidence that a reviewer judged that input.
+
+The test uses verifier frames directly and changes the input programmatically. It exercises neither a browser nor a stored workflow history.
