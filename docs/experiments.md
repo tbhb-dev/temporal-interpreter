@@ -1361,3 +1361,28 @@ Run [TestRaceReadVisit](../internal/runtime/race_visit_test.go) with `go test -r
 Using one receipt per node kept returning stale A. A fresh scope changed the token and consumed the next batch. The step key worked until the second scope started at the same offset as the third. The visit ordinal distinguished the two reads, then restarted with each request. Only the supplied request ID plus visit handled both schedules.
 
 This is a deterministic IR probe. Offsets are supplied to Program.Start, including deliberate overlap. It makes no claim about which offsets a live reset chooses. The test stops at an exhausted call or an empty queue. It assumes a stable request, ordering and filter throughout recovery. Generating that request ID, binding changed intent and persisting a receipt with a dequeue remain service responsibilities.
+
+## 2026-12-31 · Competing readers of the same request
+
+### One receipt for two dequeues
+
+The [first-success retry](#a-destructive-read-can-change-the-winner) protected the FIFO with a single lock around the effect and receipt. Can a unique SQL key replace that lock? Run [TestQueueReceipt](../cmd/server/queue_receipt_test.go) with PostgreSQL and the local lab.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestQueueReceipt$'
+```
+
+Two read committed transactions both see no result for R. The queue contains A then B. In the first four schedules both transactions delete the earliest unlocked reply before either saves a receipt. The first reader holds A, the second holds B through `FOR UPDATE SKIP LOCKED`. Commit one receipt. The other insert with `ON CONFLICT DO NOTHING` affects zero rows. Either commit that transaction or roll it back.
+
+| Operation order | Receipt for R | Remaining |
+| --- | --- | --- |
+| Take first, A wins, both commit | A | empty |
+| Take first, B wins, both commit | B | empty |
+| Take first, A wins, loser rolls back | A | B |
+| Take first, B wins, loser rolls back | B | A |
+| Reserve R first, original commits | A | B |
+| Reserve R first, original rolls back | A | B |
+
+In the last two schedules the first transaction inserts the request key, removes A and fills the reply before commit. Confirm with pg_blocking_pids that the second reader is blocked inserting the same request key. After commit the second reader gets no claim and leaves the queue alone. After rollback it acquires the claim and takes the restored A.
+
+Five repetitions each. Rolling back the losing deletion conserved both items but did not enforce FIFO order. Reserving first handled both failure cuts **for the same request**. This test gives no ordering between different keys. Both tables belong to one database in a disposable schema. A remote dequeue would have a different transaction boundary.
