@@ -1064,3 +1064,9 @@ Clearing an unconsumed grant after the retry GET stopped a duplicate. Doing so a
 [Change the expiry label while holding the destination fixed](../authoring/README.md#who-defines-the-expiry-event)
 
 CUE and Pkl rejected a misspelled assignment against a fixed declaration. Editing the declaration itself allowed both waits to lose their expired route. All exported variants passed the fixture checker that inspected only edges present.
+
+## 2026-12-31 · Both outcomes covered, both routes reversed
+
+[Pair each event with its required destination](verification.md#both-ends-covered-with-both-events-reversed)
+
+Swapping timeout for answered in one select guard preserved both terminal counts and the returned events. Checking allowed ends passed exhaustively. Separate expectations for answer and timer rejected both paths. The Temporal SDK test clock reproduced both misroutes.

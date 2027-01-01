@@ -281,3 +281,23 @@ The local run matched all 2,244 prefixes. This catches such errors as accepting 
 
 
 The [loop exit scenario](../examples/scenarios/iteration.json) supplies script results by child ID in each visit's `body` map. The simulator walks the actual child graph to find the exit. The third visit includes deliberately regressing counter values to exercise exhaustion. It does not execute Starlark. The independent loop model checks parent routing and budgets. The [Temporal tests](../internal/runtime/control_test.go) execute the real child scripts and count invocations, including excluded activities.
+
+## Both ends covered with both events reversed
+
+[SelectionGuard](../internal/runtime/selection_guard_test.go) asks whether visiting every expected terminal proves an answer can be consumed only on the answered path. Use a v2 select with one signal, answered, and a four-second timer. Route to escalate when `out.event == 'timeout'` and otherwise to consume. Both ends return the same Decision record. Only the literal changes across definitions.
+
+```sh
+go test -race -count=3 -v ./internal/runtime -run '^TestSelectionGuard$'
+```
+
+Give [the verifier](../internal/verify/v2.go) both choices with `expect: ["consume", "escalate"]`. Then check each choice separately with just its required destination. Run the same definition through InterpretV2 using the Temporal SDK test environment. Signal step 1 at one virtual second or let the timer fire. Compare the event in the returned record **and** the terminal node in the Record activity.
+
+| Literal selecting escalate | Answered reached | Timer reached | Outcomes in broad check | Counterexamples with paired expectations |
+| --- | --- | --- | --- | --- |
+| timeout | consume | escalate | 1 consume, 1 escalate | None |
+| timeuot | consume | consume | 2 consume | Timer |
+| answered | escalate | consume | 1 consume, 1 escalate | Both |
+
+The compiler accepted all three string comparisons. All three broad checks reported exhaustive with zero violations. [The check on terminal names](../internal/verify/explore.go) asks if each reached end belongs to the allowed set. Even adding a requirement to cover both ends would leave the last row indistinguishable from the first by counts alone. The event-specific checks exposed every misroute. The SDK runs agreed with the verifier's destinations and preserved the selected event in every result.
+
+This uses the existing v2 select and its timeout event. The [authoring comparison](../authoring/README.md#who-defines-the-expiry-event) uses a separate fixture named expired. No translation between the two was assumed. No answer body is consumed by these terminal nodes. This tests routing with one event at a time. See [competing timer and signal deliveries](durability.md#which-clock-closes-a-selection) for the live scheduling question.

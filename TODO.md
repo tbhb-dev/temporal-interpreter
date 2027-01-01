@@ -17,6 +17,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Duplicate a wait with competing deadlines](authoring/README.md#two-declarations-of-the-same-wait) in both orders and repeat identical declarations.
 - [x] [Compare the JSON control with v2 save](authoring/README.md#duplicate-names-at-the-v2-save-boundary) for repeated, escaped and differently capitalized names.
 - [x] [Rename and remove the expiry event](authoring/README.md#who-defines-the-expiry-event) and separate errors in assignments from edits to declarations.
+- [x] [Reverse a v2 select guard](docs/verification.md#both-ends-covered-with-both-events-reversed) and compare terminal counts with per-event expectations and the Temporal test clock.
 
 ### First
 
