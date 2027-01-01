@@ -1705,3 +1705,31 @@ A remembered dismissal survived reordered delivery and a frozen listing. A fresh
 ## 2027-01-01 · Two operators recover the same review
 
 [Hold two approved reads across dismissal](studio.md#two-operators-and-a-delayed-receipt) and deliver the original submission late. Two Chrome processes retained a single dismissed review after both lookups, a replay and reloads. The recovery commands made three forge reads and no publication attempts. The simulator alone changed review state.
+
+## 2027-01-01 · Who produced a skipped value?
+
+[Isolated skip fixtures](../internal/runtime/skip_output_test.go) compare a pure substitute at a skipped step with a fallback chosen later by a consumer. No language or runtime change. With local Temporal running, reproduce with
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^Test(SkipRollover|SkipOutputs|PriorOnFailure|SelectiveDispatch)$'
+```
+
+**Existing interpreter controls.** In TestPriorOnFailure the same node succeeds on key A at step 1, then fails on B. The failure edge reads current input B and `nodes.read.previous.output` returns A with source step 1. History establishes provenance. It does not establish that the result applies to B. [TestSelectiveDispatch](../internal/runtime/control_test.go) counts actual invocations for excluded branches. Those existing branch outcomes do not implement a false step guard.
+
+**Candidate semantics.** The fixture interprets one node. Bypass produces no visit. A false guard consumes one visit, dispatches zero attempts and records skipped even when it supplies a value. Success replaces the single success slot. Failure and skip leave it untouched. The pure prior expression requires equality of both key and input text. Missing prior produces no output here. A reader can supply a fallback only for an existing skipped visit without an output. This choice keeps failure and bypass visible.
+
+| Producer or substitution | What a reader gets | What the trace retains |
+| --- | --- | --- |
+| Operation success | Operation result, including explicit null | Successful run and visit |
+| Literal or input on skip | One shared substitute | Skipped visit and expression kind |
+| Prior success on skip | Prior value if the last success matches | Current skipped visit and original successful run and visit |
+| Consumer fallback | Each reader can choose differently | No output added to the visit, reader origin only |
+| No visit or failed visit | No value from this fallback rule | Absence or failed visit respectively |
+
+**Counterexamples.** All five value sources can yield the string `same`. Dropping the outcome or origin loses information. Two consumers of the first skip chose `left` and `right` without changing its missing output. An explicit null, whether supplied on skip or returned successfully and reused, suppressed fallback. The fixture distinguishes missing output from a present record with a null payload. Flattening both to null loses that distinction.
+
+A failure followed by two prior substitutions retained the first success as producer. An intervening equal literal could not replace it. Changing just the key or just the text blocked reuse. After A and B both succeeded, a skip for A had no prior match in the one-slot model. A per-key lookup would need a different retention policy.
+
+**Rollover.** A test-only Temporal workflow scheduled two activities with one attempt each, success then failure. It passed visit count, matched input and successful output explicitly through Continue-As-New. The next run scheduled zero activities for four skips. Visits 3 and 4 cited run one's visit 1. Visits 5 and 6 preserved explicit null and absence separately. Both histories replayed without registering activity implementations. The final replay result matched every returned field.
+
+This is a single-node scalar model. Ordinary v2 starts fresh output slots each pass. The model does not trace the upstream source of an input or name a fallback reader. It does not test nested scopes, a durable per-key cache, operation version changes or a general expression evaluator. Equal inputs alone cannot prove an external result is still valid.

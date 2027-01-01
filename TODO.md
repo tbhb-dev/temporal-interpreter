@@ -208,6 +208,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 
 ### Operations
 
+- [x] [Compare pure skip outputs with reader fallbacks](docs/experiments.md#2027-01-01--who-produced-a-skipped-value) and replay original producer references across rollover.
 - [x] [Crash a publication worker](docs/durability.md#a-worker-exits-before-saving-the-review-id) before saving the review ID and race two writers.
 - [x] [Measure stale success and blocked valid approvals](docs/durability.md#how-long-can-dismissal-stay-green) with expiry, polling and invalidation.
 - [x] [Reconcile a simulated review in Studio](docs/studio.md#recovering-a-review-after-worker-loss) and count forge requests after recovery.
