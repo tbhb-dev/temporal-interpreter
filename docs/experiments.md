@@ -693,3 +693,9 @@ Finalizing an uncertain push first could leave the matching job in the inbox wit
 [Race dispatchers on a duplicate job](afakt-pull.md#one-inbox-row-and-two-owner-changes)
 
 A second dispatcher moved the owner from B/2 back to A/3 while the only inbox event still described B/2. The owner treated that failure as superseded. Serializing before checking for duplicates kept B. In a separate serial trial, a stale first read survived two fresh duplicate lookups. A distinct job restored B.
+
+## 2026-12-31 · Reading A then B produced two different review outcomes
+
+[Replay a signed review after the pull snapshot recovers](afakt-pull.md#a-real-review-behind-a-stale-pull-snapshot)
+
+A second delivery read the right head too late to change the archived observation. Rechecking before intake started one repair. The same intervention started a repair for a dismissed review when its dismissal webhook was lost. A later push alone left the live objection archived.

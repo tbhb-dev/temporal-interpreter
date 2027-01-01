@@ -337,3 +337,22 @@ The second dispatcher can pass the duplicate check before the first commits. It 
 The same-key third lookup left every owner unchanged. A distinct observation restored B at generation 2 in the stale-first case and generation 4 in the overlapping case. The original job then remained superseded in each. Deduplicating a delivery and deciding when to reconcile a fresh snapshot are separate concerns. Serialization alone cannot fix a stale first lookup.
 
 Five repetitions per schedule. The original harness tried adding its barrier trigger after opening an insertion on the same table, blocking setup. The fixture installs that trigger before opening either transaction. The checks stop at NextPull and exclude repair dispatch, webhook parsing and real GitHub reads.
+
+## A real review behind a stale pull snapshot
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewSnapshot$'`. [The signed fixture](../cmd/server/review_snapshot_test.go) uses the serial dispatcher, PostgreSQL, NATS, a Temporal pull owner and a simulated forge. Open on A, freeze reads, push B without delivering the push and submit review 31 requesting changes on B. The first pull lookup returns A. All six schedules store exactly one review observation with reviewed commit B.
+
+| Intervention | Pull snapshots for review 31 | Final owner | Review disposition | Repairs | Active request at final read |
+| --- | --- | --- | --- | ---: | --- |
+| Restore reads and replay identical delivery | A | A | archiveStale | 0 | Yes |
+| Same signed body under a new delivery ID | A, B | A | archiveStale | 0 | Yes |
+| Deliver missing push after restoring reads | A | B | archiveStale | 0 | Yes |
+| Refresh before recording the observation | A, B | B | startFix | 1 | Yes |
+| Second read also stale, then restore reads | A, A | A | archiveStale | 0 | Yes |
+| Dismiss before refresh, drop dismissal webhook | A, B | B | startFix | 1 | No |
+
+Identical replay stopped at delivery deduplication. A new delivery reached the forge but hit observation deduplication before applying B. A later push refreshed the owner but did not reconsider the archived reason. Compare the second and fourth rows. Both looked up A then B. Only the refresh before the first inbox insert changed the action.
+
+The final three schedules wrap lookup with one extra read on a mismatch. Refreshing the head alone let a dismissed objection through. The [independent review check](../cmd/server/pull_recheck_test.go) ran after routing to measure whether the reason still held. It had no veto in this experiment. A reconciliation path would need to check both the pull and the objection, retain the original observation and distinguish any new decision from replaying the transport.
+
+Repair here means a local prepared reservation. No provider or forge write ran outside the simulator. The dismissal case tests a missing notification and a current review list. A stale list could also hide the dismissal.
