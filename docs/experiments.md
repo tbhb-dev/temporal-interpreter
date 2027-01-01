@@ -1653,3 +1653,25 @@ Four fixtures refused to export. JSON preserved null and the workflow checker re
 ## 2027-01-01 · Answer receipts in Studio
 
 [Inspect the original command after settlement](studio.md#reading-recovery-evidence). Reversing identical candidates swapped which ID showed rejection and withdrawal. Two applied answers kept versions 1 and 2 across redelivery. Unknown historical outcomes stay unknown. A headless Chrome check with a synthetic sleeping run showed both receipt labels and the wait without horizontal overflow. The server test used PostgreSQL and the real run handler separately.
+
+## 2027-01-01 · Does independent retrieval improve the plan?
+
+**Group related edits before spending the excerpt budget.** In the [scripted comparison](../internal/runtime/testdata/plan_quality.py), grouping one filtered search produced the same proposals as grouping two independent searches. Splitting retrieval alone helped one task. It did nothing for the second.
+
+Run `uv run --python 3.13 internal/runtime/testdata/plan_quality.py` from the repository root. Repeat with `--offline` after caching the dependencies and the o200k_base vocabulary. Python 3.15 exceeded the supported version of the pinned tokenizer's build dependency. Python 3.13 ran successfully. UTC/C and New York/en_US.UTF-8 produced byte-identical reports.
+
+Compare two narrow requests against 07f36a7, 67e667a and 6444a3d. Move the Studio and API ports to 5174 and 8091 in the runtime and README. Separately rename SendQuestion and AcceptAnswer in the example, registry and dispatch cases. The registry line needs both substitutions. A proposal cites file, line and old and new spelling. The independent queries search one literal each. The combined query uses alternation. Filtering excludes Go tests because these requests explicitly exclude test edits.
+
+Sweep every integer excerpt budget from one token through the cost of all filtered lines. Greedy extraction admits a line if it fits, alternating sources for independent retrieval. Synthesis admits all matches for a literal together or defers that change. Shared lines cost once. The score compares proposed sites to a separately enumerated rubric after selection. Each budget allows two complete changes. Mixed means at least one change has some but not all required sites. Empty means no proposal. Counts below are per revision. Input and output are mean selected excerpt and serialized proposal tokens per budget.
+
+| Task and budgets | Strategy | Complete changes | Mixed plans | Empty plans | Input / output |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ports, 321 | Filtered | 45 / 642 | 306 | 14 | 153.9 / 54.8 |
+| Ports, 321 | Independent | 71 / 642 | 306 | 14 | 154.2 / 53.2 |
+| Ports, 321 | Grouped, either retrieval | 185 / 642 | 0 | 137 | 99.0 / 33.0 |
+| Activities, 127 | Filtered or independent | 14 / 254 | 115 | 11 | 58.5 / 28.8 |
+| Activities, 127 | Grouped, either retrieval | 47 / 254 | 0 | 81 | 31.6 / 13.0 |
+
+All filtered plans had zero out-of-scope edits. At 6444a3d unfiltered extraction proposed 220 out-of-scope port edits and 348 activity edits summed across budgets. It completed zero groups. Independent retrieval read six activity matches versus five for combined retrieval. Reversing group priority preserved completion counts but changed mean port proposal cost to 40.3 tokens. At full budget every filtered strategy covered the entire rubric.
+
+The benefit comes with more abstentions. The planner can enumerate all hits before selecting excerpts, and these tasks deliberately align a change with a searchable literal. The three revisions reuse the same essential sites and vary distractors. This does not assess open-ended model synthesis, migration compatibility, unseen aliases or whether a rename should ship. Token counts exclude search execution, prompts and model reasoning. No agent or provider ran. For this scope a single filtered search plus grouping is the simpler baseline.
