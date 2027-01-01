@@ -1008,3 +1008,44 @@ On this host the first post-close heartbeat in the unprimed control exposed canc
 The [build contract](../internal/review/factory.go) sets a 15 second heartbeat timeout. The pinned Go SDK v1.53.0 computes a 12 second throttle interval here (internal/internal_task_handlers.go, getHeartbeatThrottleInterval). The second call can return while the worker still sees a live context. An immediate context check after that call therefore cannot implement a commit guard.
 
 These are controlled callback schedules. Waiting for cancellation on a healthy task would stall useful work. The 15 second wait in the test is a failure bound for a known canceled execution.
+
+## Order a patch against the cancellation record
+
+What if the builder checks run status inside its final transaction? [TestFactoryCancel](../cmd/server/factory_cancel_test.go) installs a trigger on the private review table after reservation. It rejects a canceled run and varies the lock on the status read. The receipt insert pauses after that read, as in the [original cancellation trial](#cancel-during-a-reserved-build).
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestFactoryCancel$/^(snapshot|key-share|share|closed-first|retry-close|lost-close)$'
+```
+
+| Status check | Observed order | Durable result |
+| --- | --- | --- |
+| Plain read | Read active, cancel closes, then receipt | Patch after closure |
+| FOR KEY SHARE | Read active, cancel closes, then receipt | Patch after closure |
+| FOR SHARE | Read active, HTTP 200, status writer waits, receipt commits, cancel closes | Patch before closure |
+| FOR SHARE after closure | Read canceled, trigger raises | Reservation remains, no receipt |
+
+The key stayed constant when the status changed. Protecting the key allowed this update. With FOR SHARE the test checked both PostgreSQL blocking edges before releasing the receipt writer. That order still permits a patch after the cancellation request returns 200. Ordering against the durable cancellation record and stopping work at request acceptance are different requirements.
+
+### Lose the cancellation record
+
+Hold the builder until Temporal closes and retain the FOR SHARE check. A second trigger fails a fixed number of updates to canceled. A private sequence counts calls across rollbacks. The test reads the object by exact step and matches its Temporal run ID.
+
+| SQL failures injected | Update attempts | Temporal | Object | SQL run | Canceled event rows | Patch receipt |
+| --- | --- | --- | --- | --- | --- | --- |
+| First only | 2 | Canceled | canceled | canceled | 1 | No |
+| All three | 3 | Canceled | canceled | running | 0 | Yes |
+
+[Record](../internal/runtime/store.go) writes the object before starting the SQL transaction. Each forced failure rolls back the event insert along with the status change. [InterpretV2](../internal/runtime/v2.go) awaits this detached Activity but discards its final error. When all attempts failed, even the locking read found an active run. The guard only orders successful writes to that row.
+
+### Deliver a new version after failure
+
+Remove both fixture triggers to restore normal writes. POST the same version 2 delivery twice to the review endpoint. The [wake client](../cmd/server/deadline_test.go) redirects starts to the private queue. Check the current Temporal run ID after each response and await any replacement before resending.
+
+| Cancellation record | First accepted / duplicate accepted | Additional executions | Last SQL status | Review dirty |
+| --- | --- | --- | --- | --- |
+| Recovered on retry | Yes / no | 0 | canceled | Yes |
+| Lost | Yes / no | 1 | completed | No |
+
+The replacement read the changed subject and returned Outdated with ready false. It did not launch a new builder or publish the patch. The HTTP acknowledgement only tells us that the change was stored. [wake](../cmd/server/v2.go) uses the SQL status to decide whether it can signal or start. A successful replacement can therefore hide a prior cancellation in the latest status.
+
+All schedules repeated three times against local Temporal and PostgreSQL with synthetic builder output. These triggers test ordering and failure in a disposable schema. They add no runtime policy.

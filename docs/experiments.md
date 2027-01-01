@@ -855,3 +855,9 @@ A silent builder persisted one patch after the run closed, even when cancellatio
 [A second heartbeat after closure](durability.md#a-second-heartbeat-after-closure)
 
 A post-close heartbeat returned with a live Activity context when the builder had just sent another heartbeat. Immediate return saved the patch three times. Waiting for context cancellation saved none.
+
+## 2026-12-31 · A run lock ordered only the cancellation that reached SQL
+
+[Order a patch against the cancellation record](durability.md#order-a-patch-against-the-cancellation-record)
+
+A snapshot and FOR KEY SHARE both allowed the patch after closure. FOR SHARE made cancellation wait for an earlier writer and rejected a later one. Exhausting three Record attempts left a canceled object beside a running SQL row. A version change then started a replacement that completed Outdated. A single failed attempt recovered and the same change left the run canceled.
