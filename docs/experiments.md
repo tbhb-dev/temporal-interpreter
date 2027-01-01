@@ -1808,3 +1808,9 @@ This models a single writer with an authoritative receipt and in-memory effects 
 ## 2027-01-01 · Routing witnesses before execution
 
 [Enumerate finite event guards and check exhausted cycles](verification.md#static-witnesses-for-event-routing). Two overlapping rows both matched answered. Reordering them changed the destination. A fallback absorbed a cancelled event with no dedicated route. The existing compiler already rejected a pair of exhausted routes pointing at each other. A guard depending on a job score was reported as unknown by the event-only checker.
+
+## 2027-01-01 · Open Workflow 1.1.0 on Temporal
+
+[Isolated runner](../ows/README.md) · [All 27 expanded cases](../ows/matrix.md) · [Requirements outside the kit](../ows/requirements.md).
+
+All twelve release features ran unchanged. The SDK test environment and 54 live local Temporal executions reproduced the same matrix. Strict delimiters yielded 17 passes and ten failures. Admitting bare jq in expression fields yielded 27 passes. Both had zero pending and unsupported scenarios. The release schema admitted all definitions. Neither score proves full runtime conformance. The two try scenarios only discriminate a simulated 404 from a 503 filter. Supplemental cases cover raw guards, bound input and actual retry. All service effects are local doubles.

@@ -1,0 +1,2 @@
+# The upstream Gherkin bytes, including trailing spaces, are pinned.
+testdata/features/*.feature -text whitespace=-blank-at-eol,-blank-at-eof
