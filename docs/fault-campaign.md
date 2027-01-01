@@ -28,11 +28,25 @@ For a single request, track these observations separately. A workflow history al
 
 **Recovery choices in the fixture.** Reuse a valid stored verdict when only publication needs attention. If the intent already has a matching receipt, inspect its current status before acting. If the outcome is unknown, an empty list can coexist with a delayed write. Waiting can strand an unsent approval. A deliberate retry can duplicate a committed one. A [destination that remembers the logical request](#can-an-operator-safely-authorize-a-resend) changes this tradeoff only while the key survives and every writer uses it. Multiple distinct matching IDs are evidence worth retaining even if one is later dismissed.
 
+### Follow an approval through a change
+
+Suppose R8 was approved on A. A publisher lost its reply. Before a retry, an operator corrected the answer, the pull moved to B and then returned to A. Check the boundaries below independently. The trials vary one boundary at a time.
+
+| Boundary | What can still look unchanged? | What changed in the fixture? |
+| --- | --- | --- |
+| Count the verdict | Temporal still awaits a tally reply | A [complete tally](durability.md#a-lost-tally-reply-across-a-version-change) closed the review and refused the newer version. An incomplete tally accepted it. |
+| Ask for help | The parent completed Outdated | A [saved Question](durability.md#lose-the-reply-after-opening-the-question) remained dispatchable. A [detached Pull Question](afakt-pull.md#replacement-answers-after-detaching-a-question) accepted a correction that a matching search could find when A returned. |
+| Authorize the send | The latest visible wake still matches the counted approval | A [locking query](durability.md#reserving-publication-from-a-mixed-read) returned the replacement answer beside that old wake. Matching text also missed a second approval. |
+| Reconcile the send | No review is visible after EOF | The [delayed original](durability.md#a-replacement-after-dispatch) committed after correction even without a retry. |
+| Merge duplicate records | A single SQL row remains | [Two earlier reservations](#switch-after-both-reservations) let both writers send. The merged record ultimately contained both review IDs. |
+
+**A useful diagnostic question** is which fact justifies the next action. A saved verdict can spare a model turn. An answer version can identify the decision a caller observed. Neither establishes whether a delayed POST can still land. Separate the decision to review again from the decision to send again.
+
 These are experiments across separate fixtures. They do not establish a single end-to-end guarantee. For a combined regression run use the local Compose services and Node with TypeScript support. The fixed shuffle seed varies test order relative to declaration order. Barriers inside each trial control the critical interleavings.
 
 ```sh
 DURABILITY_INTEGRATION=1 STUDIO_CAPTURE=1 go test -race -count=1 -shuffle=8631 -v ./cmd/server \
-  -run '^Test(Review(Dedup|Spent|NoticeDispatch|Reentry|TurnLoss|SeatSave|SeatRetire|SeatWorkflow|GrantWindow)|PublicationRecovery)$'
+  -run '^Test(Review(Dedup|Spent|NoticeDispatch|Reentry|TurnLoss|SeatSave|SeatRetire|SeatWorkflow|GrantWindow|RenderingCutover|TallyDelivery|AskDelivery)|PublicationRecovery|PullQuestionWithdrawal|Answer(Lock|Reservation|Dispatch)|ReplacementAnswer)$'
 STUDIO_CAPTURE=1 go test -race -count=1 -shuffle=8631 ./internal/ir ./internal/verify
 ```
 

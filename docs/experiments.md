@@ -1429,3 +1429,9 @@ A mixed locking read let a local permit commit after approval became changes. Co
 [Delay the original HTTP request across a changed answer](durability.md#a-replacement-after-dispatch)
 
 The caller saw EOF with no visible review. Without a resend the original request could still commit an obsolete approval. A second check caught an earlier correction but missed one committed between the check and release.
+
+## 2026-12-31 · Follow an approval through a change
+
+[Read the review guide and rerun the expanded regression set](fault-campaign.md#follow-an-approval-through-a-change)
+
+At 4dc6302 the server command with shuffle seed 8631 passed 18 top-level tests and 93 direct subtests with no skips in 142.918 seconds. The IR and verifier commands passed too. This local run used GOMAXPROCS=2 and one package at a time. The set combines stale reads, competing writers, key changes, tally and escalation retries, replacement answers and delayed approval delivery. It preserves separate fixtures for the individual observations.

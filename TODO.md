@@ -198,6 +198,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Commit an earlier item while a reader waits](docs/experiments.md#can-a-blocked-reader-see-the-earlier-insert) and compare statement boundaries under two isolation levels.
 - [x] [Reserve publication during answer replacement](docs/durability.md#reserving-publication-from-a-mixed-read) with repeated text and rejection controls.
 - [x] [Delay the original approval](docs/durability.md#a-replacement-after-dispatch) across an answer change, pending correction and rejection.
+- [x] [Follow an approval through a change](docs/fault-campaign.md#follow-an-approval-through-a-change) and replay the expanded review regression set in shuffled order.
 - [x] [Register versioned operations](docs/v2.md#registering-an-operation) with typed effects, heartbeat limits and exact worker bindings.
 - [x] [Separate loser cleanup from race completion and try typed findings for independent checks](docs/experiments.md#when-can-the-next-writer-reuse-a-workspace).
 - [x] [Test idempotent compensation for reversible workspace effects, including failed cleanup](docs/experiments.md#undoing-an-interrupted-workspace-setup).
