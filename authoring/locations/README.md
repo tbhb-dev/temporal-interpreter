@@ -230,3 +230,25 @@ The complete compiler errors were identical. All named the same binding and CEL 
 | Second | escaped | [188,197) | [184,193) |
 
 Rename the producer and its entry route to retry. Try changing just the first or just the last occurrence in the template. In each pair only the edit at the listed range compiled. The first two buffers even have the same byte length. Neither the error text nor a search for the decoded expression distinguishes the primary site. Keep the interpolation’s start during template scanning, map through JSON escapes and check the buffer revision before editing. The test probes both candidates in a known graph. It supplies no general source mapper.
+
+## Two suggested fixes at the same location
+
+Run `GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^TestGeneratedRouteFix$' .` from authoring. [The test](../generated_test.go) adds an archive step to [the generated fixture](../testdata/generated.cue). Specify two desired fixes. The first wait should escalate on expiry and the retry should archive. Both error paths identify exactly the same quoted literal in generated.cue. Apply either suggested replacement once, then re-export and check both paths. Compare two edits that move the decision into the comprehension. Finally add recheck to the list of wait names.
+
+| Edit | review | retry | recheck added later |
+| --- | --- | --- | --- |
+| Replace shared literal with escalate | escalate | escalate | escalate |
+| Replace shared literal with archive | archive | archive | archive |
+| Default to escalate, constrain retry | escalate | archive | escalate |
+| Constrain both names explicitly | escalate | archive | incomplete string at steps.recheck.on.expired |
+
+All four two-wait exports passed the workflow checks. Both single substitutions removed both diagnostics and missed one requested change. A useful preview would group suggestions by source range and compare their desired values before applying one. A post-edit check needs the intended value for **each expanded path**.
+
+The last two exports were byte-identical before adding recheck. In both cases the shared expired field became a string constraint. The default variant placed the following inside the generated field alongside #Shared.
+
+```cue
+on: expired: *"escalate" | string
+if name == "retry" {on: expired: "archive"}
+```
+
+The explicit variant used a separate condition for each known name. The Go API returned Value.Pos in policy.cue for the defaulted review and recheck, even though that file only requires a string. Retry pointed into generated.cue. Both explicit destinations pointed into generated.cue. This is another reason to inspect contributors before offering an edit. The edits are scripted against a fixed comprehension. No third-wait policy is implied by the original JSON.

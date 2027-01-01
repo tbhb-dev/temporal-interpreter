@@ -1449,3 +1449,9 @@ Run `uv run --offline internal/runtime/testdata/retrieval_budget.py` with the [p
 In the middle case, applying the four Studio lines first pointed both listeners at 8090. In the swap, each complete query on its own caused a collision. Either sequential substitution on the shared line also rewrote the first replacement. Applying both replacements to their original matches produced both intended URLs in every case.
 
 The retrieval results and token cost stayed fixed. A synthesis step needed the proposed values to decide which changes could stand alone. These checks model final configuration and exclude temporary ports, startup sequencing, live listeners and model calls. The script produced identical output under the two locale and timezone settings.
+
+## 2026-12-31 · Two intended edits at one CUE literal
+
+[Fix two expiry routes with a shared source](../authoring/locations/README.md#two-suggested-fixes-at-the-same-location)
+
+Either shared substitution removed both diagnostics and left one wrong destination. Two conditional edits produced identical JSON but disagreed on the next generated wait. The defaulted value's position pointed at the imported string constraint.

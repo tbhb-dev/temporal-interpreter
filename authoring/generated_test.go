@@ -272,3 +272,89 @@ func TestPolicyDefault(t *testing.T) {
 		}
 	}
 }
+
+// Both diagnostics identify the same literal. The desired routes differ.
+// Compare a shared substitution with per-wait choices in the comprehension.
+func TestGeneratedRouteFix(t *testing.T) {
+	files := map[string]string{"generated.cue": read(t, "testdata/generated.cue"), "policy.cue": read(t, "testdata/policy.cue")}
+	base := strings.Replace(files["generated.cue"], "escalate: {}", "escalate: {}\n    archive: {}", 1)
+	files["generated.cue"] = base
+	v := generatedWaits(t, files)
+	raw, err := v.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	issues, err := problems(raw)
+	if err != nil || !slices.Equal(issues, []string{"steps.retry.on.expired", "steps.review.on.expired"}) {
+		t.Fatal(issues, err)
+	}
+	var shared span
+	for i, path := range issues {
+		n := v.LookupPath(cue.ParsePath(path)).Source()
+		s := span{n.Pos().Filename(), n.Pos().Offset(), n.End().Offset()}
+		if i > 0 && s != shared {
+			t.Fatal(shared, s)
+		}
+		shared = s
+	}
+	if shared.file != "generated.cue" || base[shared.start:shared.end] != `"escalte"` {
+		t.Fatal(shared)
+	}
+	local := func(literal string) string { return base[:shared.start] + literal + base[shared.end:] }
+	split := func(routes string) string {
+		return strings.Replace(local("string"), `"\(name)": #Shared`, `"\(name)": #Shared & {`+routes+"}", 1)
+	}
+	var defaultTree string
+	for _, tc := range []struct{ name, source, review, retry, third string }{
+		{"review-first", local(`"escalate"`), "escalate", "escalate", "escalate"},
+		{"retry-first", local(`"archive"`), "archive", "archive", "archive"},
+		{"default", split(`on: expired: *"escalate" | string, if name == "retry" {on: expired: "archive"}`), "escalate", "archive", "escalate"},
+		{"explicit", split(`if name == "review" {on: expired: "escalate"}, if name == "retry" {on: expired: "archive"}`), "escalate", "archive", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, extra := range []bool{false, true} {
+				src := tc.source
+				if extra {
+					src = strings.Replace(src, `"review", "retry"`, `"review", "retry", "recheck"`, 1)
+				}
+				files["generated.cue"] = src
+				expanded := generatedWaits(t, files)
+				b, err := expanded.MarshalJSON()
+				if extra && tc.third == "" {
+					if err == nil || !strings.Contains(err.Error(), "recheck.on.expired") {
+						t.Fatal(err)
+					}
+					t.Log(err)
+					continue
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !extra && tc.name == "default" {
+					defaultTree = string(b)
+				}
+				if !extra && tc.name == "explicit" && defaultTree != "" && defaultTree != string(b) {
+					t.Fatal("different two-wait exports")
+				}
+				issues, err := problems(b)
+				if err != nil || len(issues) != 0 {
+					t.Fatal(issues, err)
+				}
+				for name, want := range map[string]string{"review": tc.review, "retry": tc.retry, "recheck": tc.third} {
+					if name == "recheck" && !extra {
+						continue
+					}
+					target := expanded.LookupPath(cue.ParsePath("steps." + name + ".on.expired"))
+					got, err := target.String()
+					if err != nil || got != want {
+						t.Fatal(name, got, want, err)
+					}
+					if (target.Pos().Filename() == "policy.cue") != (tc.name == "default" && name != "retry") {
+						t.Fatal(name, target.Pos())
+					}
+					t.Log(name, got, target.Pos())
+				}
+			}
+		})
+	}
+}
