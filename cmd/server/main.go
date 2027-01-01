@@ -317,6 +317,14 @@ func (s *server) api() http.Handler {
 	mux.HandleFunc("GET /api/runs", s.query("SELECT coalesce(json_agg(r),'[]') FROM (SELECT runs.*,revisions.name FROM runs JOIN revisions ON revision=revisions.id ORDER BY runs.created DESC LIMIT 100) r"))
 	mux.HandleFunc("GET /api/runs/{id}", s.query(`SELECT to_json(r) FROM (
  SELECT runs.*,revisions.definition,
+ (SELECT json_agg(c ORDER BY c.id) FROM (
+  SELECT d.id,d.payload->>'kind' AS kind,d.payload->'version' AS version,
+    coalesce(d.payload->'base','0'::jsonb) AS base,d.answer_version AS "answerVersion",
+    CASE WHEN q.state#>>'{candidate,id}'=d.id THEN 'pending' ELSE d.outcome END AS outcome
+  FROM question_deliveries d JOIN questions q USING(run_id) WHERE d.run_id=runs.id
+  UNION ALL
+  SELECT id,'advance',to_jsonb(version),NULL,NULL,NULL FROM review_deliveries WHERE run_id=runs.id
+ ) c) AS receipts,
  (SELECT json_agg(json_build_object('node',a.node,'operation',a.operation,'subject',a.subject,'identity',a.attribution,'trailer',a.trailer) ORDER BY a.created)
   FROM agent_sessions a WHERE a.run_id=runs.id) AS agents,
  (SELECT to_json(p) FROM (SELECT o.number,o.head,o.generation,o.closed,o.question_id,

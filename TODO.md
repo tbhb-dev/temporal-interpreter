@@ -179,7 +179,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Check whether a panel sequence orders responses](docs/studio.md#can-the-review-sequence-order-responses) through reservation, settlement and redelivery.
 - [x] [Compare parent and review counters](docs/studio.md#what-does-the-response-counter-block) while two panel seats settle under a parent lock.
 - [x] [Answer after TimerFired](docs/durability.md#the-answer-after-timerfired) and retry a reminder across a lost wake.
-- [ ] Show command receipts, stale decisions and active waits in Studio.
+- [x] [Show command receipts, stale decisions and active waits in Studio](docs/studio.md#reading-recovery-evidence).
 
 ### Agent work
 

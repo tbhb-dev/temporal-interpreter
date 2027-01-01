@@ -63,7 +63,7 @@ func Submit(ctx context.Context, db *sql.DB, id string, e Event) (bool, error) {
 	if err = q.Receive(e); err != nil {
 		return false, err
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO question_deliveries VALUES($1,$2,$3)", id, e.ID, raw); err != nil {
+	if _, err = tx.ExecContext(ctx, "INSERT INTO question_deliveries(run_id,id,payload) VALUES($1,$2,$3)", id, e.ID, raw); err != nil {
 		return false, err
 	}
 	if err = save(ctx, tx, id, q, true); err != nil {
@@ -109,12 +109,24 @@ func Execute(ctx context.Context, db *sql.DB, id string, c ir.Call) (Result, err
 			return result, err
 		}
 	}
-	before := q.AnswerVersion
+	candidate, before := q.Candidate, q.AnswerVersion
 	if err = q.Apply(c.Activity, now, priorID, prior); err != nil {
 		return result, err
 	}
 	if err = save(ctx, tx, id, q, false); err != nil {
 		return result, err
+	}
+	if candidate != nil && q.Candidate == nil {
+		outcome := "rejected"
+		var version *int
+		if q.Stage == "Withdrawn" {
+			outcome = "withdrawn"
+		} else if q.AnswerVersion != before {
+			outcome, version = "applied", &q.AnswerVersion
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE question_deliveries SET outcome=$3,answer_version=$4 WHERE run_id=$1 AND id=$2`, id, candidate.ID, outcome, version); err != nil {
+			return result, err
+		}
 	}
 	result.Value = q.SnapshotAt(now)
 	b, err = json.Marshal(result)

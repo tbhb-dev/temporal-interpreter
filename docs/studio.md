@@ -274,3 +274,15 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test
 Every row produced one durable answer wake. When A failed validation, B could arrive while the decision was uncommitted and still claim base zero on its first call. C then saw B's delivery even though it started before B committed. The store reads delivery identity after acquiring the Question lock. It can distinguish the duplicate and payload conflict before applying the pending check.
 
 All three repetitions agreed for this forced order. The trial uses the PostgreSQL store directly. It says nothing about fairness between callers or arrival order at an HTTP endpoint. The first harness timed out looking for a new backend in a transaction's activity snapshot. The working barrier polls live ungranted locks and follows the blocking PIDs.
+
+## Reading recovery evidence
+
+Apply migration 010 through normal server startup. Open the run inspector, then compare the live command receipts with the recorded wait. The inspector shows the current snapshot even while the visit strip is on an earlier step. Use the full delivery ID to distinguish retries with identical text. Entries are sorted by ID, not by time.
+
+* A pending answer has been received. A subject change while it waits is flagged separately. Applied answers name the version they produced. A later replacement leaves that version visible. Rejection and withdrawal are distinct terminal outcomes for a candidate.
+* Older deliveries without settlement evidence say “Outcome unknown”. A matching answer or wake cannot identify the original command. Only a candidate still present in the current record is shown as pending. The API omits submitted text from receipts.
+* A Review version command older than the current revision is superseded. A mismatch between the Review input and the current revision flags a stale review. The inspector does not infer the fate of unrecorded commands, including a 409 or a direct Temporal signal.
+* Approval, selection and timer waits show the last recorded node and step. A conflicting trace suppresses the approval or event controls. A matching projection cannot prove a timer is still live. Check the latest visit before acting.
+* A repair in publishing, or a blocked or superseded delivery with a candidate commit, needs a branch and CI check. The commit is recorded before dispatch. It does not establish that the remote ref advanced. These are repair pushes. The simulated Reviews App uses separate fixture storage.
+
+[Answer settlement](../internal/question/store.go) updates the delivery inside the transaction recording the decision. [TestQuestionReceipt](../cmd/server/question_receipt_test.go) compares the run API with a separate trigger, reverses two identical answers, rolls back a decision and replays its token. Run `DURABILITY_INTEGRATION=1 go test -race -count=1 ./cmd/server -run '^TestQuestionReceipt$'` with Compose and `node --test web/test/recovery.test.mjs`.

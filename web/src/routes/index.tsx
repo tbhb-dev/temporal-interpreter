@@ -45,6 +45,7 @@ import ask from "../../../examples/ask.json";
 import parallel from "../../../examples/parallel.json";
 import loop2 from "../../../examples/fix-loop.v2.json";
 import { EdgeInspector } from "../edge";
+import { recordedWait, receiptLabel, type Receipt } from "../recovery";
 import { QuestionPanel, type QuestionRecord } from "../question";
 import {
   Graph,
@@ -124,6 +125,7 @@ function AgentSessions({ sessions }: { sessions: AgentSession[] }) {
 }
 
 type Run = {
+  receipts?: Receipt[] | null;
   agents?: AgentSession[] | null;
   pull?: {
     question_id?: string;
@@ -608,7 +610,8 @@ function Studio() {
       error(e as Error);
     }
   }
-  const waiting = active?.status === "waiting";
+  const wait = active && recordedWait(active.status, last);
+  const waiting = active?.status === "waiting" && last?.phase === "waiting";
   async function command(kind: string, value: unknown) {
     try {
       await api("runs/" + id + "/" + kind, value);
@@ -618,7 +621,7 @@ function Studio() {
     }
   }
   const selecting =
-    active?.status === "selecting"
+    active?.status === "selecting" && last?.phase === "selecting"
       ? d?.nodes.find((n) => n.id === last?.call.id)
       : undefined;
 
@@ -1177,6 +1180,53 @@ function Studio() {
                     <h4>Run inspector</h4>
                     <code>{id}</code>
                     {active?.detail && <p>{active.detail}</p>}
+                    {wait && (
+                      <section className="recovery">
+                        <strong>Last recorded wait</strong>
+                        <p>{wait}</p>
+                        <small>
+                          Snapshot only. The workflow may already have resumed.
+                        </small>
+                      </section>
+                    )}
+                    {active?.review &&
+                      active.review.current !== active.review.input.version && (
+                        <p role="status">
+                          Stale review · input v{active.review.input.version},
+                          current v{active.review.current}. Check the latest
+                          revision before acting.
+                        </p>
+                      )}
+                    {active?.receipts?.length ? (
+                      <details className="recovery" open>
+                        <summary>
+                          Command receipts · {active.receipts.length}
+                        </summary>
+                        <small>
+                          Live record by ID. Recorded means received, not
+                          necessarily applied.
+                        </small>
+                        <ul>
+                          {active.receipts.map((r) => (
+                            <li key={r.id}>
+                              <strong>
+                                {receiptLabel(
+                                  r,
+                                  active.question,
+                                  active.review,
+                                )}
+                              </strong>
+                              <div>
+                                {r.kind}
+                                {r.version != null && " · v" + r.version}
+                                {r.kind === "answer" && " · base " + r.base}
+                              </div>
+                              <code>{r.id}</code>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
                     {active?.agents?.length ? (
                       <AgentSessions sessions={active.agents} />
                     ) : null}
@@ -1220,6 +1270,20 @@ function Studio() {
                                     <code>{r.delivery.ci_job}</code>
                                   )}
                                 </p>
+                                {(r.delivery.status === "publishing" ||
+                                  (r.delivery.commit_sha &&
+                                    ["blocked", "superseded"].includes(
+                                      r.delivery.status,
+                                    ))) && (
+                                  <div className="recovery">
+                                    <strong>Publication unconfirmed</strong>
+                                    <p>
+                                      Check the remote branch and CI before
+                                      retrying.
+                                    </p>
+                                    <code>{r.delivery.commit_sha}</code>
+                                  </div>
+                                )}
                                 {Object.entries(r.delivery.details).map(
                                   ([round, a]) => (
                                     <div key={round}>

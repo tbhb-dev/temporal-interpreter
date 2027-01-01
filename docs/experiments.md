@@ -1649,3 +1649,7 @@ Four fixtures refused to export. JSON preserved null and the workflow checker re
 ## 2026-12-31 · Combined regression with the competing reviewers
 
 [Replay the expanded selections](#replaying-the-review-and-runtime-trials) at `585553f` with seed 5841. All 64 server tests and 12 runtime tests passed with the race detector, including 376 immediate subtests. All 13 Node tests passed. The authoring module passed separately with the null and omission trials at `aa67add`. A passing trial can confirm a counterexample.
+
+## 2027-01-01 · Answer receipts in Studio
+
+[Inspect the original command after settlement](studio.md#reading-recovery-evidence). Reversing identical candidates swapped which ID showed rejection and withdrawal. Two applied answers kept versions 1 and 2 across redelivery. Unknown historical outcomes stay unknown. A headless Chrome check with a synthetic sleeping run showed both receipt labels and the wait without horizontal overflow. The server test used PostgreSQL and the real run handler separately.

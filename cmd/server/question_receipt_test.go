@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -56,8 +58,32 @@ func TestQuestionReceipt(t *testing.T) {
 		run(effect("FindAnswers"))
 		run(effect("SendQuestion"))
 		answer := question.Event{Kind: "answer", ID: order[:1], Author: "operator", Text: "same", Version: 1, Source: "local", Present: order == "apply"}
+		readReceipts := func() []string {
+			t.Helper()
+			res := httptest.NewRecorder()
+			l.api().ServeHTTP(res, httptest.NewRequestWithContext(l.ctx, "GET", "http://127.0.0.1:8090/api/runs/"+id, nil))
+			var data struct {
+				Receipts []struct {
+					ID, Kind, Outcome string
+					AnswerVersion     int
+				}
+			}
+			if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &data) != nil {
+				t.Fatal(res.Code, res.Body.String())
+			}
+			var values []string
+			for _, r := range data.Receipts {
+				if r.Kind == "answer" {
+					values = append(values, fmt.Sprintf("%s=%s@%d", r.ID, r.Outcome, r.AnswerVersion))
+				}
+			}
+			return values
+		}
 		submit(answer, true)
 		submit(answer, false)
+		if got := readReceipts(); fmt.Sprint(got) != "["+answer.ID+"=pending@0]" {
+			t.Fatal(got)
+		}
 		accept := effect("AcceptAnswer")
 		if order == "apply" {
 			// Force the receipt write to fail after the state update.
@@ -109,6 +135,10 @@ func TestQuestionReceipt(t *testing.T) {
 		want := map[string]string{"ab": "a=rejected,b=withdrawn", "ba": "a=withdrawn,b=rejected", "apply": "a=applied,b=applied"}
 		if receipts != want[order] {
 			t.Fatal(order, receipts)
+		}
+		wantAPI := map[string]string{"ab": "[a=rejected@0 b=withdrawn@0]", "ba": "[a=withdrawn@0 b=rejected@0]", "apply": "[a=applied@1 b=applied@2]"}
+		if got := readReceipts(); fmt.Sprint(got) != wantAPI[order] {
+			t.Fatal(got)
 		}
 		t.Log(order, receipts)
 		if order == "ab" {
