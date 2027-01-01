@@ -656,3 +656,23 @@ Start with either an interrupted send or a committed review hidden from reads. I
 The last update affected zero rows. The conditional reservation had already consumed the grant. In the middle two rows the retry stopped, a later read recovered the hidden review and the interrupted send remained unresolved. R8.1 remained approved in every case. No reviewer ran. The same eligibility at both ends of this interval cannot reveal the intervening finding.
 
 These are scheduled cuts between statements. The fixture assumes the finding need not trigger a new review. It changes the grant in a separate statement, so this is no proof of atomic revocation under concurrent edits. It demonstrates the difference between stopping a reservation and recalling a send already admitted.
+
+## Dispatch notices across a commit gap
+
+[ReviewNoticeDispatch](../cmd/server/review_notice_test.go) adds a sequence and a sent flag to the private [conflict table](#which-conflict-should-an-operator-see). Three independently committed PostgreSQL tables stand in for receivers. The fixture uses read committed isolation and explicit transaction boundaries.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewNoticeDispatch$'
+```
+
+1. Insert R8 {1,2} and leave its transaction open. Insert and commit R9 {3,4}. A poller sees sequence 2. Commit R8. A scan strictly above 2 returns zero rows. Allocation order lost the late commit.
+2. Poll all unsent rows using FOR UPDATE SKIP LOCKED. Worker A holds R8. B gets R9 and sees no other work. B delivers and commits. A rolls back before delivery. The next claim recovers R8.
+3. Deliver R8 but roll back the sender’s sent flag. Claim it again and pause. Add review 5. Another worker can claim the larger set and deliver it while the retry holds the smaller one. Finish the retry last.
+
+| Receiver uniqueness | R8 deliveries retained in arrival order |
+| --- | --- |
+| None | {1,2} → {1,2,5} → {1,2} |
+| Intent | {1,2} |
+| Intent and sorted evidence IDs | {1,2} → {1,2,5} |
+
+A last-arrival display on the first stream shrinks the evidence. Intent alone suppresses the change. Exact sets work here because each notice reports IDs only. [Approval state can change under identical IDs](#same-review-ids-different-approval-state). Even exact deduplication cannot order two previously unseen sets. The test models crashes with rollback and keeps locks across delivery to expose the boundary. It measures neither network failures nor long-lived lock cost.

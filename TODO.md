@@ -86,6 +86,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Enumerate receipt recovery after two empty reads](docs/fault-campaign.md#every-restore-order-after-two-empty-reads) and compare returned conflicts with the final evidence.
 - [x] [Persist distinct review conflict sets](docs/fault-campaign.md#which-conflict-should-an-operator-see) and compare overlapping pages with true duplicate writes.
 - [x] [Acknowledge conflict notices around a third review](docs/fault-campaign.md#acknowledge-the-conflict-an-operator-saw) and replay the same command.
+- [x] [Dispatch conflict notices across a commit gap](docs/fault-campaign.md#dispatch-notices-across-a-commit-gap) with two workers and a late retry.
 - [x] [Replay acknowledgement around dismissal](docs/fault-campaign.md#same-review-ids-different-approval-state) with unchanged review IDs and out-of-order pages.
 - [x] [Block acknowledgement while another writer commits](docs/fault-campaign.md#an-acknowledgement-blocked-behind-a-row-lock) and compare command IDs with observed review IDs after commit and rollback.
 - [x] [Open a finding after a retry grant](docs/fault-campaign.md#a-new-finding-after-the-resend-grant) and compare a bound resend with receipt recovery alone.

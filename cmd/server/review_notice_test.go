@@ -354,3 +354,102 @@ func TestReviewAckRace(t *testing.T) {
 		}
 	}
 }
+
+// Contrast a sequence cursor with polling pending rows. The destination
+// commits independently so a dispatcher's rollback cannot undo delivery.
+func TestReviewNoticeDispatch(t *testing.T) {
+	l := newLab(t)
+	l.exec("CREATE TABLE publication(intent text PRIMARY KEY,evidence bigint[])")
+	addReviewNotices(l)
+	l.exec(`ALTER TABLE review_notices ADD ordinal bigserial UNIQUE, ADD sent boolean NOT NULL DEFAULT false;
+ CREATE TABLE destination(intent text,ids bigint[],arrival bigserial);
+ CREATE TABLE per_intent(intent text PRIMARY KEY,ids bigint[]);
+ CREATE TABLE per_set(intent text,ids bigint[],PRIMARY KEY(intent,ids))`)
+	begin := func() *sql.Tx {
+		t.Helper()
+		tx, err := l.DB.BeginTx(l.ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback() })
+		return tx
+	}
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := begin()
+	_, err := first.ExecContext(l.ctx, "INSERT INTO publication VALUES('R8','{1,2}')")
+	check(err)
+	l.exec("INSERT INTO publication VALUES('R9','{3,4}')")
+	var cursor, later int
+	check(l.DB.QueryRowContext(l.ctx, "SELECT ordinal FROM review_notices ORDER BY ordinal LIMIT 1").Scan(&cursor))
+	check(first.Commit())
+	check(l.DB.QueryRowContext(l.ctx, "SELECT count(*) FROM review_notices WHERE ordinal>$1", cursor).Scan(&later))
+	if cursor != 2 || later != 0 {
+		t.Fatal(cursor, later)
+	}
+
+	claim := func(tx *sql.Tx, want string) string {
+		t.Helper()
+		var got, ids string
+		err := tx.QueryRowContext(l.ctx, `UPDATE review_notices SET sent=true WHERE ordinal=(
+ SELECT ordinal FROM review_notices WHERE NOT sent ORDER BY ordinal LIMIT 1 FOR UPDATE SKIP LOCKED)
+ RETURNING intent,ids::text`).Scan(&got, &ids)
+		if want == "" && err == sql.ErrNoRows {
+			return ""
+		}
+		if err != nil || got != want || want == "" {
+			t.Fatal(got, want, err)
+		}
+		return ids
+	}
+	deliver := func(key, ids string) {
+		// Each table models a separate destination policy.
+		for _, table := range []string{"destination", "per_intent", "per_set"} {
+			l.exec("INSERT INTO "+table+" VALUES($1,$2) ON CONFLICT DO NOTHING", key, ids)
+		}
+	}
+	a, b := begin(), begin()
+	claim(a, "R8")
+	nine := claim(b, "R9")
+	claim(b, "")
+	deliver("R9", nine)
+	check(b.Commit())
+	check(a.Rollback()) // crash before delivery
+	c := begin()
+	old := claim(c, "R8")
+	deliver("R8", old)
+	check(c.Rollback()) // crash after delivery
+	d := begin()
+	retry := claim(d, "R8")
+	l.exec("UPDATE publication SET evidence='{1,2,5}' WHERE intent='R8'")
+	e := begin()
+	expanded := claim(e, "R8")
+	if old != "{1,2}" || retry != old || expanded != "{1,2,5}" {
+		t.Fatal(old, retry, expanded)
+	}
+	deliver("R8", expanded)
+	check(e.Commit())
+	// The older delivery is still in flight while the larger set commits.
+	deliver("R8", retry)
+	check(d.Commit())
+	var last string
+	check(l.DB.QueryRowContext(l.ctx, "SELECT ids::text FROM destination WHERE intent='R8' ORDER BY arrival DESC LIMIT 1").Scan(&last))
+	if last != old {
+		t.Fatal(last)
+	}
+	f := begin()
+	claim(f, "")
+	check(f.Rollback())
+	for table, want := range map[string]string{"destination": "{1,2}/{1,2}/{1,2,5}", "per_intent": "{1,2}", "per_set": "{1,2}/{1,2,5}"} {
+		var got string
+		check(l.DB.QueryRowContext(l.ctx, "SELECT string_agg(ids::text,'/' ORDER BY cardinality(ids)) FROM "+table+" WHERE intent='R8'").Scan(&got))
+		t.Logf("cursor=%d later=%d %s R8=%s", cursor, later, table, got)
+		if got != want || nine != "{3,4}" {
+			t.Fatal(got, nine)
+		}
+	}
+}
