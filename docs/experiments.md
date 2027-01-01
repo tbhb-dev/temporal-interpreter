@@ -711,3 +711,9 @@ Two submissions of the same check recovered one repair without editing the origi
 [Close a pull after dispatch and before destination commit](afakt-pull.md#closing-pull-during-a-delivery)
 
 The owner completed and Temporal terminated its delivery child. Both a late commit and a blocked commit left publishing with zero pending owners. Reopening before the delayed write defeated an open-only check. Checking the original generation at the destination rejected it.
+
+## 2026-12-31 · Three hundred wakes and a stranded start
+
+[Exercise recovery behind a full page of dirty Questions](durability.md#can-an-older-backlog-hide-a-committed-start)
+
+Repeated scans selected the same 100 Questions. A timestamp-only cursor skipped 92 tied rows after eight attempts. Including run ID reached every original row and completed the new workflow. A late older row waited for the scan to wrap.

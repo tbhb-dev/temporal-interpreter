@@ -752,3 +752,18 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test
 The three-event trace remained identical during both repeats at step two. The workflow returned release. The terminal status guard protected the six-event completed run. Before completion, an insert conflict suppresses the event but the following UPDATE still writes status. The decision route looks for the highest waiting step and the selection route requires selecting status.
 
 A test-only SQL control fed INSERT RETURNING into the status update. A fresh event updated one run and its duplicate updated none. Reapplying the old wait at step two now preserved selecting and the stale decline got 409. After forcing the original regression, the same control also suppressed a duplicate of the current event. Preventing regression and rebuilding an already inconsistent projection require separate handling. This control covers identical event keys only. It excludes object writes, NATS and competing new events.
+
+## Can an older backlog hide a committed start?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestSweepPage$'`. [The page fixture](../cmd/server/sweep_page_test.go) creates 100 dirty Questions at one old timestamp and one newer pending start. It uses [pendingRecords, wake and dispatchStart](../cmd/server/v2.go) against PostgreSQL. The Question client accepts signals without consuming work. The start client uses real Temporal on a private queue. The fixture drives explicit passes instead of sleeping between ticks.
+
+| Scan | Observed |
+| --- | --- |
+| Oldest 100, three passes | 300 Question signals, 100 distinct recipients, start still pending |
+| Resume by timestamp after eight attempts | Only the start remained ahead, skipping 92 unattempted ties |
+| Resume by timestamp and run ID after last attempt | 100 distinct Questions reached and start completed on pass 13 |
+| Insert an older Question behind the cursor after pass one | Missed through pass 13, reached on wrap to the beginning |
+
+The production query always starts at the oldest row. Repeating that page cannot reach the newer start while all 100 earlier timestamps remain unchanged. The control limits each pass to eight attempts to model a deadline. It advances past the last attempted row even though the query fetched up to 100. It leaves dirty records eligible for another round. A cursor that only moves forward misses work that becomes visible behind it.
+
+These are bounded schedules, with an in-memory cursor and no concurrent sweepers or restart. No latency threshold was measured. The trial demonstrates a possible backlog when redelivery succeeds but progress stalls. It does not show normally running Question workers leaving all 100 records dirty.
