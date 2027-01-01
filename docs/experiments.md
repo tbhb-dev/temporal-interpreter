@@ -1733,3 +1733,43 @@ A failure followed by two prior substitutions retained the first success as prod
 **Rollover.** A test-only Temporal workflow scheduled two activities with one attempt each, success then failure. It passed visit count, matched input and successful output explicitly through Continue-As-New. The next run scheduled zero activities for four skips. Visits 3 and 4 cited run one's visit 1. Visits 5 and 6 preserved explicit null and absence separately. Both histories replayed without registering activity implementations. The final replay result matched every returned field.
 
 This is a single-node scalar model. Ordinary v2 starts fresh output slots each pass. The model does not trace the upstream source of an input or name a fallback reader. It does not test nested scopes, a durable per-key cache, operation version changes or a general expression evaluator. Equal inputs alone cannot prove an external result is still valid.
+
+## 2027-01-01 · Does collection spend a build attempt?
+
+[Eight worker schedules](../internal/runtime/collection_retry_test.go) run with
+`DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^TestCollectionRetry$'`.
+A single scripted visit stages one Go source file, compiles it with `go tool compile` and POSTs the object to a loopback destination. The destination severs the first connection either side of commit. The first process exits on the lost reply. The supervisor changes the source from Value=1 to Value=2. A second process, when allowed, gets a fresh directory. Rebuilds stage the original pinned source. Collection recovery gets only a digest and optionally the saved object.
+
+| Recovery after loss | Bytes retained | Attempts / builds | Uploads | Commits | Observed outcome | ms |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| Combined budget exhausted | Yes | 1 / 1 | 1 | 1 | Unknown | 109 |
+| Combined, one retry | Yes | 2 / 2 | 2 | 1 | Confirmed | 268 |
+| Combined, one retry | No | 2 / 2 | 2 | 1 | Confirmed | 344 |
+| Split, reply lost after commit | Yes | 1 / 1 | 2 | 1 | Confirmed | 197 |
+| Split, reply lost before commit | Yes | 1 / 1 | 2 | 1 | Confirmed | 158 |
+| Split, reply lost after commit | No | 1 / 1 | 1 | 1 | Unknown | 161 |
+| Split, reply lost before commit | No | 1 / 1 | 1 | 0 | Unknown | 170 |
+| Split, matching receipt visible | No | 1 / 1 | 1 | 1 | Confirmed | 191 |
+
+All rows consumed one visit. Attempts count executions of the build operation. Uploads count deliveries including the lost reply. Each split case also makes one receipt GET. Other than the final row the receipt is hidden. Times are one local repetition including process startup, not throughput estimates. The destination accepts identical retries under one identity and records at most one commit. Without that guarantee a second upload may duplicate effects.
+
+A preliminary rebuild with a relative trim path produced different object bytes across temporary directories and the destination returned 409. Trimming the absolute working directory gave identical bytes with this compiler. Pinning source alone does not establish reproducibility across environments.
+
+Separate collection recovery preserved the last build attempt. Without retained bytes or positive receipt evidence, zero and one commit gave the worker the same observations. Report uncertainty and keep any rebuild explicit. This is a process and HTTP fixture with a scripted supervisor. It models loss by withholding the first directory from recovery. It does not simulate Temporal retry timing or durable staging infrastructure.
+
+## 2027-01-01 · Changing the storage threshold across rollover
+
+Run [TestReportStorage](../internal/runtime/report_storage_test.go) with local Temporal and RustFS via
+`DURABILITY_INTEGRATION=1 go test -race -count=1 -v ./internal/runtime -run '^TestReportStorage$'`.
+The starter serializes a 32,769-byte string. A worker tests both ends of the report, sends the route and entire report as one activity argument, and continues as new once with the original report. The same worker threshold applies to activity arguments and the rollover payload. A plain client reads the two stored histories without hydration. Each replay uses the opposite worker threshold and checks the actual outgoing argument before scheduling.
+
+| Starter → worker threshold (KiB) | Raw history bytes, runs 1 / 2 | Live stores / fetches | Replay fetches, runs 1 / 2 | Replay ms, runs 1 / 2 | Replay after object removal |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 64 → 64 | 99,705 / 66,971 | 0 / 0 | 0 / 0 | 8.91 / 9.80 | Both pass |
+| 4 → 4 | 2,588 / 2,222 | 4 / 7 | 3 / 2 | 24.68 / 14.18 | Both blocked |
+| 64 → 4 | 34,956 / 2,229 | 3 / 6 | 2 / 2 | 17.27 / 13.41 | Both blocked |
+| 4 → 64 | 67,334 / 66,980 | 1 / 1 | 1 / 0 | 15.72 / 5.70 | First blocked, second passes |
+
+Every intact run selected release and carried identical argument bytes through live execution and replay. Threshold changes affected future representations. Existing external claims still required their objects even with a higher replay threshold. After removing just the test prefix's objects, every history with a claim failed retrieval. No missing value became null or silently took the reject route. Even an inline initial input could leave run one dependent on external activity and rollover payloads.
+
+This uses the Go SDK's external storage with the existing test driver. Counts are payloads stored or successfully retrieved, including repeated reads. History sizes are protobuf sizes. Timings include cloning the history and are single local samples. This exercises one passing scalar report, no policy for retention, driver migration, eventual consistency or live recovery from missing objects. See the [collection trial](#2027-01-01--does-collection-spend-a-build-attempt) for the changed source file during retry.
