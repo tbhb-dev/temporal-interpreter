@@ -837,3 +837,9 @@ All unedited sources retained the control tree. With explicit environment reads,
 [Probe numeric spelling and integer precision in six exporters](../authoring/README.md#when-a-tree-comparison-hides-a-changed-integer)
 
 Default Go decoding hid a one-unit change above the v2 integer limit. Preserving number tokens detected the difference and kept all prior two-wait comparisons passing. HCL and Jsonnet also normalized 5.0 and 5e0 to 5.
+
+## 2026-12-31 · A local edit stopped inheriting a later route
+
+[Customize one wait, then extend both](../authoring/README.md#change-one-inherited-route-then-add-another)
+
+A CUE sibling copied the intended fields and matched the first JSON target. The next shared route silently missed retry. A default retained inheritance where overriding the target was acceptable. The existing HCL adapter rejected a nested route.

@@ -159,3 +159,30 @@ This is a test of one declared synthetic variable, with the host environment oth
 All six preserved 5, 9007199254740991 and 9007199254740992 as written. Decoding both trees into Go any with default JSON settings converted numbers to float64. That comparison returned equal even for the changed Jsonnet integer. The [shared test comparison](waits_test.go) now uses UseNumber to preserve token spelling while ignoring whitespace and object order. All earlier two-wait examples still passed. The stress test retains the old comparison to demonstrate the difference.
 
 The narrow authoring check accepts positive values fitting the host int on this 64-bit machine. The [v2 integer validator](../internal/ir/types.go) limits magnitude to 9007199254740991 and requires integer spelling. Both sides of the one-unit change are outside that range. This shows why to check both the concrete export and the destination type. It does not establish a runtime scheduling error.
+
+## Change one inherited route, then add another
+
+[The retry-only trial](override_test.go) changes retry's answered edge to escalate. Keep review pointing to checkRevision and leave both expired edges alone. Then apply the [existing shared withdrawn edit](edits.json). Both waits should acquire that third edge. Compare the whole tree after each edit and run the workflow checker on successful exports.
+
+| Format and edit | Retry only | Both acquired withdrawn | First edit tokens removed / added | Full output tokens |
+| --- | --- | --- | ---: | ---: |
+| JSON, change second literal | Yes | Yes | 8 / 9 | 140 |
+| CUE, sibling with explicit receive and expired references | Yes | No | 12 / 42 | 149 |
+| CUE, keep inheritance with a default | Yes | Yes | 21 / 34 | 132 |
+| Jsonnet, nested additive field | Yes | Yes | 7 / 20 | 131 |
+| HCL, nested on block in retry | Adapter rejected | — | 12 / 29 attempted | 104 attempted |
+| Pkl, amend retry's on property | Yes | Yes | 12 / 26 | 120 |
+| Dhall, nested `with` update | Yes | Yes | 8 / 19 | 119 |
+
+The original CUE conjunction failed when given a different concrete target. Copying selected fields into another instance fixed the immediate edit. Later the shared withdrawn route reached review only, and the common checker accepted the result. The checker cannot infer the author's intent to extend both. These two edits to the original CUE fixture kept inheritance intact instead.
+
+```cue
+// In review
+on: answered: *"checkRevision" | string
+// In steps
+retry: review & {withinMinutes: 5, on: answered: "escalate"}
+```
+
+This makes the target a default that can yield to an explicit value. That is a policy change if the original target was required. A source location alone cannot establish that changing a constraint is appropriate. The HCL limitation belongs to the current Go block schema, which defines routes only on the group. No per-wait override or precedence rule was added.
+
+Run `AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^TestRetryRoute$' .`. The [line counter](measure.py) covers the first spelling for each format. Applying the same counting method separately to the CUE default variant gave 9 / 13 for the target line and 12 / 21 for retry. All counts are static. The edits were scripted and provide no independent agent correction rates.

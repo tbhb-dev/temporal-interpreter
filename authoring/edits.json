@@ -46,5 +46,13 @@
     "pkl": ["answerOf = \"review\"", "answerOf = \"other\""],
     "dhall": ["answerOf = \"review\"", "answerOf = \"other\""],
     "jsonnet": ["answerOf: 'review'", "answerOf: 'other'"]
+  },
+  "retry-only": {
+    "json": ["\"retry\": {\n      \"receive\": \"review.answer\",\n      \"withinMinutes\": 5,\n      \"on\": {\n        \"answered\": \"checkRevision\"", "\"retry\": {\n      \"receive\": \"review.answer\",\n      \"withinMinutes\": 5,\n      \"on\": {\n        \"answered\": \"escalate\""],
+    "cue": ["retry: review & {withinMinutes: 5}", "retry: #Wait & {\n        receive: review.receive\n        withinMinutes: 5\n        on: answered: \"escalate\"\n        on: expired: review.on.expired\n    }"],
+    "jsonnet": ["retry: wait(5)", "retry: wait(5) + {on+: {answered: 'escalate'}}"],
+    "hcl": ["wait \"retry\" { within_minutes = 5 }", "wait \"retry\" {\n    within_minutes = 5\n    on \"answered\" { to = \"escalate\" }\n  }"],
+    "pkl": ["retry = new Wait { withinMinutes = 5 }", "retry = new Wait {\n    withinMinutes = 5\n    on { answered = \"escalate\" }\n  }"],
+    "dhall": ["retry = wait 5", "retry = (wait 5) with on.answered = \"escalate\""]
   }
 }
