@@ -15,6 +15,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Reuse a renamed producer’s ID](docs/studio.md#when-a-renamed-wait-still-typechecks) and check the picker, source step and output of two v2 selects.
 - [x] [Replay captured waits after edits](docs/studio.md#what-survives-a-captured-wait) and compare node order, producer step and arrival time.
 - [x] [Replay a captured panel ballot](docs/studio.md#captured-ballots-and-version-changes) across an input edit and a version change during tally.
+- [x] [Capture panel events through the run API](docs/studio.md#capture-from-the-run-api) and submit them to verification before and after a restart.
 - [x] [Compare two waits in JSON, CUE and Jsonnet](authoring/README.md) with identical expansion and workflow checks.
 - [x] [Contrast workflow-specific HCL blocks and source ranges](authoring/README.md#what-workflow-specific-blocks-buy) with the same control.
 - [x] [Run Pkl and Dhall against the same waits](authoring/README.md#two-external-evaluators) and check exported diagnostics.

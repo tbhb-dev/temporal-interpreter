@@ -101,6 +101,7 @@ func TestReviewSeatWorkflow(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Logf("attempts=%d turns=%d status=%s stage=%s seat=%s dirty=%t pending=%t result=%v error=%v", attempts.Load(), turns.Load(), status, stage, vote, dirty, pending, result.Data, outcome)
+			captureSeatRun(t, l, vote, "")
 			if turns.Load() != 1 || stage != "Outdated" || attempts.Load() != tc.attempts || vote != tc.seat {
 				t.Fatal(mode)
 			}
@@ -121,6 +122,7 @@ func TestReviewSeatWorkflow(t *testing.T) {
 				}
 				err = l.DB.QueryRowContext(l.ctx, `SELECT status,state #>> '{votes,agy,verdict}',dirty FROM runs JOIN reviews ON run_id=id WHERE id=$1`, l.queue).Scan(&status, &vote, &dirty)
 				t.Logf("restart status=%s vote=%s dirty=%t result=%v", status, vote, dirty, result.Data)
+				captureSeatRun(t, l, vote, replacement.GetRunID())
 				if err != nil || status != "completed" || vote != "pending" || dirty || result.Data["stage"] != "Outdated" || turns.Load() != 1 || attempts.Load() != 2 {
 					t.Fatal(err, result)
 				}

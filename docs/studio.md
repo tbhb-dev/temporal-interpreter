@@ -88,3 +88,26 @@ The captured scenario strings were byte-identical. Both pinned the three branch 
 The path comparison catches the missing retirement. Editing the starting version changes what the votes apply to and leaves the approval path intact. Restoring the timed version event reproduced the full original retired trace. A pinned vote can drive a simulation on a different input. It carries no evidence that a reviewer judged that input.
 
 The test uses verifier frames directly and changes the input programmatically. It exercises neither a browser nor a stored workflow history.
+
+### Capture from the run API
+
+Repeat with [actual panel executions](durability.md#a-dirty-review-that-the-sweep-skips) on the local Compose stack. The [test helper](../cmd/server/review_seat_capture_test.go) reads the run through the GET handler, keeps the last event per step in first-seen step order as Studio does, calls the TypeScript capture function and posts the bundle to the verify handler. Both HTTP calls use in-process recorders. Node v26.13.1 runs the capture. No browser participates.
+
+```sh
+DURABILITY_INTEGRATION=1 STUDIO_CAPTURE=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewSeatWorkflow$'
+```
+
+Every completed original path went through tally, readPanel and retired. Sibling timing can change which votes were available before version 8. Compare the exported effects with a control that adds version 8 at tally.
+
+| Observed output at fork | Captured effects alone | Restore version at tally |
+| --- | --- | --- |
+| Three approvals | finished | original retired path |
+| Ballot containing unavailable | ask → sleep | original retired path |
+| No ballot after failed fork | incomplete at panel | no ballot to supply |
+| Same failure plus completed restart | incomplete at panel | no ballot to supply |
+
+The verifier returned HTTP 200 even for incomplete runs. For both incomplete rows it reported missing branch outputs for panel and emitted only readPanel. The explicit restart appended readPanel and retired to the earlier readPanel and panel. It did not fill the earlier gap. A successful latest pass can coexist with an incomplete capture over the accumulated visits.
+
+Adding the event to completed ballots recreated the node sequence. The test does not reconstruct the original transaction ordering, attempts or which seat saw the version change first. The version placement is a deliberate simulation input chosen from the test schedule.
+
+**Isolate the restart.** Filter the visits by the replacement’s Temporal run ID before capture. Its only two nodes were readPanel and retired. Verification still reported missing branch outputs. With the original version 7 input, the verifier starts a new judging pass. Nothing in the captured scenario tells it the first read already observed version 8. Supplying the current version from that recorded read as an effect on readPanel reproduced the two-node path in all six restart trials. This is a control for this particular transition. It neither recovers the earlier ballot nor reconstructs general persisted state.

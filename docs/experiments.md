@@ -1200,3 +1200,9 @@ After the same failed approval save, retirement just before the retry left a fai
 [Capture a panel with and without a version change](studio.md#captured-ballots-and-version-changes)
 
 The expected paths distinguished the runs. The captured effects alone counted the old approval. Starting at version 8 counted the same votes there too. Restoring version 8 at tally reproduced the retired trace exactly.
+
+## 2026-12-31 · A restarted panel still had an incomplete capture
+
+[Read actual Temporal run events through Studio’s API](studio.md#capture-from-the-run-api)
+
+The verifier returned HTTP 200 and incomplete for a missing ballot, even after a new run completed retirement. With a complete ballot, replay diverged to finished or sleep. Adding version 8 at tally restored the original retired path. Isolating the replacement run still required the version observed on its initial read.
