@@ -885,3 +885,17 @@ With both records intact the original wake found its result and left the decisio
 The last row demonstrates a distinct risk of recycling keys. The old signal carried only yes and ended up applying expiry 12 without a new wake for that payload. Replaying a key is safe here only while the lookup still identifies the same command.
 
 The fixture manually removes the inbox row or clears the applied decision to model partial restoration. The normal transaction stores both together. Temporal reset itself did not remove any SQL state. This comparison uses an in-database decision, with no external effect to recover.
+
+## Does a reset preserve the operation token?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^TestResetToken$'`. [The token trial](../cmd/server/publication_reset_test.go) interrupts the first Activity attempt after saving the publication receipt. Let retry finish the workflow, then [reset to the task scheduling InvokeV2](#reset-a-completed-review-publication). Freeze all simulator GETs empty and use the same PostgreSQL reservation strategy throughout. The operation either still represents R8 or explicitly resolves a new request R9 after reset.
+
+| Reservation key | Still R8 | Now R9 |
+| --- | --- | --- |
+| Interpreter token | Two reviews, returned 2 | Two reviews, returned 2 |
+| Logical workflow ID and step | One review, returned 1 | One review, returned 1 |
+| Review request | One review, returned 1 | Two reviews, returned 2 |
+
+The attempt sequence was 1, 2, 1. The first two deliveries shared a token. The third used a different token at the same step. [InterpretV2](../internal/runtime/v2.go) supplies the Temporal run ID as the scope for [the step token](../internal/ir/state.go).
+
+A token distinguished executions even when the review request stayed fixed. Workflow ID and step collapsed the successor into its predecessor. Only the request key distinguished these two schedules as intended. The fixture holds repository, head, verdict and actor fixed, scripts the request number, and assumes one allowed publication per request. This does not decide whether reset should be allowed to resolve a successor. See [the separate delivery binding experiment](fault-campaign.md#can-one-retry-publish-the-next-request).

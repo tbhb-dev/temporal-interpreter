@@ -795,3 +795,9 @@ The original receipt and both same-ID submissions all said applied. The reset ex
 [Restore an approval inbox with either record missing](durability.md#what-survives-an-inbox-reset)
 
 The complete SQL pair retained expiry 11. A receipt alone returned applied with no decision. Losing only the receipt made the original submission conflict. Losing both let the original wake apply expiry 12 with no fresh signal.
+
+## 2026-12-31 · One step, two operation tokens
+
+[Compare an Activity retry and a workflow reset](durability.md#does-a-reset-preserve-the-operation-token)
+
+A token reservation allowed a second R8 publication after reset. Workflow ID plus step incorrectly returned R8 for a legitimate R9. A request reservation handled both schedules under the fixture's one-post rule.
