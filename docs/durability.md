@@ -1294,3 +1294,18 @@ The target callback ran once in each case. Every review ended Outdated. The firs
 **Recovery control.** Remove the temporary constraint and explicitly signal with start on the isolated queue using the same ID, definition and input. A different Temporal run completed Outdated at version 8 and cleared dirty without another seat attempt. The old seat stayed pending. This demonstrates what a fresh read accomplished. It does not establish that every failed workflow should be restarted or that a pending historical seat needs a new turn.
 
 The worker uses test callbacks and the real review store. The save fault is a check constraint on the last seat’s approval. The lost reply is a retryable activity error. The test executes the sweep query directly, without the periodic dispatcher or an operator UI.
+
+### Move retirement across the retry transaction
+
+Hold the SQL rejection constant and let the first save fail while version 7 is still current. On activity attempt two, submit version 8 immediately before calling the store or immediately after the call returns, before sending its result to Temporal. Reproduce just this pair with the same setup.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewSeatWorkflow$/^(before-retry|after-retry)$'
+```
+
+| Version 8 commits | Retried store operation | Seat | Initial run | Dirty |
+| --- | --- | --- | --- | --- |
+| Before retry reads the seat | stale panel reservation | pending | failed | yes |
+| After retry commits | returned unavailable | unavailable | completed Outdated | no |
+
+Each order took two attempts and one runner call. In the first order the original sequence no longer matched the retired review. An explicit restart again finished Outdated with the seat still pending. In the second, the retry settled the seat at version 7. By the time the workflow could tally, version 8 had retired the review. The superseded tally allowed a fresh read. Neither outcome counted the old vote. The distinction came from ordering the two database operations, with the same failed first save in both schedules.

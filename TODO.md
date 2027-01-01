@@ -43,6 +43,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Fail a panel reservation or the final answer save](docs/durability.md#when-saving-a-panel-vote-fails) and measure runner calls and majority tally.
 - [x] [Retire a reserved panel seat](docs/durability.md#retire-a-reserved-panel-seat) around duplicate delivery, late approval and caller cancellation.
 - [x] [Compare panel failure and retirement through Temporal](docs/durability.md#a-dirty-review-that-the-sweep-skips) with a lost vote save or a lost reply.
+- [x] [Move retirement across the retry](docs/durability.md#move-retirement-across-the-retry-transaction) after the same failed approval save.
 - [x] Cancel a pending start before or after Temporal accepts it and fence delayed submissions.
 - [x] Recover a missing wake after a command commit and observe a timer firing during worker loss.
 - [x] [Move patch and test bodies out of Temporal histories](docs/durability.md#rustfs-patch-evidence) with opt-in typed RustFS references. Measure history size and replay cost. Test corruption and retention across rollover.

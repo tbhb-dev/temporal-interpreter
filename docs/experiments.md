@@ -1188,3 +1188,9 @@ Version 8 invalidated the sequence of a pending version 7 seat. A retry failed u
 [Compare a lost save with a lost activity reply after retirement](durability.md#a-dirty-review-that-the-sweep-skips)
 
 Both faults took two seat attempts and one callback. The failed save left a pending seat and a dirty review under a failed run. The sweep excluded it. A fresh run completed Outdated and cleared the wake without revisiting the seat. The lost reply recovered automatically.
+
+## 2026-12-31 · A version event crossed the retry transaction
+
+[Move retirement across the retry transaction](durability.md#move-retirement-across-the-retry-transaction)
+
+After the same failed approval save, retirement just before the retry left a failed workflow and a pending seat. Retirement just after the retry left an unavailable seat and a completed Outdated result. Neither schedule repeated the turn.
