@@ -111,3 +111,25 @@ The verifier returned HTTP 200 even for incomplete runs. For both incomplete row
 Adding the event to completed ballots recreated the node sequence. The test does not reconstruct the original transaction ordering, attempts or which seat saw the version change first. The version placement is a deliberate simulation input chosen from the test schedule.
 
 **Isolate the restart.** Filter the visits by the replacement’s Temporal run ID before capture. Its only two nodes were readPanel and retired. Verification still reported missing branch outputs. With the original version 7 input, the verifier starts a new judging pass. Nothing in the captured scenario tells it the first read already observed version 8. Supplying the current version from that recorded read as an effect on readPanel reproduced the two-node path in all six restart trials. This is a control for this particular transition. It neither recovers the earlier ballot nor reconstructs general persisted state.
+
+## One sleeping response for three timer states
+
+Can the current run API tell Studio whether a timer is outstanding? Run [TestWaitProjection](../cmd/server/wait_projection_test.go) and the [panel retry](durability.md#lose-the-reply-after-opening-the-question) with Compose up.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test(WaitProjection|ReviewAskDelivery)$'
+```
+
+Start an operator Question on its private Temporal queue. Pause Record after saving sleeping and again before saving resumed. Between those pauses wait for TimerStarted in the same execution, then send a wake without changing the Question. Query the complete body of `GET /api/runs/{id}` in process at each boundary. Count timer events in that execution's history.
+
+| Observation | Started | Canceled | Fired | Status | Body compared with first |
+| --- | ---: | ---: | ---: | --- | --- |
+| Sleeping saved, activity reply held | 0 | 0 | 0 | sleeping | baseline |
+| Timer recorded, no wake yet | 1 | 0 | 0 | sleeping | identical |
+| Wake processed, resumed save held | 1 | 1 | 0 | sleeping | identical |
+
+In all three runs the entire response stayed byte-for-byte equal across all three reads within the run. After the last read the fixture submitted a withdrawal, released Record and confirmed that the workflow finished Withdrawn.
+
+The panel test adds a second distinction. With an early buffered wake the signal preceded TimerStarted and TimerCanceled. Both timer events referenced the same workflow task completion. With the late wake the signal came between those events and their task completion IDs differed. Both cases recorded one sleep and one resume in SQL in every repetition. Neither timer fired.
+
+A display can say the last recorded step was sleeping and show its intended deadline. To claim a timer is still outstanding, it needs additional evidence. Even TimerStarted in isolation would include the buffered case. These probes use one timer per execution and inspect history at controlled boundaries. They do not measure production delays or implement a continuously current wait display.

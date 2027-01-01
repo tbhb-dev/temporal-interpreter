@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -195,6 +196,31 @@ func TestReviewAskDelivery(t *testing.T) {
 			pending(false, true)
 			var sleeps, resumes int
 			must(l.DB.QueryRowContext(l.ctx, `SELECT count(*) FILTER(WHERE phase='sleeping'),count(*) FILTER(WHERE phase='resumed') FROM events WHERE run_id=$1`, l.queue).Scan(&sleeps, &resumes))
+			history := l.temporal.GetWorkflowHistory(l.ctx, l.queue, run.GetRunID(), false, enum.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+			var timers []enum.EventType
+			var started, canceled int64
+			for history.HasNext() {
+				e, err := history.Next()
+				must(err)
+				switch e.EventType {
+				case enum.EVENT_TYPE_TIMER_STARTED, enum.EVENT_TYPE_TIMER_CANCELED, enum.EVENT_TYPE_TIMER_FIRED, enum.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED:
+					timers = append(timers, e.EventType)
+					if start := e.GetTimerStartedEventAttributes(); start != nil {
+						started = start.WorkflowTaskCompletedEventId
+					}
+					if cancel := e.GetTimerCanceledEventAttributes(); cancel != nil {
+						canceled = cancel.WorkflowTaskCompletedEventId
+					}
+				}
+			}
+			t.Logf("history=%v startTask=%d cancelTask=%d", timers, started, canceled)
+			want := []enum.EventType{enum.EVENT_TYPE_TIMER_STARTED, enum.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED, enum.EVENT_TYPE_TIMER_CANCELED}
+			if early {
+				want[0], want[1] = want[1], want[0]
+			}
+			if !slices.Equal(timers, want) || started == 0 || canceled == 0 || (started == canceled) != early {
+				t.Fatal(timers, started, canceled)
+			}
 			t.Logf("asks=%d turns=%d sleeps=%d resumes=%d result=%v", asks.Load(), turns.Load(), sleeps, resumes, result.Data)
 			if asks.Load() != 2 || turns.Load() != 3 || sleeps != 1 || resumes != 1 || result.Data["stage"] != "Outdated" || result.Data["counted"] != false {
 				t.Fatal(result)

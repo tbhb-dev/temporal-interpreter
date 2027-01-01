@@ -1304,3 +1304,9 @@ A wake sent during the first activity and one sent after TimerStarted both retur
 [Detach a Question with a first or replacement answer pending](afakt-pull.md#replacement-answers-after-detaching-a-question)
 
 Changing the head withdrew the first pending answer. A correction submitted even after detachment could still commit. A matching search found nothing on B and retrieved the replacement when A returned in generation 3. Only the lookup probes enabled suggestions.
+
+## 2026-12-31 · One sleep record across a timer lifetime
+
+[Compare the full Studio run response against Temporal history](studio.md#one-sleeping-response-for-three-timer-states)
+
+The API returned identical bytes before timer creation, while outstanding and after cancellation. The panel's buffered wake started and canceled its timer in a single workflow task. A later wake used two tasks. Both recorded one sleep and one resume.
