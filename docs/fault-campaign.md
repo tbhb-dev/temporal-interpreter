@@ -697,3 +697,23 @@ Every schedule returned EOF on the original call. One competing caller got EOF, 
 All twelve runs made exactly two POST attempts and zero model launches. The grant bounded dispatch. It gave no lower bound on commits. Reconciliation recovered the visible IDs without a third POST. The empty case stayed unresolved even after sync. Only the harness knew both requests were finished. An empty list alone cannot rule out a [late first write](#can-an-operator-safely-authorize-a-resend).
 
 These are direct publisher calls with real PostgreSQL transactions. The observation comparison covers caller outcomes and publication state. The fixture can inspect hidden commits and the simulated forge log. No Temporal worker or real forge participated.
+
+## One recorded launch can hide two model calls
+
+The [first review race](#does-a-valid-review-prevent-another-turn-and-another-post) counted launches inside the transaction that stored the verdict. [ReviewTurnLoss](../cmd/server/review_turn_test.go) gives the provider its own call log. Run the real v2 reviewer on Temporal against PostgreSQL. The test activity locks the claimed R8.1, calls the in-process SimLLM messages handler if it lacks a verdict, and applies the parsed reply. The simulator retains its log when PostgreSQL rolls back.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewTurnLoss$'
+```
+
+Return a retryable error on the first activity attempt. Inject it either after decoding the answer but before the transaction can commit, or just after commit. On retry, use the stored verdict if present. After workflow completion call the approval publisher twice against a fresh SimHub pull.
+
+| First reply | Next scripted reply | Error before commit | Error after commit |
+| --- | --- | --- | --- |
+| approved | approved | 2 calls, 1 approval posted | 1 call, 1 approval posted |
+| changes | approved | 2 calls, 1 approval posted | 1 call, route to fix |
+| approved | changes | 2 calls, route to fix | 1 call, 1 approval posted |
+
+Each workflow had six activity schedules, two CheckVerdict attempts and a single committed launch entry for request 8. A changes verdict returned reserve and both publication attempts declined, leaving zero reviews. The experiment stops before executing a fix. After commit the second scripted reply was never read. Before commit the second reply determined the only stored verdict. Even identical approvals concealed an extra generation.
+
+Count provider work, stored decisions and remote writes independently. A row lock serialized access but could not roll back a completed generation. This tiny fixture holds that lock over a synchronous handler call to isolate the failure. There is no paid inference, real network provider, worker death or claim about a provider’s retry contract. The inputs are fixed and the opposing replies are scripted controls.

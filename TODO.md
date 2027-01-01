@@ -93,6 +93,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Block acknowledgement while another writer commits](docs/fault-campaign.md#an-acknowledgement-blocked-behind-a-row-lock) and compare command IDs with observed review IDs after commit and rollback.
 - [x] [Open a finding after a retry grant](docs/fault-campaign.md#a-new-finding-after-the-resend-grant) and compare a bound resend with receipt recovery alone.
 - [x] [Race two writers for one resend](docs/fault-campaign.md#what-a-spent-retry-proves) and disconnect both POSTs independently before or after commit.
+- [x] [Count generations across verdict rollback](docs/fault-campaign.md#one-recorded-launch-can-hide-two-model-calls) separately from stored launches and published reviews.
 - [x] [Revoke a resend around its reservation](docs/fault-campaign.md#when-can-a-finding-revoke-a-resend) with the same eligible approval before and after a finding.
 - [x] [Reverse same-head review commit order](docs/fault-campaign.md#does-a-higher-review-id-identify-the-current-request) and compare highest ID with current request identity.
 - [x] [Submit opposite verdicts for one review request](docs/fault-campaign.md#what-if-the-same-request-carries-opposite-verdicts) and verify the replayed response as well as the write count.

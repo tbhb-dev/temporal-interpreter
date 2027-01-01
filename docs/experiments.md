@@ -17,6 +17,7 @@ Each linked trial gives a reproduction command and the limits of its fixture. St
 
 | Decision | Evidence to compare |
 | --- | --- |
+| Did the reviewer run twice? | A [single committed launch](fault-campaign.md#one-recorded-launch-can-hide-two-model-calls) hid two generations. [Two reviewer runs](durability.md#a-different-reviewer-worker-reads-the-stored-verdict) reused one verdict but disagreed with Pull about a new blocker. |
 | Can another writer safely publish this verdict? | [Stale reads and two writers](fault-campaign.md#observations) both produced two reviews from one verdict. A [reservation without confirmation](fault-campaign.md#where-recovery-stops) also occurred with zero writes. |
 | Does the publication receipt still authorize action? | [A retained response can outlive dismissal](fault-campaign.md#how-long-must-the-destination-remember-a-review). A [queued merge](fault-campaign.md#a-merge-after-workflow-completion) can also outlive a blocked workflow. |
 | Can the operator safely retry an acknowledgement? | Compare a [rollback before retry](fault-campaign.md#an-acknowledgement-blocked-behind-a-row-lock) with [unchanged IDs after dismissal](fault-campaign.md#same-review-ids-different-approval-state). |
@@ -1163,3 +1164,9 @@ Bounding only the alternative exported 1,441 minutes. Bounding the whole choice 
 [Reopen a completed reviewer on a different worker](durability.md#a-different-reviewer-worker-reads-the-stored-verdict)
 
 One launch supplied two runs. A new finding and a different scripted reply exposed disagreement between the fixture’s sleep check and the stored decision. Pull declined a blocked approval and could reserve a fix even while the reviewer slept. Checking the stored verdict under the same lock agreed with Pull in all four combinations.
+
+## 2026-12-31 · One stored launch concealed two generations
+
+[Count provider calls outside the verdict transaction](fault-campaign.md#one-recorded-launch-can-hide-two-model-calls)
+
+The same retry before or after commit produced six activity schedules, two attempts and one stored launch. Only rollback consumed a second SimLLM reply. Opposite replies reversed the publication decision. Identical approvals produced one SimHub post either way.
