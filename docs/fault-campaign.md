@@ -20,7 +20,7 @@ For a single request, track these observations separately. A workflow history al
 | Question | Evidence to inspect | Observed result |
 | --- | --- | --- |
 | Did the workflow run again? | Workflow ID and distinct Temporal run IDs | [Two runs reused one verdict](durability.md#a-different-reviewer-worker-reads-the-stored-verdict). |
-| Did the provider do more work? | Provider calls tied to the request, including attempts that lost their reply | [One run with two activity attempts](#one-recorded-launch-can-hide-two-model-calls) made one or two generations. |
+| Did the provider do more work? | Provider calls tied to the request, including attempts that lost their reply | [One run with two activity attempts](#one-recorded-launch-can-hide-two-model-calls) made one or two generations. [Overlapping reviewers](#two-generations-before-the-first-save) also generated twice without any retry. |
 | Is there a durable decision? | Committed outcome for this request and revision, plus any reserved seats | [Three approving callbacks](durability.md#when-saving-a-panel-vote-fails) left only two saved approvals and an incomplete panel. |
 | Did a publication commit? | Every distinct matching destination ID and the local reservation or receipt | [The same two disconnects](#what-a-spent-retry-proves) hid zero, one or two commits. |
 | Is the approval still usable? | Current review status, subject and blocking findings at the action boundary | [A cached success survived dismissal](#how-long-must-the-destination-remember-a-review). |
@@ -826,3 +826,51 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestRevie
 All six runs committed two reviews. The second publisher reported posted. The first reported conflict. One SQL row held {1,2} with no empty reservation remaining. The same final row count occurred with a single review in the [queued-writer control](#queue-a-second-writer-during-the-switch).
 
 Neither caller consulted the reservation again after the switch. The first request reached the forge even after the second receipt was durable. Coalescing rows preserved both later observations but did not recall either caller. The fixture deliberately collapses two empty records to test that claim. Losing the distinction between two outstanding sends is itself a risk in such a migration.
+
+## Two generations before the first save
+
+[ReviewTurnOrder](../cmd/server/review_turn_test.go) releases the Pull lock before calling SimLLM. A reads an empty R8.1 and generates approved. Pause A before saving. B reads the same empty request and generates changes. Save both replies under the aggregate lock, varying only save order and the arrival of finding F2. The serial control lets A save before B reads. Invoke the approval publisher twice against a fresh SimHub pull after the last save.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewTurn(Order|Loss|Takeover|Boundary)$'
+```
+
+| Save order | Calls | Stored | Late caller returns | Pull action | Reviews |
+| --- | ---: | --- | --- | --- | ---: |
+| Serial control | 1 | approved | approved | approved | 1 |
+| A then B | 2 | approved | approved | approved | 1 |
+| B then A | 2 | changes | reserve | reserve | 0 |
+| A, F2, B | 2 | approved | approved | wait | 0 |
+| B, F2, A | 2 | changes | wait | reserve | 0 |
+
+All five schedules left one launch entry. One saved decision can hide two provider calls even with no failure or retry. Reordering saves alone changed the decision and whether a review reached the forge. In the last two rows the late reply controlled the blocker check while the saved verdict controlled the result. Rechecking with the stored verdict agreed with Pull in every row. This reproduces [the reviewer disagreement](durability.md#a-different-reviewer-worker-reads-the-stored-verdict) with actual scripted generations.
+
+These are deterministic client interleavings with separate PostgreSQL transactions. The two model calls run sequentially before either client saves. There is no Temporal scheduling or measurement of the frequency of overlap. The fixture holds the request, subject and reviewer fixed.
+
+### When the same reviewer owns the slot again
+
+[ReviewTurnTakeover](../cmd/server/review_turn_test.go) commits a separate PostgreSQL slot for A on R8.1. Stop A before generation, lose its reply after generation, or let its approval return late. B either tries to insert a second slot or takes over the existing one before any verdict is saved. B generates changes only on a successful claim. Deliver A's surviving reply before B's. A save that checks ownership locks the slot in the same transaction as the Pull update.
+
+| A's first attempt | Recovery | Provider calls | Stored | Reviews |
+| --- | --- | ---: | --- | ---: |
+| Stopped before call | Wait | 0 | none | 0 |
+| Lost reply | Wait | 1 | none | 0 |
+| Late | Wait | 1 | approved | 1 |
+| Stopped before call | Transfer to B, check owner | 1 | changes | 0 |
+| Lost reply | Transfer to B, check owner | 2 | changes | 0 |
+| Late | Transfer to B, skip check | 2 | approved | 1 |
+| Late | Transfer to B, check owner | 2 | changes | 0 |
+| Late | A → B → A, check owner | 3 | approved | 1 |
+| Late | A → B → A, check owner and generation | 3 | changes | 0 |
+
+In the last two rows A owns generation 1, B owns 2 and A returns for 3. All three generate before any save. Deliver approved from A1, changes from B2 and changes from A3 in that order. Owner equality admitted A1. Checking generation discarded both old replies and accepted A3. The same three calls and one saved launch led to opposite decisions.
+
+Waiting left the same empty verdict and occupied slot whether the provider had run or not. We skipped publishing in both unresolved rows. Transferring a slot can recover a missing decision at the cost of another generation. Checking who can commit prevents neither that cost nor an external effect already dispatched. This fixture assigns generations explicitly and uses an independent simulator per attempt. It tests no lease clock, crash detector, provider deduplication or live agent.
+
+### A publisher that can supply its own verdict
+
+[ReviewTurnBoundary](../cmd/server/review_turn_test.go) checks a trap in composing these fixtures. The [original publisher](../cmd/server/review_dedup_test.go) calls `checkVerdict(current, "approved")`. This deliberately combines a scripted review and publication for the original stale-read experiments. It can fill an empty verdict. A call to this adapter is therefore consequential even before its first HTTP request.
+
+Give the separate SimLLM client exactly one reply, changes. Before saving that reply, invoke the combined publisher twice. It stored approved and posted one review with a receipt. Saving changes afterward left approved intact. Save changes first instead and both calls declined, leaving zero reviews and receipts. A caller inspecting Pull before saving saw wait and could defer both invocations until after saving, with the same zero-review outcome. All three schedules showed one model call and one recorded launch for R8.
+
+This is a test adapter boundary. The early approval came from the embedded script. It cannot be attributed to the provider or to a Temporal retry. To measure publication alone, start from an explicit stored verdict and pin the request. The [successor trial](#can-one-retry-publish-the-next-request) shows why checking only the current request can also mislead.

@@ -1547,3 +1547,11 @@ Pending and stale submissions returned identical 409 bodies. After the pending a
 [Block both submitters before the preceding answer commits](studio.md#two-writers-blocked-behind-settlement)
 
 After rejection, the first waiting submission became fresh. The second could be a pending conflict, duplicate or payload conflict. When the earlier answer applied, both writers were stale. Each order left one durable answer wake.
+
+## 2026-12-31 · Can a late reviewer still win after takeover?
+
+[Save opposite replies in both orders](fault-campaign.md#two-generations-before-the-first-save) and [return the slot to the original reviewer](fault-campaign.md#when-the-same-reviewer-owns-the-slot-again).
+
+Two generations and one stored launch led to either one published approval or zero reviews. After A → B → A, checking the owner's name admitted A's original approval. Checking the generation admitted A's latest changes instead. Three provider calls occurred either way.
+
+[Isolate the publisher's own script](fault-campaign.md#a-publisher-that-can-supply-its-own-verdict) before counting approvals. It filled an empty verdict while the only provider reply, changes, was awaiting storage.
