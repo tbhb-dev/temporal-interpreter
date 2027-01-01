@@ -1196,3 +1196,21 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestSelec
 In all three cases SQL, RustFS and the new selecting notification agreed on right. Studio rejected leftOnly at the right prompt. With no surviving steps, a freshly encoded yes for right was byte-for-byte identical to the one saved for left. The replacement advanced right and returned yes. Three repetitions agreed.
 
 Fresh numbering here comes from the highest retained step. Agreement between the current projections cannot identify which prompt produced an old submission. This is selective loss of a test projection, not a full PostgreSQL backup restore. No reset signal was reapplied.
+
+### What history can recover about a prompt
+
+Run the history case in [SelectionReset](../cmd/server/selection_reset_test.go) with the two old steps retained. Confirm the first execution completed the selecting Record for left. Reset before the first Record and choose right as above. Decode the step 2 Record input from each execution's own history. Match its completion by scheduled event ID. Pause the replacement activity on either side of the store call.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestSelectionReset$/^history$'
+```
+
+| Replacement at step 2 | Scheduled node | Record completion in history | Saved yes through Studio |
+| --- | --- | --- | --- |
+| Before calling the store | right | Absent | 409 |
+| After NATS notification, before returning | right | Absent | 200 |
+| After workflow completion | right | Present | Already used |
+
+The original history still named left. The replacement's scheduled input identified right before the store could publish it. That input and the absence of completion were identical evidence about the activity at both pauses. In between, the store advanced the run status to selecting. SQL still described left in the step 2 selecting row. The replacement consumed yes after the activity returned.
+
+This distinguishes the intended prompt from evidence that the store exposed it. The check assumes a single selecting activity per step per execution. It reads two known histories and does not discover the current execution, rebuild missing signals or establish what a person saw.

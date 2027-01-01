@@ -1091,3 +1091,9 @@ The selecting row named left and the advanced row named right. Studio admitted t
 [Resubmit the exact old choice after losing event rows](durability.md#reusing-step-numbers-after-losing-the-event-projection)
 
 Rerunning BeginV2 rejected an old step 2 yes with one or two prior steps retained. With none retained, the new prompt reused step 2. The body matched a fresh yes byte for byte. Studio accepted it and the replacement completed the other branch, even though every projection agreed on the active prompt.
+
+## 2026-12-31 · Same scheduled prompt, different admission
+
+[Hold a selecting activity before and after the store call](durability.md#what-history-can-recover-about-a-prompt)
+
+The replacement's history named right before the store exposed it. Studio changed from 409 to 200 for the same yes while the selecting activity was still missing a completion in both snapshots. The original history named left.
