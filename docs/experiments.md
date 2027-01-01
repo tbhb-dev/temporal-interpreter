@@ -1485,3 +1485,9 @@ Only the vote map changed. The ordinary response had no other field distinguishi
 [Hold the run row while two panel callbacks return](studio.md#what-does-the-response-counter-block)
 
 With the counter on the parent, one writer waited for the parent and its sibling waited for the review. Both stayed pending. With the counter on the review, both settled and the counter reached four before releasing the parent. That column is local to the test and absent from the API.
+
+## 2026-12-31 · One stream and 600 refresh calls
+
+[Count three Studio panels during an unrelated event burst](studio.md#one-shared-stream-and-three-panels)
+
+One hundred hints triggered 300 list and 300 detail calls. Sharing outstanding reads alone left a simulated completion invisible until the next poll. One follow-up per path restored it before polling. Neither adapter reduced the number of setter calls.

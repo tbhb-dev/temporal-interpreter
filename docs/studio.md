@@ -182,3 +182,26 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^Test
 The parent case releases the first callback and confirms via pg_blocking_pids that its writer is waiting on the run lock. Release the second callback and confirm its writer waits on the first. The first writer still owns the review row. Only after releasing the run lock can both approvals commit. In the other two cases both callbacks are released together and both writers return before the lock is released.
 
 Five repetitions per case. The local trigger increments a column during the existing review update. It counts both reservations and both settlements without acquiring the extra parent lock. The current handler returns only the review state from that table, so the local column would require explicit projection. Neither counter orders other sources of data in the run response. This measures an induced lock dependency without estimating its frequency or duration in a live system.
+
+### One shared stream and three panels
+
+Run `node --test web/test/*.test.mjs`. [The fixture](../web/test/refresh.test.mjs) also executes the [shared worker](../web/src/events.worker.ts) with fake ports and an EventSource stub. Node 26.13.1 reports its TypeScript stripping API as experimental. Connect three panels while the feed reports open. Count calls to the injected API before resolving any request.
+
+| Intervention | Extra list calls across tabs | Extra detail calls across tabs |
+| --- | ---: | ---: |
+| Mount and initial open report | 6 | 6 |
+| 100 event hints about a different run | 300 | 300 |
+| Disconnect one tab, send an output chunk | 0 | 0 |
+| Send a panel event | 2 | 2 |
+| Report a disconnect and reconnect | 2 | 2 |
+
+The worker created one stream. Each tab still refreshed its list and detail for every event hint, including events about another run. Output chunks took a separate path. These are API invocations, without browser scheduling, caching or completed HTTP traffic.
+
+**Sharing reads under load.** In one panel hold both initial responses at selecting. Deliver 100 hints about that panel after a simulated completion. Compare two test-only wrappers around the injected API. The first shares each pending promise. The second remembers the demand for a fresh read and shares one additional request per path after the first settles.
+
+| Wrapper | Calls before next poll, list + detail | Detail setter calls | Last detail |
+| --- | ---: | ---: | --- |
+| Share pending | 2 | 101 | selecting |
+| Share and follow up | 4 | 101 | completed |
+
+Both showed completed after a quiet poll. Sharing requests saved work but still ran the response handlers. A follow-up read mattered when the first snapshot predated the last hint. The test schedules one finite burst and successful reads. It measures neither React renders nor sustained throughput.

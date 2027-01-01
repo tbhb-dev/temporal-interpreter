@@ -14,7 +14,7 @@ const end = source.indexOf("}, [id]);", start);
 assert.ok(start >= 0 && end > start);
 const effect = source.slice(start, end + "}, [id]);".length);
 
-function mount() {
+function mount(wrap = (api) => api) {
   const details = [];
   const lists = [];
   const writes = [];
@@ -38,12 +38,12 @@ function mount() {
     setStreams: ignore,
     online: ignore,
     error: assert.fail,
-    api: (path) => {
+    api: wrap((path) => {
       assert.ok(path === "runs" || path === "runs/panel");
       return new Promise((resolve) => {
         (path === "runs" ? lists : details).push(resolve);
       });
-    },
+    }),
     inspect: (row) => {
       if (row) writes.push(row.status);
     },
@@ -141,4 +141,106 @@ test("request issue order cannot identify the newest database view", async () =>
     }
   }
   assert.deepEqual(stale, { arrival: 24, issued: 24, revision: 0 });
+});
+
+test("one shared stream still fans out list and detail requests", async () => {
+  const { stripTypeScriptTypes } = await import("node:module");
+  const worker = stripTypeScriptTypes(
+    readFileSync(new URL("../src/events.worker.ts", import.meta.url), "utf8"),
+  );
+  const feeds = [];
+  let connect;
+  runInNewContext(worker, {
+    EventSource: class {
+      static OPEN = 1;
+      readyState = 1;
+      constructor(url) {
+        feeds.push(this);
+        assert.equal(url, "/api/events?studio=shared");
+      }
+    },
+    self: {
+      addEventListener(name, fn) {
+        assert.equal(name, "connect");
+        connect = fn;
+      },
+    },
+  });
+  const tabs = Array.from({ length: 3 }, () => {
+    const view = mount();
+    const port = {
+      postMessage: view.hint,
+      close() {
+        view.cleanup();
+      },
+    };
+    connect({ ports: [port] });
+    return { view, port };
+  });
+  assert.equal(feeds.length, 1);
+  const counts = () =>
+    tabs.map(({ view }) => {
+      assert.equal(view.details.length, view.lists.length);
+      return view.details.length;
+    });
+  const publish = (subject) =>
+    feeds[0].onmessage({ data: JSON.stringify({ subject, data: "fixture" }) });
+  assert.deepEqual(counts(), [2, 2, 2]);
+  for (let i = 0; i < 100; i++) publish("runs.other.events");
+  assert.deepEqual(counts(), [102, 102, 102]);
+  tabs[2].port.onmessage({ data: "disconnect" });
+  publish("runs.panel.output");
+  assert.deepEqual(counts(), [102, 102, 102]);
+  publish("runs.panel.events");
+  assert.deepEqual(counts(), [103, 103, 102]);
+  feeds[0].onerror();
+  feeds[0].onopen();
+  assert.deepEqual(counts(), [104, 104, 102]);
+  for (const { port } of tabs.slice(0, 2))
+    port.onmessage({ data: "disconnect" });
+});
+
+// Test-only adapters. All hints arrive while the original request still
+// holds a snapshot taken before completion.
+test("sharing a pending request can swallow the final refresh", async () => {
+  for (const trailing of [false, true]) {
+    const view = mount((api) => {
+      const inFlight = new Map();
+      return function read(path) {
+        const prior = inFlight.get(path);
+        if (prior) {
+          if (!trailing) return prior.first;
+          prior.next ??= prior.first.then(() => read(path));
+          return prior.next;
+        }
+        const first = api(path).finally(() => inFlight.delete(path));
+        inFlight.set(path, { first });
+        return first;
+      };
+    });
+    for (let i = 0; i < 100; i++)
+      view.hint(JSON.stringify({ subject: "runs.panel.events" }));
+    assert.equal(view.details.length, 1);
+    assert.equal(view.lists.length, 1);
+    view.details[0](rows[0]);
+    view.lists[0]([rows[0]]);
+    await new Promise(setImmediate);
+    if (trailing) {
+      assert.equal(view.details.length, 2);
+      assert.equal(view.lists.length, 2);
+      view.details[1](rows[2]);
+      view.lists[1]([rows[2]]);
+      await new Promise(setImmediate);
+    }
+    assert.equal(view.writes.length, 101);
+    assert.equal(view.writes.at(-1), trailing ? "completed" : "selecting");
+    assert.equal(view.summary(), view.writes.at(-1));
+    view.tick();
+    assert.equal(view.details.length, trailing ? 3 : 2);
+    view.details.at(-1)(rows[2]);
+    view.lists.at(-1)([rows[2]]);
+    await new Promise(setImmediate);
+    assert.equal(view.writes.at(-1), "completed");
+    view.cleanup();
+  }
 });
