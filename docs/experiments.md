@@ -813,3 +813,9 @@ Both reset points sent the interrupted reviewer to an operator. The builder eith
 [Release an active callback after its original execution terminates](durability.md#can-the-terminated-builder-still-save-a-patch)
 
 The old callback moved the review to Testing after the reset run had already completed or failed. Reusing the original token for interrupted-turn recovery left the review Asking with no patch. The escalated judge did not count the late approval.
+
+## 2026-12-31 · Late audit evidence cleared a pending version wake
+
+[Advance a Review between reservation and callback return](durability.md#which-late-result-clears-the-version-wake)
+
+The outdated builder stayed eligible for dispatch. Saving a late verdict cleared that flag. After escalation the verdict carried an agent run ID alongside reviewer operator. None of these cases counted an approval.

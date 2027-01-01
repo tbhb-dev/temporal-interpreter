@@ -932,3 +932,19 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^Test
 Each callback ran once. The late patch cleared the original reservation despite termination of its Temporal execution. The two ordinary builder paths left the original sequence and token eligible. The original-token control had already recorded the interruption under that token. The judge escalation changed the sequence before the old reply arrived.
 
 This measures the PostgreSQL effect of [review.Execute](../internal/review/store.go). The fixture stops before any test run or merge. No successful candidate was sent to a real checkout. The stub deliberately sends no heartbeat while paused. The experiment demonstrates why an operator needs the outcome of outstanding work even after the reset run reports a terminal result.
+
+## Which late result clears the version wake?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestLateVersion$'`. [The version fixture](../cmd/server/late_version_test.go) calls [the store](../internal/review/store.go) directly. Deliver version 2 either inside the callback after reservation or after the result commits. Verify the Review is eligible for dispatch immediately after submission. Ignore the operation result, redeliver the same version event and check the [server scan](../cmd/server/v2.go). The escalation case runs a competing Judge delivery before changing versions.
+
+| Order | Old output on record | Review eligible after duplicate |
+| --- | --- | --- |
+| Build reserved, version 2, patch | No patch, old reservation remains | Yes |
+| Judge reserved, version 2, verdict | Agent approval | No |
+| Judge reserved, escalation, version 2, verdict | Agent approval with reviewer operator | No |
+| Verdict, version 2 | Agent approval | Yes |
+| Patch, version 2 | One prior patch | Yes |
+
+Every record ended Outdated at version 2 with counted false. The patch operation returned superseded after invalidation. Judge explicitly allows the old verdict as audit evidence and saves the row with dirty false. This consumed the dispatch flag before a separate read. The duplicate version submission returned false and left the flag unchanged.
+
+In the escalation schedule, the original agent run ID accompanies the verdict, but the reviewer field has already switched to operator. No operator submitted an answer. Do not infer who supplied the verdict from the current reviewer alone. The fixture isolates the scan with a running owner and no worker or signal transport. It establishes a difference in recovery eligibility, without measuring whether a workflow that received the result would have needed another pass.
