@@ -268,3 +268,19 @@ if name == "retry" {on: expired: "archive"}
 ```
 
 The explicit variant used a separate condition for each known name. The Go API returned Value.Pos in policy.cue for the defaulted review and recheck, even though that file only requires a string. Retry pointed into generated.cue. Both explicit destinations pointed into generated.cue. This is another reason to inspect contributors before offering an edit. The edits are scripted against a fixed comprehension. No third-wait policy is implied by the original JSON.
+
+## Does an unmapped deadline need an insertion?
+
+[Five HCL spellings](../blocks_test.go) exported exactly the same JSON with review at 30 minutes and retry at five. Set only review to 20. Use the syntax tree to find the assignment before deciding whether to insert text. From `authoring`, run `GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^TestBlockDefaultOrigin$'`.
+
+| Review expression | Existing expansion map has a range | Current syntax edit in waits.hcl |
+| --- | --- | --- |
+| Omitted | No | Insert before closing brace at (7,28) |
+| `null` | No | Replace (7,44)–(7,48) |
+| `30` | Yes | Replace (7,44)–(7,46) |
+| `5 * 6` | Yes | Replace (7,44)–(7,49) |
+| `true ? 30 : 5` | Yes | Replace (7,44)–(7,57) |
+
+The fixture decodes the optional attribute into a pointer. Omission and explicit null both left it nil. The host applied 30 and skipped the source map entry. Appending a new assignment after null failed with “Invalid single-argument block definition” on line 8. Looking up the attribute in the current block distinguished the two cases. Removing the null assignment invalidated its old range despite preserving the exported tree.
+
+Each range is zero-based UTF-16 with an exclusive end. The inputs use CRLF and put a 💡 comment before the edit. All five patched files matched the full control tree with one changed deadline. The test replaces the entire arithmetic or conditional expression. That discards authored logic and should be presented as an explicit override. The parser can locate the expression without establishing which operand the author wanted to edit.

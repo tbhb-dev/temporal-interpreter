@@ -1626,3 +1626,9 @@ After commit the insert respected the competing claim while the fallback SELECT 
 [Combine competing writers with a lost POST reply and stale reads](fault-campaign.md#two-publishers-and-a-lost-reply-on-one-request)
 
 With one stored launch and three workflow completions in every case, SimLLM saw one or two calls and SimHub committed one or three reviews. A final scan retaining all IDs distinguished two reported successes hiding three reviews from two unresolved results hiding one.
+
+## 2026-12-31 · Two missing source ranges, two different edits
+
+[Apply one HCL deadline change to five equivalent definitions](../authoring/locations/README.md#does-an-unmapped-deadline-need-an-insertion)
+
+The host applied its default for both omission and explicit null. Only omission permitted insertion. Consulting the current syntax let the editor replace null and avoid a second assignment.

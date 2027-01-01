@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsimple"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
 )
 
 // HCL supplies the block decoder and ranges. This host supplies the group
@@ -90,5 +91,77 @@ func TestBlockDeadline(t *testing.T) {
 	control := strings.Replace(read(t, "waits.json"), "Minutes\": 30", "Minutes\": 20", 1)
 	if !reflect.DeepEqual(exactTree(t, raw), exactTree(t, []byte(control))) {
 		t.Fatal(string(raw))
+	}
+}
+
+// Five equivalent spellings need different editor actions. Keep source bytes
+// including the comment, emoji and line endings around the replacement.
+func TestBlockDefaultOrigin(t *testing.T) {
+	const file = "waits.hcl"
+	source := read(t, file)
+	control := read(t, "waits.json")
+	changed := strings.Replace(control, `Minutes": 30`, `Minutes": 20`, 1)
+	for _, tc := range []struct {
+		name, expr string
+		start, end int
+		mapped     bool
+	}{
+		{"omitted", "", 28, 28, false},
+		{"explicit-null", "null", 44, 48, false},
+		{"literal", "30", 44, 46, true},
+		{"arithmetic", "5 * 6", 44, 49, true},
+		{"conditional", "true ? 30 : 5", 44, 57, true},
+	} {
+		expr := tc.expr
+		t.Run(tc.name, func(t *testing.T) {
+			field := ""
+			if expr != "" {
+				field = "within_minutes = " + expr
+			}
+			src := strings.Replace(source, `wait "review" {}`, `wait "review" { /* 💡 */ `+field+" }", 1)
+			src = strings.ReplaceAll(src, "\n", "\r\n")
+			raw, positions, err := blocks(src)
+			if err != nil || !reflect.DeepEqual(exactTree(t, raw), exactTree(t, []byte(control))) {
+				t.Fatal(err, string(raw))
+			}
+			_, mapped := positions["steps.review.withinMinutes"]
+			f, d := hclsyntax.ParseConfig([]byte(src), file, hcl.InitialPos)
+			if d.HasErrors() {
+				t.Fatal(d)
+			}
+			wait := f.Body.(*hclsyntax.Body).Blocks[1].Body.Blocks[2]
+			if wait.Type != "wait" || wait.Labels[0] != "review" {
+				t.Fatal(wait)
+			}
+			i := wait.CloseBraceRange.Start.Byte
+			edit := span{file, i, i}
+			replacement := "within_minutes = 20 "
+			if attr := wait.Body.Attributes["within_minutes"]; attr != nil {
+				r := attr.Expr.Range()
+				edit = span{file, r.Start.Byte, r.End.Byte}
+				replacement = "20"
+			}
+			snapshot := map[string]string{file: src}
+			loc, ok := edit.editor(snapshot, snapshot)
+			if !ok || loc != [4]int{7, tc.start, 7, tc.end} || mapped != tc.mapped || src[edit.start:edit.end] != expr {
+				t.Fatal(edit, loc)
+			}
+			if expr == "null" {
+				// An absent expansion range does not imply an absent attribute.
+				if _, _, err := blocks(src[:i] + "within_minutes = 20 " + src[i:]); err == nil || !strings.Contains(err.Error(), "Invalid single-argument block definition") {
+					t.Fatal(err)
+				}
+				omitted := strings.Replace(src, field, "", 1)
+				if _, ok := edit.editor(snapshot, map[string]string{file: omitted}); ok {
+					t.Fatal("accepted stale range")
+				}
+			}
+			patched := src[:edit.start] + replacement + src[edit.end:]
+			raw, _, err = blocks(patched)
+			if err != nil || !reflect.DeepEqual(exactTree(t, raw), exactTree(t, []byte(changed))) {
+				t.Fatal(err, patched)
+			}
+			t.Logf("expr=%q mapped=%t edit=%v", expr, mapped, loc)
+		})
 	}
 }
