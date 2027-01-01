@@ -101,7 +101,7 @@ Each row starts fresh. H means a GET held at the empty snapshot. L means a POST 
 
 Interrupt immediately after the reservation commits. The activity retry and a separate workflow both see an empty list and an unresolved intent. Neither sends. The fixture knows no POST happened because it injected the interruption. A recovering writer cannot infer that from an empty list and an unconfirmed reservation. A stalled sender could still commit later, even after a current read. See [the expiry counterexample](experiments.md#can-a-publication-permit-expire-safely).
 
-The experiment favors suppressing duplicates while retaining visible uncertainty. It depends on all writers sharing durable state. It does not establish eventual publication or exactly-once effects. A next test could compare destination-enforced uniqueness with an explicit operator decision when the destination offers no such guarantee. Reconciliation here is started by the test. No background repair service, real GitHub write or interpreter change is involved.
+The experiment favors suppressing duplicates while retaining visible uncertainty. It depends on all writers sharing durable state. It does not establish eventual publication or exactly-once effects. The [operator resend trial](#can-an-operator-safely-authorize-a-resend) compares an explicit decision with destination-enforced uniqueness. The [retention trial](#how-long-must-the-destination-remember-a-review) then removes the key while a request remains in transit. Reconciliation here is started by the test. No background repair service, real GitHub write or interpreter change is involved.
 
 ## Can an operator safely authorize a resend?
 

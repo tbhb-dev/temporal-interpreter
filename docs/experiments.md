@@ -11,6 +11,19 @@ The spike can explore ahead of the design. A passing experiment establishes what
 
 Send a short message at a meaningful handoff. The receiving thread can finish its current work and checks first. Keep independent work moving. Silence leaves the question open. Keep private context out of public evidence.
 
+### Finding a counterexample
+
+Each linked trial gives a reproduction command and the limits of its fixture. Start with the decision you need to make.
+
+| Decision | Evidence to compare |
+| --- | --- |
+| Can another writer safely publish this verdict? | [Stale reads and two writers](fault-campaign.md#observations) both produced two reviews from one verdict. A [reservation without confirmation](fault-campaign.md#where-recovery-stops) also occurred with zero writes. |
+| Does the publication receipt still authorize action? | [A retained response can outlive dismissal](fault-campaign.md#how-long-must-the-destination-remember-a-review). A [queued merge](fault-campaign.md#a-merge-after-workflow-completion) can also outlive a blocked workflow. |
+| When is a canceled build settled? | [Worker context delivery](durability.md#a-second-heartbeat-after-closure) and [SQL write ordering](durability.md#order-a-patch-against-the-cancellation-record) give different answers. A [late repair](durability.md#can-replaying-a-canceled-object-hide-a-replacement) can hide a newer completion. |
+| Which child supplied the result? | Compare [completed child histories](durability.md#reset-a-completed-child-or-its-parent) with [a live child at reset](durability.md#reset-while-a-leaf-is-evaluating). The latest execution and the recorded completion can disagree. |
+| Which authoring errors survive export? | Compare [conflicting declarations](../authoring/README.md#two-declarations-of-the-same-wait), [typed values after save](../authoring/README.md#duplicate-names-at-the-v2-save-boundary) and [source locations](../authoring/locations/README.md). |
+| Is this evidence enough to plan? | [Token budgets](#2026-12-31--can-one-more-token-displace-a-component) can displace a component. [Question collisions](#2026-12-31--two-questions-sharing-an-id) can leave three citations for two questions. [A changed request](#2026-12-31--same-git-head-different-research-question) can invalidate a finding at the same commit. |
+
 ### Two waits in six authoring formats
 
 [Compare the sources, original error locations, edit sizes and dependency counts](../authoring/README.md). JSON, CUE, Jsonnet, workflow-specific HCL blocks, Pkl and Dhall produced identical concrete values in the fixture. CUE reported two bad routes at one shared source location, but inheriting a concrete deadline broke an independent edit. HCL needed a host-owned transformation. No runtime or graph format changed.
@@ -951,3 +964,19 @@ Run the same requests through one script and through foreach. Compare retaining 
 The misleading result contains the Studio citation twice under different IDs. Counting valid quote/link pairs alone scored it as highly as the complete plan. Keeping the first request also reported full coverage in one order despite the unresolved disagreement. Both graph shapes agreed. Filtering the disputed ID kept the other two findings and made that omission explicit in the fixture's conflict set.
 
 This is a pre-dispatch comparison with a complete, bounded list. A conflicting request arriving after work begins would need its own handling. The source catalog supplies a known mapping between questions and citations. This trial measures neither model reasoning nor the correctness of unrelated citations outside that catalog.
+
+## 2026-12-31 · Same Git head, different research question
+
+Keep the [research batch](../internal/runtime/research_batch_test.go) fixed at dispatch. After the script extracts the worker command but before its Activity returns, change what the worker slot asks for. The single script has all three findings at that point. Foreach has at least the worker finding. Use the [same command as the duplicate trial](#2026-12-31--two-questions-sharing-an-id).
+
+| Request delivered mid-flight | Final question version | Original mapping and head check | Compare current quote | Require same question version |
+| --- | ---: | ---: | ---: | ---: |
+| Repeat worker | 1 | 3 | 3 | 3 |
+| Switch to server | 2 | 3 | 2 | 2 |
+| Switch to server then back to worker | 3 | 3 | 3 | 2 |
+
+Counts are accepted findings out of three. The submitted source links and quotes remained correct for the original questions. The current server question needed a different command at the very same README revision. Comparing only against the submitted catalog and Git head therefore kept an answer to a superseded question.
+
+After reversal the worker quote again met the literal request. Binding each finding to the original question version still dropped it. This distinguishes reuse of unchanged evidence from a requirement to perform a new investigation for every changed request. Exact redelivery kept version 1. Both checks preserved the two unrelated answers.
+
+The fixture advances an in-memory version on content change. It compares outcomes at collection and assumes a stable catalog after the edit. No durable edit API, concurrent transaction guarantee or product decision about reuse is implied.

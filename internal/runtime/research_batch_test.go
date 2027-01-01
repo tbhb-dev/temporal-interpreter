@@ -71,7 +71,7 @@ func TestResearchBatch(t *testing.T) {
 	must(err)
 	type source struct{ prefix, quote, link string }
 	sources := map[string]source{}
-	for id, prefix := range map[string]string{"stack": "docker compose up", "worker": ".bin/worker", "studio": "pnpm --dir web dev"} {
+	for id, prefix := range map[string]string{"stack": "docker compose up", "worker": ".bin/worker", "studio": "pnpm --dir web dev", "server": ".bin/server"} {
 		lines := strings.Split(readme, "\n")
 		i := slices.IndexFunc(lines, func(line string) bool { return strings.HasPrefix(line, prefix) })
 		if i < 0 {
@@ -84,7 +84,7 @@ func TestResearchBatch(t *testing.T) {
 	defer tc.Close()
 	for _, batch := range []bool{false, true} {
 		raw := researchGraph(t, batch)
-		for _, mode := range []string{"clean", "duplicate", "missing", "push", "bad-link", "correct-first", "other-first", "isolate-correct-first", "isolate-other-first"} {
+		for _, mode := range []string{"clean", "duplicate", "missing", "push", "bad-link", "correct-first", "other-first", "isolate-correct-first", "isolate-other-first", "late-duplicate", "late-change", "late-revert"} {
 			t.Run(fmt.Sprintf("foreach=%t/%s", batch, mode), func(t *testing.T) {
 				type request struct {
 					id  string
@@ -143,11 +143,35 @@ func TestResearchBatch(t *testing.T) {
 				var calls atomic.Int32
 				var current atomic.Value
 				current.Store(head)
+				type questionVersion struct {
+					source  source
+					version int
+				}
+				original := questionVersion{sources["worker"], 1}
+				var live atomic.Value
+				live.Store(original)
 				w.RegisterActivityWithOptions(func(ctx context.Context, id string, c ir.Call) (ir.Result, error) {
 					n := calls.Add(1)
 					reply, err := (&Store{}).InvokeV2(ctx, id, c)
 					if mode == "push" && n == 1 {
 						current.Store("new-head")
+					}
+					// Interpose after extraction but before the worker finding
+					// returns. The Git head and the submitted graph stay fixed.
+					if strings.HasPrefix(mode, "late-") && (!batch || c.Input.Data["id"] == "worker") {
+						q := original
+						amend := func(src source) {
+							if q.source != src {
+								q = questionVersion{src, q.version + 1}
+							}
+							live.Store(q)
+						}
+						if mode != "late-duplicate" {
+							amend(sources["server"])
+						}
+						if mode != "late-change" {
+							amend(sources["worker"])
+						}
 					}
 					return reply, err
 				}, activity.RegisterOptions{Name: "InvokeV2"})
@@ -180,6 +204,23 @@ func TestResearchBatch(t *testing.T) {
 					src, ok := sources[id]
 					if current.Load() == head && ok && f["quote"] == src.quote && f["source"] == src.link {
 						plan[id] = src.quote
+					}
+				}
+				if strings.HasPrefix(mode, "late-") {
+					now := live.Load().(questionVersion)
+					byContent, byVersion := 0, 0
+					for id, quote := range plan {
+						if id != "worker" || quote == now.source.quote {
+							byContent++
+						}
+						if id != "worker" || original.version == now.version {
+							byVersion++
+						}
+					}
+					expected := map[string][3]int{"late-duplicate": {1, 3, 3}, "late-change": {2, 2, 2}, "late-revert": {3, 3, 2}}
+					t.Logf("version=%d original=%d content=%d generation=%d", now.version, len(plan), byContent, byVersion)
+					if [3]int{now.version, byContent, byVersion} != expected[mode] {
+						t.Fatal(mode, now, plan)
 					}
 				}
 				want := 3

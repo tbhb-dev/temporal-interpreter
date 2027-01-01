@@ -133,6 +133,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare independent Git searches with a shared line budget](docs/experiments.md#2026-12-31--did-separate-searches-improve-the-plan) and score complete components.
 - [x] [Measure retrieval under token ceilings](docs/experiments.md#2026-12-31--can-one-more-token-displace-a-component) across two pinned revisions.
 - [x] [Reverse conflicting research questions](docs/experiments.md#2026-12-31--two-questions-sharing-an-id) and compare valid citations with actual question coverage.
+- [x] [Change a question during extraction](docs/experiments.md#2026-12-31--same-git-head-different-research-question) and compare head, content and question version.
 - [ ] Assess whether independent retrieval and synthesis improve plan quality beyond deterministic extraction.
 
 ### Operations
