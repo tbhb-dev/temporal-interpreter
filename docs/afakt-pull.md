@@ -431,3 +431,28 @@ Run the Temporal owner with SimHub, NATS, PostgreSQL and fixture repair children
 The first and last rows have the same successful receipt. Only the last has a second repair before D. The [graph](../examples/pull-events.json) checks the failed job's head and required flag. [CommitPull](../internal/runtime/pull.go) counts prior reservations across generations, including retired ones. The late failure therefore changes which problem reaches the operator. The receipt still accurately describes the success it recorded.
 
 This tests a two-generation fixture budget. It does not charge a model, exercise a real push or establish a latest-attempt policy across different runs. Preserving the attempt would distinguish the paired inputs. It could not reveal a newer attempt whose event had yet to arrive.
+
+## Retiring a repair before preparation
+
+[RepairRetire](../cmd/server/repair_retire_test.go) tries changing one status in the private database. It isolates three decisions that looked equivalent in the [rerun trial](#a-successful-rerun-and-an-exhausted-repair-budget). Should this child prepare a result? Can a later reason use the reservation? Has the owner spent one of its two generations?
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestRepairRetire$'
+```
+
+On A, pause the first Temporal repair child at entry to PrepareRepair. The parent already committed startFix for failed job 31. Deliver successful attempt 2 of run 80. Confirm the [signed evidence fixture](../cmd/server/pull_invalidation_test.go) marks job 31 invalid. Keep the reservation or set it to retired before releasing the activity. After the owner handles the success, submit an independent request for changes on A in all but one control. Inspect the owner's pending query before moving the head.
+
+| Intervention on A | Review disposition | Pending when inspected | Result on A after intervention | Total results through C |
+| --- | --- | --- | --- | ---: |
+| Keep | attachEvidence | No | Prepared | 2 |
+| Retire | attachEvidence | No | Absent | 1 |
+| Retire, omit review | No review | No | Absent | 1 |
+| Retire, then reopen after inspection | attachEvidence | No | Prepared on second call | 2 |
+
+[NextPull](../internal/runtime/pull.go) sets repairOpen from the presence of a row in this generation. It returns work for the child only for a reserved row. The objection therefore attaches to a retired repair. No inbox item or reservation remains pending for a sweep.
+
+For the last row set the status back to reserved and run the normal sweep. PrepareRepair ran again. The sole reason surviving the invalidation query was ChangesRequested. The prepared result named FailedCI in all three repetitions. The child reads the original startFix entry. Reopening the row preserves that selection even when another reason motivated the intervention.
+
+Finally deliver fresh required failures on B and C. Generation 2 prepared on B. All four cases had two repair rows, hit budgetExhausted on C and attached a Question. Counting prepared results would have given a different number in two cases. This says nothing about how many provider calls committed.
+
+Retiring a current-generation row on a rerun and reopening it are test interventions. The ordinary owner retires past generations on a head or closure change. The fixture retains the original inbox history and makes no provider call. A change to the retirement policy would need to specify which reasons a subsequent child receives and when the budget is spent.

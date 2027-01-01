@@ -1034,3 +1034,9 @@ A transactionally recorded command ID protected a later notice after commit and 
 [Swap signed CI attempts and follow the owner to the next head](afakt-pull.md#a-successful-rerun-and-an-exhausted-repair-budget)
 
 The first matching lookup set the historical receipt. Swapping attempt labels left the normalized jobs identical. Delivering an old failure after success kept the green receipt, consumed the second fixture repair and sent the next head's failure to an operator. Dropping that old failure left room for the next repair.
+
+## 2026-12-31 · A new objection attached to a retired repair
+
+[Stop preparation after a successful rerun, then reopen the reservation](afakt-pull.md#retiring-a-repair-before-preparation)
+
+The test-only retirement left no pending work when a later review requested changes. Reopening the reservation prepared the original failed job despite its invalidation. Two reservations exhausted the budget even with one prepared result.
