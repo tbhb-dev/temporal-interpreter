@@ -15,7 +15,6 @@ import (
 type request struct {
 	Def               object
 	Input             any
-	Compat            bool
 	RetryDelivery     bool
 	SharedRetryWindow bool
 	Resume            *checkpoint
@@ -35,7 +34,6 @@ type result struct {
 }
 type machine struct {
 	ctx               workflow.Context
-	compat            bool
 	pending           *checkpoint
 	waiting           bool
 	sharedRetryWindow bool
@@ -83,19 +81,17 @@ func jq(src string, dot any, vars object) (any, object) {
 	return values, nil
 }
 
-// Only expression-typed slots get the optional bare-jq interpretation.
+// Strict expression slots require delimiters. Templates allow literal leaves.
 // Never feed the result of an expression back through this walker.
 func (m *machine) eval(spec, dot any, vars object, expr bool) (any, object) {
 	switch v := spec.(type) {
 	case string:
-		if strings.HasPrefix(v, "${") && strings.HasSuffix(v, "}") {
-			return jq(v[2:len(v)-1], dot, vars)
+		trimmed := strings.TrimSpace(v)
+		if strings.HasPrefix(trimmed, "${") && strings.HasSuffix(trimmed, "}") {
+			return jq(trimmed[2:len(trimmed)-1], dot, vars)
 		}
 		if expr {
-			if !m.compat {
-				return nil, fault("configuration", 400, "bare expression in strict mode")
-			}
-			return jq(v, dot, vars)
+			return nil, fault("configuration", 400, "bare expression in strict mode")
 		}
 	case object:
 		out := object{}
@@ -134,8 +130,10 @@ func interpret(ctx workflow.Context, in request) (result, error) {
 		attempts = 2
 	}
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 10 * time.Second, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: attempts}})
-	mode, _ := field(in.Def, "use.evaluate.mode")
-	m := machine{ctx: ctx, sharedRetryWindow: in.SharedRetryWindow, compat: in.Compat || mode == "loose"}
+	if mode, ok := field(in.Def, "evaluate.mode"); ok && mode != "strict" {
+		return result{Unsupported: "only strict mode is supported"}, nil
+	}
+	m := machine{ctx: ctx, sharedRetryWindow: in.SharedRetryWindow}
 	if err := workflow.SetQueryHandler(ctx, "waiting", func() (bool, error) { return m.waiting, nil }); err != nil {
 		return result{}, err
 	}
@@ -379,7 +377,7 @@ func (m *machine) fork(spec object, input any, path string, vars object) (any, o
 	for i, row := range branches {
 		workflow.Go(ctx, func(c workflow.Context) {
 			child := &children[i]
-			child.ctx, child.compat = c, m.compat
+			child.ctx = c
 			name, task := named(row)
 			location := fmt.Sprintf("%s/fork/branches/%d/%s", path, i, name)
 			child.Visits = []visit{{Path: location, Raw: input}}

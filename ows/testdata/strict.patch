@@ -1,0 +1,89 @@
+--- a/features/call.feature
++++ b/features/call.feature
+@@ -25,3 +25,3 @@
+           output:
+-            as: .[0]
++            as: ${ .[0] }
+     """
+@@ -156,3 +156,3 @@
+           output:
+-            as: . | length
++            as: ${ . | length }
+     """
+--- a/features/data-flow.feature
++++ b/features/data-flow.feature
+@@ -17,3 +17,3 @@
+           input:
+-            from: .user.claims.subject #filters the input of the task, using only the user's subject
++            from: ${ .user.claims.subject } #filters the input of the task, using only the user's subject
+           set:
+@@ -50,3 +50,3 @@
+           output:
+-            as: .id #filters the output of the http call, using only the id of the returned object
++            as: ${ .id } #filters the output of the http call, using only the id of the returned object
+     """
+@@ -79,3 +79,3 @@
+           output:
+-            as: .id
++            as: ${ .id }
+       - getPetById2:
+@@ -87,3 +87,3 @@
+           output:
+-            as: '{ ids: [ $input, .id ] }'
++            as: '${ { ids: [ $input, .id ] } }'
+     """
+--- a/features/expression.feature
++++ b/features/expression.feature
+@@ -116,3 +116,3 @@
+           output:
+-            as: '1, error("boom")'
++            as: '${ 1, error("boom") }'
+     """
+--- a/features/for.feature
++++ b/features/for.feature
+@@ -20,3 +20,3 @@
+             each: color
+-            in: '.colors'
++            in: '${ .colors }'
+           do:
+--- a/features/switch.feature
++++ b/features/switch.feature
+@@ -17,9 +17,9 @@
+             - red:
+-                when: '.color == "red"'
++                when: '${ .color == "red" }'
+                 then: setRed
+             - green:
+-                when: '.color == "green"'
++                when: '${ .color == "green" }'
+                 then: setGreen
+             - blue:
+-                when: '.color == "blue"'
++                when: '${ .color == "blue" }'
+                 then: setBlue
+@@ -62,9 +62,9 @@
+             - red:
+-                when: '.color == "red"'
++                when: '${ .color == "red" }'
+                 then: setRed
+             - green:
+-                when: '.color == "green"'
++                when: '${ .color == "green" }'
+                 then: setGreen
+             - blue:
+-                when: '.color == "blue"'
++                when: '${ .color == "blue" }'
+                 then: setBlue
+@@ -105,9 +105,9 @@
+             - red:
+-                when: '.color == "red"'
++                when: '${ .color == "red" }'
+                 then: setRed
+             - green:
+-                when: '.color == "green"'
++                when: '${ .color == "green" }'
+                 then: setGreen
+             - blue:
+-                when: '.color == "blue"'
++                when: '${ .color == "blue" }'
+                 then: setBlue

@@ -1,4 +1,4 @@
-| Feature | Expanded case | Strict | Explicit compatibility |
+| Feature | Expanded case | Upstream strict | Corrected strict |
 |---|---|---|---|
 | branch.feature | Fork Task With Competing Concurrent Sub Tasks | pass (checks=2) | pass (checks=2) |
 | call.feature | Call HTTP With Content Output | fail (the workflow should complete — bare expression in strict mode) | pass (checks=2) |
@@ -28,6 +28,6 @@
 | try.feature | Try Handle Caught Error | pass (checks=3) | pass (checks=3) |
 | try.feature | Try Raise Uncaught Error | pass (checks=1) | pass (checks=1) |
 
-Strict — 17 pass, 10 fail, 0 pending, 0 unsupported
+Upstream strict — 17 pass, 10 fail, 0 pending, 0 unsupported
 
-Compatibility — 27 pass, 0 fail, 0 pending, 0 unsupported
+Corrected strict — 27 pass, 0 fail, 0 pending, 0 unsupported

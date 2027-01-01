@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -114,8 +115,8 @@ func check(step string, want any, r result) bool {
 	return false
 }
 
-func scenario(t *testing.T, p *messages.Pickle, compat bool, run func(request) result) (string, string) {
-	in := request{Compat: compat}
+func scenario(t *testing.T, p *messages.Pickle, explicit bool, run func(request) result) (string, string) {
+	var in request
 	var r result
 	executed := false
 	checks := 0
@@ -127,6 +128,9 @@ func scenario(t *testing.T, p *messages.Pickle, compat bool, run func(request) r
 		switch step.Text {
 		case "a workflow with definition:":
 			in.Def = arg.(object)
+			if explicit {
+				in.Def["evaluate"] = object{"mode": "strict"}
+			}
 		case "given the workflow input is:":
 			in.Input = arg
 		case "the workflow is executed":
@@ -155,78 +159,115 @@ func scenario(t *testing.T, p *messages.Pickle, compat bool, run func(request) r
 	return "pass", fmt.Sprintf("checks=%d", checks)
 }
 
-func TestCTK(t *testing.T) {
-	run := func(in request) result { return runLocal(t, in) }
-	if os.Getenv("OWS_LIVE") == "1" {
-		run = liveRunner(t)
+// The second corpus exists only in a temporary directory. Both corpora
+// are pinned before execution. Never apply the patch in the source tree.
+func correctedCopy(t *testing.T) string {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("testdata")); err != nil {
+		t.Fatal(err)
 	}
-	schema := releaseSchema(t)
-	invalid := 0
-	files, err := filepath.Glob("testdata/features/*.feature")
+	cmd := exec.Command("git", "apply", "--no-index", "strict.patch")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	return filepath.Join(dir, "features")
+}
+
+func corpus(t *testing.T, dir, want string) []*messages.Pickle {
+	files, err := filepath.Glob(filepath.Join(dir, "*.feature"))
 	if err != nil || len(files) != 12 {
 		t.Fatal(files, err)
 	}
-	var report strings.Builder
-	fmt.Fprintln(&report, "| Feature | Expanded case | Strict | Explicit compatibility |")
-	fmt.Fprintln(&report, "|---|---|---|---|")
-	ids := &messages.Incrementing{}
-	counts := [2]map[string]int{{}, {}}
-	total := 0
 	digest := sha256.New()
-	var sources [][]byte
+	ids := &messages.Incrementing{}
+	var cases []*messages.Pickle
 	for _, file := range files {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
 		digest.Write(raw)
-		sources = append(sources, raw)
-	}
-	if fmt.Sprintf("%x", digest.Sum(nil)) != "7db8a469c1109057c92c7138c963414408632407255d428648dc71d1e5ca7e33" {
-		t.Fatal("release drift")
-	}
-	for i, file := range files {
-		raw := sources[i]
 		doc, err := gherkin.ParseGherkinDocument(bytes.NewReader(raw), ids.NewId)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, p := range gherkin.Pickles(*doc, file, ids.NewId) {
-			total++
-			if schema != nil {
-				if err := schema.Validate(decode(t, p.Steps[0].Argument.DocString.Content)); err != nil {
-					invalid++
-					t.Logf("schema: %s: %v", p.Name, err)
+		cases = append(cases, gherkin.Pickles(*doc, filepath.Base(file), ids.NewId)...)
+	}
+	if len(cases) != 27 || fmt.Sprintf("%x", digest.Sum(nil)) != want {
+		t.Fatal("fixture drift", dir)
+	}
+	return cases
+}
+
+func strictRunner(t *testing.T) func(request) result {
+	run := func(in request) result { return runLocal(t, in) }
+	if os.Getenv("OWS_LIVE") == "1" {
+		run = liveRunner(t)
+	}
+	schema := releaseSchema(t)
+	return func(in request) result {
+		if schema != nil {
+			if err := schema.Validate(in.Def); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return run(in)
+	}
+}
+
+func TestCTK(t *testing.T) {
+	upstream := corpus(t, "testdata/features", "7db8a469c1109057c92c7138c963414408632407255d428648dc71d1e5ca7e33")
+	corrected := corpus(t, correctedCopy(t), "85aed193a7cfa4e0bb5cbe8b516502617fd1eef500648b49a231019918828afe")
+	for i, p := range upstream {
+		q := corrected[i]
+		if p.Name != q.Name || p.Uri != q.Uri || encoded(p.Steps[1:]) != encoded(q.Steps[1:]) || p.Steps[0].Text != q.Steps[0].Text {
+			t.Fatal("non-definition change", p.Name)
+		}
+	}
+	for _, mode := range []string{"default", "explicit"} {
+		t.Run(mode, func(t *testing.T) {
+			run := strictRunner(t)
+			var report strings.Builder
+			fmt.Fprintln(&report, "| Feature | Expanded case | Upstream strict | Corrected strict |")
+			fmt.Fprintln(&report, "|---|---|---|---|")
+			counts := [2]map[string]int{{}, {}}
+			for i, p := range upstream {
+				fmt.Fprintf(&report, "| %s | %s |", p.Uri, p.Name)
+				for j, c := range []*messages.Pickle{p, corrected[i]} {
+					state, why := scenario(t, c, mode == "explicit", func(in request) result {
+						r := run(in)
+						if r.Fault["title"] == "bare expression in strict mode" && !subset(r.Fault, object{"type": errorsURL + "configuration", "status": 400}) {
+							t.Fatal(p.Name, r)
+						}
+						// The generic "should fault" assertion can accept an unrelated error.
+						if p.Name == "Try Raise Uncaught Error" && !subset(r.Fault, object{"type": errorsURL + "communication", "status": 404, "instance": "/do/0/tryGetPet/try/0/getPet"}) {
+							t.Fatal("wrong uncaught fault", r)
+						}
+						// Completion alone cannot prove that the corrected filter ran.
+						if j == 1 && p.Name == "Call OpenAPI With Content Output" && encoded(r.Output) != "1" {
+							t.Fatal("wrong projection", r)
+						}
+						if j == 1 && p.Uri == "expression.feature" && strings.HasPrefix(p.Name, "Expression raising") && !strings.Contains(fmt.Sprint(r.Fault["title"]), "boom") {
+							t.Fatal("missing late error", r)
+						}
+						return r
+					})
+					counts[j][state]++
+					fmt.Fprintf(&report, " %s (%s) |", state, why)
 				}
+				fmt.Fprintln(&report)
 			}
-			fmt.Fprintf(&report, "| %s | %s |", filepath.Base(file), p.Name)
-			for i := range counts {
-				state, why := scenario(t, p, i == 1, run)
-				counts[i][state]++
-				fmt.Fprintf(&report, " %s (%s) |", state, why)
+			for j, label := range []string{"Upstream strict", "Corrected strict"} {
+				c := counts[j]
+				line := fmt.Sprintf("%s — %d pass, %d fail, %d pending, %d unsupported", label, c["pass"], c["fail"], c["pending"], c["unsupported"])
+				t.Log(line)
+				fmt.Fprintln(&report, "\n"+line)
 			}
-			fmt.Fprintln(&report)
-		}
-	}
-	if schema != nil {
-		t.Logf("schema rejected %d/%d", invalid, total)
-	}
-	if total != 27 || invalid != 0 {
-		t.Fatal("release count or schema drift", total, invalid)
-	}
-	for i, name := range []string{"Strict", "Compatibility"} {
-		c := counts[i]
-		line := fmt.Sprintf("%s — %d pass, %d fail, %d pending, %d unsupported", name, c["pass"], c["fail"], c["pending"], c["unsupported"])
-		t.Log(line)
-		fmt.Fprintln(&report, "\n"+line)
-	}
-	if os.Getenv("WRITE_MATRIX") == "1" {
-		if err := os.WriteFile("matrix.md", []byte(report.String()), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	existing, err := os.ReadFile("matrix.md")
-	if err != nil || string(existing) != report.String() {
-		t.Fatalf("matrix differs: %v\n%s", err, report.String())
+			existing, err := os.ReadFile("matrix.md")
+			if err != nil || string(existing) != report.String() || counts[1]["pass"] != 27 {
+				t.Fatalf("strict matrix differs: %v\n%s", err, report.String())
+			}
+		})
 	}
 }
