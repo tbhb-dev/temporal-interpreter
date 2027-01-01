@@ -771,3 +771,9 @@ Temporal repeated the merge Activity with the same approval input. A fresh check
 [Retain an HTTP request across Activity timeout](fault-campaign.md#a-merge-after-workflow-completion)
 
 The workflow completed blocked while the pull was still open. Delivering the retained body then merged the unchanged head. A replacement approval at the same head satisfied an any-approval check. Requiring the original review ID rejected the late request.
+
+## 2026-12-31 · Reset changed the object behind a completed SQL event
+
+[Reset a completed review workflow at three different tasks](durability.md#reset-a-completed-review-publication)
+
+Resetting before publication with an empty list returned review 2. The first SQL completion still showed review 1 and its RustFS object now showed review 2. Retaining the publication reservation prevented another review but the referenced object's Temporal run still changed.

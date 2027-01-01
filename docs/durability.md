@@ -814,3 +814,23 @@ Seed a live offer. Call the Question HTTP handler while its private queue has no
 [Receive](../internal/question/question.go) replaces the reply while the same offer is live. Retrying the first delivery did not restore it. [The graph](../examples/question.json) checks enough before the elapsed deadline. A stored enough could therefore withdraw the Question after expiry. The no-reply control gets an explicit wake. This schedule moves a clock field and exercises queued signals, without waiting for a ten-minute timer.
 
 The second fixture uses a real deadline. Two submissions for separate Questions both reached verified PostgreSQL waits before expiry and returned after it. Holding the initial Question row lock yielded “offer expired” with no receipt. Holding receipt insertion yielded success and one receipt. [Submit](../internal/question/store.go) checks the clock after acquiring the row and before writing the delivery. Neither arrival time nor commit time alone predicts the response. The test fails if it cannot establish both waits in time.
+
+## Reset a completed review publication
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestPublicationReset$'` against local Compose. [The fixture](../cmd/server/publication_reset_test.go) creates one private Temporal execution per case and waits for review 1 and workflow completion. It identifies the workflow task that scheduled each named Activity from that execution's history. Reset that completed execution to the selected task, wait for the new run ID and read the original SQL completion and the RustFS object it names.
+
+[The publisher](../cmd/server/review_dedup_test.go) starts from a stored verdict. SimHub reads stay empty unless refreshed. Only the reservation case shares a publication receipt across attempts. Counts include both runs.
+
+| Task scheduling | Control | GETs | Reviews | Reset result ID | SQL completions | First SQL ID | Referenced object ID and run |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| BeginV2 | None | 2 | 2 | 2 | 2 | 1 | 1 original |
+| InvokeV2 | None | 2 | 2 | 2 | 1 | 1 | 2 reset |
+| First Record after InvokeV2 | None | 1 | 1 | 1 | 1 | 1 | 1 reset |
+| InvokeV2 | Refresh list | 2 | 1 | 1 | 1 | 1 | 1 reset |
+| InvokeV2 | Retain reservation | 2 | 1 | 1 | 1 | 1 | 1 reset |
+
+**Why the reset point matters.** Running [BeginV2](../internal/runtime/v2.go) again reads the maximum stored step and appends events. The second SQL completion held review 2. Retaining the earlier BeginV2 result reused the original step numbers. Resetting after publication kept the Activity result and skipped the entire reviewer lookup and POST.
+
+**Why the references disagree.** [Record](../internal/runtime/store.go) writes an object keyed by logical run, step and phase before inserting the SQL event with conflict handling. The object took the later bytes. The SQL row kept the earlier payload. Even where review IDs agreed, the temporalRun in the object changed. Comparing only domain results would miss that difference.
+
+An effect receipt and a trace need different identities here. Retaining the logical intent across runs suppressed a second POST. Auditing both executions would also require distinguishing the two attempts at the same step. The test uses simulated reviews and one reset of a completed run per schema. It leaves user workflows and the Studio API unchanged.
