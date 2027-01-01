@@ -903,3 +903,30 @@ The interpreter rejected repeated budget keys, including an escaped equivalent. 
 [Retire the key or reorder the queued request](fault-campaign.md#how-long-must-the-destination-remember-a-review)
 
 A late request created another approval after dismissal when the destination forgot the key or keyed raw bytes and saw reordered fields. A retained key blocked the write. A replayed success still described a dismissed approval as approved. All stale reads reported one publication until refresh.
+
+## 2026-12-31 · Can one more token displace a component?
+
+[Repeat the port-move search](#2026-12-31--did-separate-searches-improve-the-plan) with [a token ceiling](../internal/runtime/testdata/retrieval_budget.py). Use a checkout containing both pinned commits and a cached o200k_base vocabulary. With uv and the pinned package cached, run from the repository root
+
+```sh
+uv run --offline internal/runtime/testdata/retrieval_budget.py
+RESEARCH_INTEGRATION=1 go test -race -count=3 ./internal/runtime -run '^TestResearchRetrieval$'
+```
+
+Keep entire Git matches including path, line number and newline. Count each line independently with tiktoken 0.12.0, excluding the common revision prefix. Take each line that fits and skip the others. Sweep every integer ceiling from zero to the cost of all candidates. “First” is the lowest ceiling with all four components. “Stable” is the lowest ceiling with full coverage at every larger budget. Losses count one-token increases that drop any previously complete component.
+
+| Revision | Order | At 384 tokens, used / relevant lines / complete components | First | Stable | Losses |
+| --- | --- | --- | ---: | ---: | ---: |
+| 07f36a77 | Git order | 373 / 8 / 3 | 475 | 614 | 3 |
+| 07f36a77 | Alternate ports starting with 5173 | 373 / 8 / 3 | 354 | 614 | 9 |
+| 07f36a77 | Shortest first | 379 / 7 / 2 | 614 | 614 | 0 |
+| 67e667a8 | Git order | 381 / 5 / 2 | 635 | 774 | 3 |
+| 67e667a8 | Alternate ports starting with 5173 | 369 / 6 / 2 | 514 | 774 | 11 |
+| 67e667a8 | Shortest first | 379 / 7 / 2 | 774 | 774 | 0 |
+| Both | Git order excluding Go tests | 321 / 9 / 4 | 321 | 321 | 1 |
+
+The nine required lines were byte-identical after removing the revision prefix. Three additional Go test matches increased the candidate count from 16 to 19. At 384 tokens the unfiltered combined search lost the server component. Alternating independent queries reached full coverage sooner on both revisions, but a single successful budget overstated how reliably it covered the plan.
+
+Even the filtered set lost Studio at 281. At 280 only the origin check on server line 384 was missing. The next token admitted that line ahead of the two Vite matches and displaced both. The complete component count stayed at three while the missing work changed. The script prints component names to expose this tradeoff.
+
+The two time zone and locale settings produced identical reports. These are static excerpt costs. They exclude model overhead, prompts, repeated reads and generated text. The rubric covers runtime and documentation only. Excluding tests would be inappropriate for a complete port migration. No model or human rated the plan.
