@@ -1473,3 +1473,15 @@ An execution-specific key kept both prompt objects. When R recorded its prompt b
 [Reorder the Studio list and detail responses](studio.md#can-a-poll-undo-a-completion)
 
 Four of six detail orders regressed while the list remained completed. A quiet poll repaired each. With independent read and response ordering, the latest issued request also missed the completed view in 24 of 36 schedules. The test observes setter calls without rendering the browser.
+
+## 2026-12-31 · Three panel responses at sequence zero
+
+[Compare run responses before, during and after a panel vote](studio.md#can-the-review-sequence-order-responses)
+
+Only the vote map changed. The ordinary response had no other field distinguishing pending from approved. A private counter updated with review state advanced twice and stayed fixed when the seat was replayed.
+
+## 2026-12-31 · One response counter blocked two seats
+
+[Hold the run row while two panel callbacks return](studio.md#what-does-the-response-counter-block)
+
+With the counter on the parent, one writer waited for the parent and its sibling waited for the review. Both stayed pending. With the counter on the review, both settled and the counter reached four before releasing the parent. That column is local to the test and absent from the API.

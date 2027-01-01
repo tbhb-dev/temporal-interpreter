@@ -151,3 +151,34 @@ Now separate the order in which three requests start, observe the state and retu
 For example, let the third request read selecting before the first request reads running. Let the second request read completed. Rejecting every response older than request three discards the only completed snapshot. The issue number orders requests at the client. The supplied revision orders observations by construction and is absent from the current API.
 
 These are schedule counts, not observed production frequencies. The test exercises the callback and its state setter calls without rendering React or opening a network stream. It assumes coherent snapshots. [Two prompt deliveries](durability.md#two-executions-writing-the-same-prompt-slot) can also leave inconsistent evidence inside a single response.
+
+### Can the review sequence order responses?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestReviewRefresh$'`. [The API probe](../cmd/server/review_refresh_test.go) seeds a running version 7 review. Call PanelVote twice for one seat. Read the panel through the run handler before the first call, inside its callback after reservation, after the vote commits and after redelivery.
+
+| Observation | Seat | Review sequence | Private counter in control |
+| --- | --- | ---: | ---: |
+| Initial | absent | 0 | 0 |
+| Runner entered | pending | 0 | 1 |
+| Runner returned | approve | 0 | 2 |
+| Duplicate delivery | approve | 0 | 2 |
+
+All five runs on the ordinary schema had identical decoded responses after removing review.votes. The run stayed running. The two snapshots on either side of settlement also had the same seat count. A check based on the workflow revision, event count or review sequence could not distinguish those responses. The [panel store](../internal/review/store.go) deliberately lets sibling seats share the pass sequence.
+
+A private control increments a column on the run in the same transaction as each distinct review state update. The run handler selects the run columns, so the test sees that field without changing the handler. The counter ordered all three distinct snapshots in every repetition and stayed fixed for the cached result.
+
+The probe uses PostgreSQL and the actual HTTP handler in process. Calls to the store run directly with one fixture callback, without Temporal events. The control observes only review state updates. It covers neither other writers of run data nor contention from taking another row lock. It adds no migration.
+
+### What does the response counter block?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestReviewRefresh(Lock)?$'`. The [two-seat control](../cmd/server/review_refresh_test.go) reserves agy and claude, pauses both callbacks, locks the run row in another transaction and lets the callbacks return approvals. Compare the ordinary schema, the parent counter above and a private counter on the review row itself.
+
+| Counter | While the run lock is held | Counter then | Final counter |
+| --- | --- | ---: | ---: |
+| None | both approvals committed | absent | absent |
+| Run row | both pending | 2 | 4 |
+| Review row | both approvals committed | 4 | 4 |
+
+The parent case releases the first callback and confirms via pg_blocking_pids that its writer is waiting on the run lock. Release the second callback and confirm its writer waits on the first. The first writer still owns the review row. Only after releasing the run lock can both approvals commit. In the other two cases both callbacks are released together and both writers return before the lock is released.
+
+Five repetitions per case. The local trigger increments a column during the existing review update. It counts both reservations and both settlements without acquiring the extra parent lock. The current handler returns only the review state from that table, so the local column would require explicit projection. Neither counter orders other sources of data in the run response. This measures an induced lock dependency without estimating its frequency or duration in a live system.
