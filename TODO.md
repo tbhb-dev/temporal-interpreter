@@ -111,6 +111,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Combine two pending publication records](docs/fault-campaign.md#switch-after-both-reservations) before either reserved writer sends.
 - [x] [Lose a panel tally reply](docs/durability.md#a-lost-tally-reply-across-a-version-change) around version delivery with complete and incomplete votes.
 - [x] [Retry an already committed escalation](docs/durability.md#lose-the-reply-after-opening-the-question) with a buffered wake or a running timer.
+- [x] [Replace a detached operator answer](docs/afakt-pull.md#replacement-answers-after-detaching-a-question) around a head change and search again on return.
 - [x] [Overlap two dispatchers on one duplicate job](docs/afakt-pull.md#one-inbox-row-and-two-owner-changes) and compare a stale first lookup with a stale second writer.
 - [x] [Swap CI attempt labels and delay the older failure](docs/afakt-pull.md#a-successful-rerun-and-an-exhausted-repair-budget) to compare the publication receipt with the next repair reservation.
 - [x] [Retire a reservation before preparation](docs/afakt-pull.md#retiring-a-repair-before-preparation) and inspect the reason chosen after a new objection and a sweep.

@@ -479,3 +479,26 @@ Use the actual [claim and state transitions](../internal/runtime/delivery.go) wi
 Three runs agreed. The claim asks whether any linked reason names slugify. A review objection alone cannot satisfy it. After claim, the transition to publishing still checks generation and votes. Removing the reason from the view no longer affected the outcome. This matters if the grant is meant to expire when a rerun succeeds. A grant to complete a particular repair despite later evidence would have different expectations.
 
 The active flag and view exist only in temporary tables. The test calls neither GrantDelivery nor PushCandidate. It bypasses external preflight, patch and identity checks, uses no agent and makes no Git write. The last SQL state represents intent only.
+
+## Replacement answers after detaching a Question
+
+[The panel retry](durability.md#lose-the-reply-after-opening-the-question) left an operator Question eligible for dispatch. Pull takes a different route. [Enqueue](../internal/pull/inbox.go) calls question.Withdraw on a head change and clears the owner's Question link. Does that also retire a correction to an earlier answer?
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestPullQuestionWithdrawal$'
+```
+
+[The fixture](../cmd/server/pull_question_test.go) creates an owner on A through Enqueue. Attach a reserved operator Question using the generation-one ID and the same subject format as askPull. Send it. In replacement cases first settle `changes`, then submit `approve` against answer version 1. Otherwise submit `approve` against version 0. Commit the second push before validating that approval. Check the link, count stored wakes and run a matching search with launch enabled. After a change to B, return to A in generation 3 and search again.
+
+| Candidate | Head at validation | Link retained | Result on original Question | Wakes | Prior on B | Prior on A |
+| --- | --- | --- | --- | ---: | --- | --- |
+| First, submitted before push | A | yes | Answered | 1 | untested | approve |
+| First, submitted before push | B | no | Withdrawn | 1 | none | none |
+| Replacement submitted before push | B | no | Answered | 2 | none | approve |
+| Replacement submitted after push | B | no | Answered | 2 | none | approve |
+
+The first pending answer lost its sequence check when withdrawal marked the Question for removal. A replacement leaves the stage Answered while pending. [Withdraw](../internal/question/store.go) skips that stage, including when a correction is already waiting. Even an answer submitted after detachment could replace the old one. The two wakes represent the original decision and its correction.
+
+The subject includes the SHA. A matching lookup on B found nothing. Returning to A restored the original subject without restoring generation 1. Search compares subject, prompt and assignee, so generation 3 could retrieve the correction. If a prior answer needs generation-specific validity, a head in the prompt alone cannot establish it.
+
+Three repeats per case with direct PostgreSQL store calls. The attachment and short prompt are fixtures. Pull's own reserved Questions start with launch disabled. Only the separate lookup probes enable it. No automatic reuse, new repair, external review or Temporal worker was exercised.

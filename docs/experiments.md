@@ -1298,3 +1298,9 @@ With the first reply lost, a completed tally rejected version 8 before Temporal 
 [Lose the AskOperator reply and vary the wake](durability.md#lose-the-reply-after-opening-the-question)
 
 A wake sent during the first activity and one sent after TimerStarted both returned the review to a fresh read. After the parent finished Outdated, the old Question still appeared in the dispatch scan in all six trials.
+
+## 2026-12-31 · A replacement after the pull moved on
+
+[Detach a Question with a first or replacement answer pending](afakt-pull.md#replacement-answers-after-detaching-a-question)
+
+Changing the head withdrew the first pending answer. A correction submitted even after detachment could still commit. A matching search found nothing on B and retrieved the replacement when A returned in generation 3. Only the lookup probes enabled suggestions.
