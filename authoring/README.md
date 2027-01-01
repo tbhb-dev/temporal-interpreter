@@ -55,10 +55,11 @@ Use HCL for this shape only if the host is prepared to maintain the block vocabu
 
 ### Two external evaluators
 
-To include both command-line exporters, put Pkl 0.33.2 and dhall-to-json 1.7.12 on PATH. The harness uses the installed binaries. Check their versions before reproducing.
+To include both command-line exporters, put Pkl 0.33.2, Dhall 1.42.2 and dhall-to-json 1.7.12 on PATH. The harness uses the installed binaries. Check their versions before reproducing.
 
 ```sh
 pkl --version
+dhall --version
 dhall-to-json --version
 AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v ./...
 ```
@@ -116,3 +117,28 @@ For the original two waits, no fixture imports, injected variables, directory di
 ## Editor follow-up
 
 [Go parser recovery and exact source ranges](locations/README.md) covers broken edits, Unicode, stale revisions, imported constraints, generated steps and defaults. The follow-up deliberately adds imports and an external variable to test where an exported path becomes ambiguous.
+
+## Can the environment change a deadline?
+
+[The ambient input trial](ambient_test.go) sets only the synthetic variable WAIT_FIXTURE_MINUTES, first to 2 and then to 9. It checks every successful expansion against the full JSON control with the expected retry value. Each unedited source kept 30 and 5. The edited source for each language stayed byte-identical across the two settings.
+
+| Source edit | Observed with 2 and 9 |
+| --- | --- |
+| JSON placeholder string | Literal string both times. The typed decoder rejected it |
+| CUE integer tag on the existing 5 | Kept 5. CompileString received no tag injection |
+| Jsonnet parseInt of extVar | Manifestation failed. No external variable supplied to the VM |
+| HCL variable expression | Decode failed with the nil evaluation context |
+| Pkl read of the environment resource | 2 then 9, even with project discovery disabled |
+| Dhall environment import as Natural | 2 then 9 through dhall-to-json |
+
+Both changing trees passed the common workflow checks. A source-only cache would miss the change. A pinned interpreter and pinned source still need an input policy if the language can read other values.
+
+**Two controls.** The Pkl JSON renderer itself read prop:pkl.outputFormat. Denying all resources broke even the unchanged fixture. Allowing only that property with `--allowed-resources='^prop:pkl[.]outputFormat$'` preserved the original tree and rejected the environment read. For Dhall, pass the input through `dhall normalize` first, then feed only the normalized bytes to dhall-to-json. The additional process preserved the baseline and rejected the environment import. Both controls were checked under UTC/C and America/New_York/en_US.UTF-8.
+
+Run from this module with the three pinned tools above.
+
+```sh
+AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^Test(Restrict)?AmbientDeadline$' .
+```
+
+This is a test of one declared synthetic variable, with the host environment otherwise intact. It does not establish general isolation, cover every module import or demonstrate reproducibility under an empty environment. No arbitrary author input was evaluated.

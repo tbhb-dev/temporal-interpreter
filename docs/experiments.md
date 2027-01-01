@@ -825,3 +825,9 @@ The outdated builder stayed eligible for dispatch. Saving a late verdict cleared
 [Start an operator Question after the Review is outdated](durability.md#the-question-that-outlived-its-review)
 
 The operator answered changes. The Review kept its uncounted agent approval and consumed no wake. A separate exact v1 search found the human answer. A v2 prompt did not.
+
+## 2026-12-31 · Same authoring bytes, different deadlines
+
+[Vary one synthetic input across six authoring adapters](../authoring/README.md#can-the-environment-change-a-deadline)
+
+All unedited sources retained the control tree. With explicit environment reads, Pkl and Dhall changed the retry deadline while passing the workflow checks. Restricting Pkl resources and normalizing Dhall before conversion preserved the original tree and rejected those inputs.
