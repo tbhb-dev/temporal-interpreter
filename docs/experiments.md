@@ -783,3 +783,9 @@ Resetting before publication with an empty list returned review 2. The first SQL
 [Delay a checked approval request across a completed workflow reset](durability.md#can-an-approval-cross-a-reset)
 
 A fresh reply got 409. The held decline got 200 and rejected the reset run while SQL stayed completed. Targeting the original run kept the decline out of the new history. Resetting before BeginV2 produced a new step and required a fresh vote.
+
+## 2026-12-31 · Identical Update replies across different reset outcomes
+
+[Change an approval expiry after reset](durability.md#which-update-did-the-reset-run-apply)
+
+The original receipt and both same-ID submissions all said applied. The reset execution stored expiry 11 or 12 depending on reapplication and arrival order. Independent transport IDs exposed which payload conflicted.

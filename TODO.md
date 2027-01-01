@@ -74,6 +74,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Exercise Pull and Review at the same head](docs/durability.md#pull-to-review-at-an-unchanged-head). Invalidate before reservation, coalesce causes before claim and deduplicate lost acknowledgements.
 - [x] [Reset a completed review publication](docs/durability.md#reset-a-completed-review-publication) and compare Temporal results with SQL and RustFS evidence.
 - [x] [Reset an approval gate](docs/durability.md#can-an-approval-cross-a-reset) and compare reapplied votes, delayed requests and run-specific delivery.
+- [x] [Reset before a completed approval Update](docs/durability.md#which-update-did-the-reset-run-apply) and compare the original receipt with the new payload.
 - [x] [Recover a claimed review](docs/durability.md#recovering-a-claimed-review). Kill the worker on either side of commit and Temporal acceptance, terminate Pull and race two submissions.
 - [x] [Supersede a claimed review during recovery](docs/durability.md#when-a-review-becomes-outdated-during-recovery). Retire the delayed review without a scripted launch or fix charge. Resume Pull against the current request.
 - [x] [Lose the verdict wake and both Pull owners](docs/durability.md#recovering-a-verdict-after-a-lost-wake). Discover the unfinished pull from records and consume the verdict once even after a delayed scan reopens Pull.

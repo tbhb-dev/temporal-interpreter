@@ -852,3 +852,19 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test
 **Excluding signals did not exclude an in-flight HTTP request.** Start a decline before approving the original run. Hold it between the SQL check and SignalWorkflow. Complete and reset, then release. The handler normally supplies an empty run ID. It returned 200 and the decline rejected the new execution. Pinning that same send to the completed original run returned HTTP 400 through this handler. Only the later direct approval reached the new run.
 
 **Moving the reset point changes the step.** Running BeginV2 again advanced the wait to 3. The [interpreter](../internal/runtime/v2.go) ignored the reapplied decision for step 1. The endpoint returned 409 for 1 and 200 for 3. This control changes step allocation and status handling together. It does not establish that all reset workflows should request a new vote. A product exposing reset would need to specify whether earlier votes remain valid and which run can receive a new vote.
+
+## Which Update did the reset run apply?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestUpdateReset$'`. [TestUpdateReset](../cmd/server/update_reset_test.go) uses the [approval Update handler](../cmd/server/approval_update_test.go) and a private worker. At logical tick 10, approve publish A generation 1 with command ID yes and expiry 11. Complete the workflow and reset to the completed workflow task before the approval. Exclude the finish signal in all three schedules.
+
+The new run receives two submissions with the original command ID and Update ID. Both expiry values are valid. Query state before and after the pair, then give each payload an independent transport ID so both reach the handler. Resolve the original receipt again by its original run ID.
+
+| Reapply Updates | Before | Expiries sent | Same-ID replies | Stored expiry | Independent 11 / 12 |
+| --- | --- | --- | --- | ---: | --- |
+| Yes | 11 | 12 then 11 | applied, applied | 11 | already applied / conflict |
+| No | Empty | 12 then 11 | applied, applied | 12 | conflict / already applied |
+| No | Empty | 11 then 12 | applied, applied | 11 | already applied / conflict |
+
+All three original receipts remained applied. Excluding Updates let the reset run bind the same ID to a different payload. Reapplying restored the original payload, yet the changed submission still received applied. The independent transport IDs exposed the disagreement in either direction. A client collecting only the three applied replies could not tell the histories apart.
+
+This fixture changes one still-valid expiry and checks the final workflow result against the query. There is no external write or shared command ledger. Whether an approval is meant to survive reset remains a policy choice. The original run's receipt describes that execution.
