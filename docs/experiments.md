@@ -1151,3 +1151,9 @@ Both POSTs ended in EOF and all four commit combinations left identical publicat
 [Compare the source edit with the select compiler](../authoring/README.md#validate-minutes-before-converting-to-seconds)
 
 All six examples accepted 1,441 minutes. With a tighter template, CUE and Pkl identified the edit and constraint. Jsonnet identified the assertion and field. A deliberately unchecked Go conversion wrapped oversized integers to 300 seconds, which compiled successfully. The interpreter has no such adapter.
+
+## 2026-12-31 · A default bypassed its alternative’s bound
+
+[Change an imported default for generated CUE waits](../authoring/locations/README.md#which-deadline-does-the-bound-constrain)
+
+Bounding only the alternative exported 1,441 minutes. Bounding the whole choice blocked inheritance but explicit overrides still worked. Independently checking the named default located both the bad literal and its bound.

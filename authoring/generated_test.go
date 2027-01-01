@@ -11,6 +11,7 @@ import (
 	"cuelang.org/go/cue/ast"
 	"cuelang.org/go/cue/build"
 	"cuelang.org/go/cue/cuecontext"
+	cueerrors "cuelang.org/go/cue/errors"
 	"cuelang.org/go/cue/token"
 )
 
@@ -196,6 +197,78 @@ func TestGeneratedEdit(t *testing.T) {
 				t.Fatal(policy, edit, issues)
 			}
 			t.Logf("edit=%s issues=%v", edit, issues)
+		}
+	}
+}
+
+// Compare a bound on the alternative with a bound on the whole default.
+func TestImportedDeadline(t *testing.T) {
+	main := strings.Replace(read(t, "testdata/generated.cue"), "escalte", "escalate", 1)
+	policy := read(t, "testdata/policy.cue")
+	for _, tc := range []struct {
+		expr string
+		want int64
+	}{
+		{"*1441 | (int & >0 & <=1440)", 1441},
+		{"(*1441 | int) & >0 & <=1440", 0},
+		{"(*1440 | int) & >0 & <=1440", 1440},
+	} {
+		for _, explicit := range []bool{false, true} {
+			src, want := main, tc.want
+			if explicit {
+				src = strings.Replace(src, `": #Shared`, `": #Shared & {withinMinutes: 5}`, 1)
+				want = 5
+			}
+			files := map[string]string{"generated.cue": src, "policy.cue": strings.Replace(policy, "*30 | (int & >0)", tc.expr, 1)}
+			v := generatedWaits(t, files)
+			err := v.Validate(cue.Concrete(true))
+			t.Logf("expr=%s explicit=%t concrete=%s", tc.expr, explicit, cueerrors.Details(err, nil))
+			if _, exportErr := v.MarshalJSON(); (exportErr == nil) != (want != 0) {
+				t.Fatal(exportErr)
+			}
+			if want == 0 {
+				if err == nil || !strings.Contains(err.Error(), "incomplete value") {
+					t.Fatal("expected incomplete waits", err)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, step := range []string{"review", "retry"} {
+				n, err := v.LookupPath(cue.ParsePath("steps." + step + ".withinMinutes")).Int64()
+				if err != nil || n != want {
+					t.Fatal(step, n, err)
+				}
+			}
+		}
+	}
+}
+
+// Force an independent policy check even if every consumer overrides it.
+func TestPolicyDefault(t *testing.T) {
+	for _, n := range []string{"1440", "1441"} {
+		src := strings.Replace(read(t, "testdata/policy.cue"), "*30 | (int & >0)", "*#Default | #Minutes", 1) +
+			"\n#Minutes: int & >0 & <=1440\n#Default: #Minutes & " + n + "\n"
+		policy := cuecontext.New().CompileString(src, cue.Filename("policy.cue"))
+		err := policy.LookupPath(cue.ParsePath("#Default")).Validate(cue.Concrete(true))
+		if n == "1441" {
+			if err == nil {
+				t.Fatal("accepted invalid default")
+			}
+			detail := cueerrors.Details(err, nil)
+			if !strings.Contains(detail, "policy.cue:9:22") || !strings.Contains(detail, "policy.cue:10:22") {
+				t.Fatal(detail)
+			}
+			t.Log(detail)
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := generatedWaits(t, map[string]string{"policy.cue": src, "generated.cue": read(t, "testdata/generated.cue")})
+		if got, err := v.LookupPath(cue.ParsePath("steps.retry.withinMinutes")).Int64(); err != nil || got != 1440 {
+			t.Fatal(got, err)
 		}
 	}
 }

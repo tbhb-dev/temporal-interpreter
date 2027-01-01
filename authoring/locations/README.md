@@ -155,3 +155,30 @@ Run from authoring with the pinned CLIs. Compare the complete exported tree to J
 The unquoted CUE label is hidden. The common checker reported no issues because no other step refers to retry in this fragment. Checking only diagnostics would miss the deletion.
 
 A second trap survives quoting. Looking up the visible key by parsing `steps._retry.on.expired` produced a hidden-label error with Exists still true. Check Err and construct the path from string selectors. Using cue.MakePath with cue.Str for each component recovered escalate and its original waits.cue:16:22 location. This one label illustrates a mismatch between a workflow name, a source identifier and a lookup expression. It does not establish a naming convention for afakt.
+
+## Which deadline does the bound constrain?
+
+Change only the imported policy supplying the two generated waits. Correct the unrelated route typo for the export trial. Compare inheriting the default with assigning both waits an explicit five minutes. See the [tests](../generated_test.go) and the [target range](../README.md#validate-minutes-before-converting-to-seconds).
+
+```sh
+# From authoring
+GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^Test(ImportedDeadline|PolicyDefault)$' .
+```
+
+| CUE expression in the policy | Both inherit | Both override |
+| --- | --- | --- |
+| `*1441 \| (int & >0 & <=1440)` | 1441 exported | 5 exported |
+| `(*1441 \| int) & >0 & <=1440` | Incomplete, no JSON | 5 exported |
+| `(*1440 \| int) & >0 & <=1440` | 1440 exported | 5 exported |
+
+In the first row the literal is a separate allowed choice. In the second row the bound discards that choice and leaves a range with no concrete value. CUE reported an incomplete review deadline at generated.cue line 10 column 20 and policy.cue line 5 column 20. These point at the generated use and the expression. A successful export with overrides says little about an unused default.
+
+For an independent policy check, name the value and validate that definition directly with the CUE Go API.
+
+```cue
+#Minutes: int & >0 & <=1440
+#Default: #Minutes & 1441
+#Wait: withinMinutes: *#Default | #Minutes
+```
+
+Looking up #Default and requiring a concrete value identified the bad literal at policy.cue line 10 column 22 and the related bound at line 9 column 22 in the test file (one-based). Changing the literal to 1440 passed and supplied retry with 1440. This extra check fits a policy whose defaults must stand on their own. A workflow-only check can focus on the values actually used.
