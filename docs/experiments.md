@@ -992,3 +992,9 @@ When both records disappeared, a retry against stale reads created approval 2. A
 [Replay a retained submission delivery](fault-campaign.md#restore-a-receipt-from-the-submission-event)
 
 Restoring ID 1 before reservation prevented another write. Restoring it during dispatch reported a conflict but allowed the write. Restoring it after the caller saw posted/2 left the rebuilt index with 2 as its first receipt and both IDs as evidence. Dismissing 1 changed active counts only.
+
+## 2026-12-31 · Two stale writers waited on receipt recovery
+
+[Commit or roll back the same receipt](fault-campaign.md#race-two-publishers-against-an-uncommitted-restore)
+
+Both writers waited. Commit returned the original approval twice without another write. Rollback preserved the protection of a preexisting pending reservation. With no reservation or with one retry grant, the writers produced one additional approval and a conflict on refresh.

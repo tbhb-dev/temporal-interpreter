@@ -471,3 +471,24 @@ The same rows held with and without dismissal. Without dismissal every stored re
 The first row recovered the publication ID despite an empty list. In the second the earlier evidence was available before the second write, but the publisher had already reserved and sent the request. It could still report the conflict when merging the response. The third row shows why the first receipt in the rebuilt index need not be the earliest publication.
 
 This assumes a trustworthy retained submission event for a single known pull. It restores publication evidence, without deciding current approval eligibility or undoing a duplicate. No workflow restart or live webhook delivery is involved.
+
+## Race two publishers against an uncommitted restore
+
+[ReviewRestoreRace](../cmd/server/review_backfill_test.go) starts with a simulated approval 1 outside the visible snapshot. Insert its receipt into a private PostgreSQL transaction, or update a prior reservation with it. Hold that transaction open. Two publishers finish their stale GETs at a barrier and compete to reserve the same intent.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestReviewRestoreRace$'
+```
+
+Before committing or rolling back, check two distinct blocked backends holding RowExclusiveLock on the private publication table. At least one must wait directly on the restoring transaction. The second can queue behind the first. Hold any outgoing POST until one caller returns to make the unresolved observation reproducible. Then allow the other caller to finish, sync the list and reconcile.
+
+| Prior local state | Restore | First return | Second return | New writes | After sync |
+| --- | --- | --- | --- | ---: | --- |
+| Empty | Commit | posted/1 | posted/1 | 0 | posted/1 |
+| Empty | Roll back | unresolved/0 | posted/2 | 1 | conflict/0 |
+| Pending reservation | Roll back | unresolved/0 | unresolved/0 | 0 | posted/1 |
+| Pending with one retry grant | Roll back | unresolved/0 | posted/2 | 1 | conflict/0 |
+
+All four schedules repeated five times. The same hidden approval existed throughout. A pending reservation without a grant survived a failed restore and kept both writers from sending. Spending the grant once limited the competing writers to one new write. That single write still duplicated the initial approval.
+
+These are direct adapter calls against one PostgreSQL database. Approval 1 is seeded, so only additional writes appear in the HTTP commit count. The final list contains one plus that count. The test orders the responses deliberately and makes no claim about which publisher normally returns first.
