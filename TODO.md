@@ -15,6 +15,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Check exact numeric tokens across six exporters](authoring/README.md#when-a-tree-comparison-hides-a-changed-integer) and preserve the original floating-point comparison as a control.
 - [x] [Change one inherited route, then add another](authoring/README.md#change-one-inherited-route-then-add-another) and compare complete trees and static edit costs.
 - [x] [Duplicate a wait with competing deadlines](authoring/README.md#two-declarations-of-the-same-wait) in both orders and repeat identical declarations.
+- [x] [Compare the JSON control with v2 save](authoring/README.md#duplicate-names-at-the-v2-save-boundary) for repeated, escaped and differently capitalized names.
 
 ### First
 

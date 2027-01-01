@@ -205,3 +205,27 @@ The [static counts](measure.py) use o200k_base for the full 5 then 9 source and 
 A message about the second declaration can direct a deletion. It cannot decide which deadline the author intended. CUE additionally mentions the 30 minute default in a failed branch, but the other conflict identifies both competing literals. Dhall encountered overlapping route fields even when the numbers agreed. Its first reported collision in these runs was unrelated to the deadline change. The HCL rejection comes from our adapter.
 
 The JSON workflow checks found no issue in either order. The comparison decoder also discarded the earlier declaration. An authoring rule requiring unique step declarations must run while the source still preserves them. A rule requiring only consistent values would admit CUE's identical pair. Those policies differ even if the accepted output tree is the same.
+
+## Duplicate names at the v2 save boundary
+
+The two-wait JSON control above uses the standard library. The interpreter runs an extra [token walk](../internal/ir/types.go) before decoding. [TestAuthoringRoundTrip](../cmd/server/authoring_roundtrip_test.go) exercises [saveRaw](../cmd/server/v2.go) on the real Question definition with an isolated PostgreSQL schema. It reads the same typed field from the source, the [canonical revision](../internal/ir/hierarchy.go) and the database. It starts no workflow.
+
+From the repository root with local Compose available, run
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestAuthoringRoundTrip$'
+```
+
+| Source fields in order | Typed source | Canonical | Stored |
+| --- | --- | --- | --- |
+| budget 8 | 8 | 8 | 8 |
+| budget 8 twice | Duplicate key | — | — |
+| budget 8, budget 9 | Duplicate key | — | — |
+| budget 8, `budg\u0065t` 9 | Duplicate key | — | — |
+| Budget 9 | 9 | 9 | 9 |
+| budget 8, Budget 9 | 9 | 8 | 8 |
+| Budget 9, budget 8 | 8 | 8 | 8 |
+
+Both spellings name distinct JSON members. The typed Go reader accepts either for the same struct field. The last two rows received the same revision ID. Canonical map serialization already put the capitalized spelling first before PostgreSQL saw the bytes. The original typed value changed in one order even though the generic JSON tree kept both members.
+
+This narrows the JSON comparison. Raw repeated keys, including escaped equivalents, were rejected by v2. A conversion through a generic map can erase that evidence. For an editor, compare the exact field names and typed values across the save boundary as well as the expanded JSON tree. The experiment leaves the decoder and runtime unchanged.

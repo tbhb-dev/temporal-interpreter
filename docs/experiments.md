@@ -891,3 +891,9 @@ Reset before child dispatch collided with the live child ID. The replacement fai
 [Duplicate a full wait in six formats](../authoring/README.md#two-declarations-of-the-same-wait)
 
 The Go JSON control accepted both orders and chose the last value. CUE located both numbers and unified an identical pair. Dhall reported the shared answer route first. Jsonnet, Pkl and the HCL adapter identified the second declaration. The comparison includes static deletion costs.
+
+## 2026-12-31 · The typed budget changed during a save
+
+[Compare typed source, canonical revision and PostgreSQL](../authoring/README.md#duplicate-names-at-the-v2-save-boundary)
+
+The interpreter rejected repeated budget keys, including an escaped equivalent. With two different capitalizations Go read the last member into one field. One order read as 9 before save and 8 in the canonical bytes and database. Both orders shared one revision ID.
