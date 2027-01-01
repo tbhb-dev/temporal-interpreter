@@ -735,3 +735,9 @@ B committed before A in both schedules. FindAnswers picked B both times. Moving 
 [Queue opposing replies and cross a deadline under lock](durability.md#which-offer-reply-survives-expiry)
 
 The last distinct reply controlled the action after worker recovery. Exact retries preserved that choice. Both blocked submissions spanned the real deadline. Only the one blocked after validation committed.
+
+## 2026-12-31 · A positive ID with zero evidence
+
+[Mix review publishers during a receipt upgrade](fault-campaign.md#a-publisher-upgrade-with-two-receipt-formats)
+
+An empty evidence default yielded unresolved/1 on a stale read and posted/1 when only review 2 was active. Capturing old writes preserved the conflict for the new publisher. The older publisher still reported success.

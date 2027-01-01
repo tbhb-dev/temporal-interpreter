@@ -269,3 +269,20 @@ Run `go test -race -count=5 -v ./cmd/server -run '^TestReviewKey$'`. [The fixtur
 In every row, an exact retry of the first submission returned its original ID and verdict. An R9 submission with the opposite verdict created a fresh review. In the middle row, a caller looking only at HTTP success and a positive ID could claim its own verdict had been published. Checking the returned state detects the discrepancy.
 
 Separate the choice of which submissions compete from the comparison of their content. A conflict check in the same critical section preserved one decision and surfaced disagreement. Here only the event field varies and the comparison map lives for the test. The experiment covers both serial orders with no crash or dismissal. It neither demonstrates a durable destination contract nor establishes that a later change of mind should be forbidden. That policy determines when to open a new request.
+
+## A publisher upgrade with two receipt formats
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestReceiptUpgrade$'` with Compose running. [TestReceiptUpgrade](../cmd/server/receipt_upgrade_test.go) calls both versions of the [publisher fixture](../cmd/server/review_dedup_test.go) against one PostgreSQL table and SimHub. One stores a single receipt. The other [merges evidence](../cmd/server/receipt_conflict_test.go) and decides whether to report a conflict from the number of distinct IDs.
+
+The old writer posts review 1 while reads are held empty. The new writer reconciles. Refresh reads, inject a second matching approval and dismiss review 1. Only review 2 now matches the active approval filter. Reconcile with the new writer, the old writer and the new writer again. All schedules ended with exactly the original review and the injected copy.
+
+| Treatment | Empty read | Only 2 active | Evidence then | Old writer | New again | Final scalar |
+| --- | --- | --- | --- | --- | --- | ---: |
+| Default empty evidence | unresolved/1 | posted/1 | 2 | posted/2 | posted/2 | 2 |
+| Backfill before old post | unresolved/1 | posted/1 | 2 | posted/2 | posted/2 | 2 |
+| Backfill after old post | posted/1 | conflict/0 | 1, 2 | posted/2 | conflict/0 | 2 |
+| Capture receipt updates | posted/1 | conflict/0 | 1, 2 | posted/2 | conflict/0 | 1 |
+
+Each cell with a slash gives phase and returned review ID. All five repetitions agreed. The empty default let the new writer count zero IDs while returning a positive ID. Later it counted one ID but returned a different one, already dismissed. A one-time backfill helped only for the write it covered.
+
+The fixture trigger unions the incoming receipt on update and preserves the first positive scalar. This works here because reservation creates the row before the receipt arrives. Even with both IDs preserved, the old writer still reported posted/2 from its own read. A consumer relying on conflict detection needs to know which writer supplied its result while versions overlap. This is a controlled interleaving of publisher functions, with no worker deployment, live review or production migration.
