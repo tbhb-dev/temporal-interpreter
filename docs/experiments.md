@@ -1491,3 +1491,9 @@ With the counter on the parent, one writer waited for the parent and its sibling
 [Count three Studio panels during an unrelated event burst](studio.md#one-shared-stream-and-three-panels)
 
 One hundred hints triggered 300 list and 300 detail calls. Sharing outstanding reads alone left a simulated completion invisible until the next poll. One follow-up per path restored it before polling. Neither adapter reduced the number of setter calls.
+
+## 2026-12-31 · A refreshed draft used a new answer version
+
+[Deliver the panel's draft through the Question handler](studio.md#a-draft-that-crosses-an-answer-replacement)
+
+A refresh moved a retained approval draft from base 1 to 2 and it replaced changes. A failed GET after submission preserved the draft. After polling, sending again advanced approve to version 4. Replaying the original event left version 3 intact.

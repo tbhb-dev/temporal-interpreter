@@ -205,3 +205,27 @@ The worker created one stream. Each tab still refreshed its list and detail for 
 | Share and follow up | 4 | 101 | completed |
 
 Both showed completed after a quiet poll. Sharing requests saved work but still ran the response handlers. A follow-up read mattered when the first snapshot predated the last hint. The test schedules one finite burst and successful reads. It measures neither React renders nor sustained throughput.
+
+## A draft that crosses an answer replacement
+
+Can refreshing a Question change the meaning of an unsent draft? Run [TestQuestionDraft](../cmd/server/question_draft_test.go) with Compose and Node 26.13.1.
+
+```sh
+STUDIO_CAPTURE=1 DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestQuestionDraft$'
+```
+
+Start with a reserved Question at subject version 1 and answer version 1, undecided. A draft says approve with simulated presence checked. Another submission settles changes at answer version 2. Keep the draft fixed. Supply either the first or the refreshed snapshot to [the panel](../web/src/question.tsx). Its parent keys the panel by run and **subject** version. Both snapshots have the same key. The send closure reads **answer** version from the visible Question at submission.
+
+| Snapshot and action | Submitted base | HTTP | Final answer | New signals |
+| --- | ---: | ---: | --- | ---: |
+| Original snapshot | 1 | 409 | changes v2 | 0 |
+| Refreshed | 2 | 200 | approve v3 | 1 |
+| Refreshed, pin draft's original base | 1 | 409 | changes v2 | 0 |
+| Refreshed, lose follow-up GET, poll, send again | 2 then 3 | 200 twice | approve v4 | 2 |
+| Same loss, replay original submission | 2 twice | 200 twice | approve v3 | 1 |
+
+**What failed in the last two rows?** The [submit callback](../web/src/routes/index.tsx) awaits both POST and GET. If the follow-up GET fails, the panel reports the error and skips clearing the text and presence. Once a later poll returns settled v3, a fresh click can use a new delivery ID and base 3. Replaying the original ID and body returned accepted=false. The two paths left identical answer text and different versions.
+
+Pinning a draft's base asks for reconsideration when the decision changes underneath it. Preserving the original submission across uncertain delivery addresses a different problem. A retry and an intentional repeat of the same answer cannot be distinguished by text alone.
+
+**Scope.** [The Node fixture](../web/test/draft.mjs) extracts the checked-in send and submit callbacks. It supplies deterministic IDs and simulated local presence, stubs the POST response to capture the event and injects the GET failure. The Go test separately delivers those captured events to the real HTTP handler, counts signals with a test client, and drives acceptance directly in PostgreSQL. It uses actual run responses for the visible snapshots. These are scripted closures with retained draft state. No browser rendering, user attention, live agent or Temporal worker is measured. Node's TypeScript stripping API is experimental.
