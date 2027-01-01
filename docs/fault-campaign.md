@@ -424,3 +424,30 @@ Two observations matter for recovery.
 - Every cached 200 response returned the original APPROVED state for ID 1, including after dismissal. It proves a past publication. Current approval requires separate evidence.
 
 The index and delayed body live in the test gateway. Expiry is an explicit removal between operations, with no clock or measured safe lifetime. The key-only control retains the request bytes. HTTP 410 is a fixture choice. This tests neither a live forge guarantee nor a storage saving.
+
+## Lose the publisher receipt and destination key separately
+
+[ReviewReceiptLoss](../cmd/server/review_retention_test.go) uses the same gateway index as the [delayed delivery trial](#how-long-must-the-destination-remember-a-review). This time, call the publisher adapter directly without a workflow or queued requests. Hold the review list empty before the first POST commits ID 1. Keep or delete the local publication row independently from retiring the destination entry. Optionally dismiss ID 1, call the publisher again, sync the list and call once more.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test(ReviewRetention|ReviewReceiptLoss|DismissedReviewIdentity)$'
+```
+
+| Local row | Destination | Dismissed 1 | Stale lookup | After sync | POST arrivals / writes | Local IDs after sync |
+| --- | --- | --- | --- | --- | --- | --- |
+| Kept | Any | Either | posted/1 | posted/1 | 1 / 1 | 1 |
+| Lost | Response | Either | posted/1 | posted/1 | 2 / 1 | 1 |
+| Lost | Key only | No | HTTP 410 | posted/1 | 2 / 1 | 1 |
+| Lost | Key only | Yes | HTTP 410 | HTTP 410 | 3 / 1 | None |
+| Lost | Forgotten | No | posted/2 | conflict/0 | 2 / 2 | 1, 2 |
+| Lost | Forgotten | Yes | posted/2 | posted/2 | 2 / 2 | 2 |
+
+The first row combines six schedules. The publisher with a local receipt never sent again. That was enough here because the first request had completed and no other copies remained. A key without a response at the destination prevented duplicates but could leave the publisher unable to recover an ID. The adapter looks for active approvals, so even a fresh list did not restore a dismissed match.
+
+### How much can the dismissed row prove?
+
+In the last row of the table the consumer knows only ID 2. Looking for matching body, actor and commit across both DISMISSED and APPROVED returned two possible publications. This recovered the number of writes in every fixture that used the approval publisher.
+
+[TestDismissedReviewIdentity](../cmd/server/review_retention_test.go) changes how the first review was created. Submit review 1 as an approval, request for changes or comment with the same marker. Dismiss 1 and submit approval 2. This is a simulator control with deliberately inconsistent body and state in two cases.
+
+All three final lists encoded to identical JSON. Even the full simulated dismissal webhook body was byte-identical. The original submission event reported three different states. If that evidence is gone, a dismissed match can justify investigating a possible duplicate. Treating every such match as a historical approval overcounts in two controls. This says nothing about which review states a live forge allows an operator to dismiss.

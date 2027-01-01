@@ -980,3 +980,9 @@ Counts are accepted findings out of three. The submitted source links and quotes
 After reversal the worker quote again met the literal request. Binding each finding to the original question version still dropped it. This distinguishes reuse of unchanged evidence from a requirement to perform a new investigation for every changed request. Exact redelivery kept version 1. Both checks preserved the two unrelated answers.
 
 The fixture advances an in-memory version on content change. It compares outcomes at collection and assumes a stable catalog after the edit. No durable edit API, concurrent transaction guarantee or product decision about reuse is implied.
+
+## 2026-12-31 · A refreshed list could still hide a duplicate
+
+[Expire local and destination receipts independently](fault-campaign.md#lose-the-publisher-receipt-and-destination-key-separately)
+
+When both records disappeared, a retry against stale reads created approval 2. A refresh exposed both publications only while approval 1 remained active. Searching dismissed matches found a second candidate, but the final list and dismissal payload were identical after three different original verdicts. The submission event distinguished them.
