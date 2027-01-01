@@ -1127,3 +1127,9 @@ The unquoted CUE label _retry disappeared on export without a workflow diagnosti
 [Keep a typed reference while renaming its producer](studio.md#when-a-renamed-wait-still-typechecks)
 
 The compiler rejected a missing producer. Assigning its old name to another compatible wait made the reference valid and selectable again. The recorded source moved from step 1 to step 2 even when both supplied identical answers.
+
+## 2026-12-31 · A late answer and silence produced the same capture
+
+[Change a deadline after capturing two waits](studio.md#what-survives-a-captured-wait)
+
+A five-second wait hid the difference between no signal and a signal at six seconds across the full verifier trace. At eight seconds their original scenarios diverged. Replaying the capture still timed out. All four node IDs matched in order even when the final result changed.

@@ -43,3 +43,26 @@ go test -race -count=5 -v ./internal/ir -run '^TestWaitRename$'
 Step 1 always answers. The dangling reference failed at /nodes/2/routes/0 under send with unknown producer review. Once another wait used that ID, the picker offered the old reference again. Every valid graph followed the same four roles. With equal events the end value could not distinguish a changed source. With different events the stale name delivered timeout instead of answered.
 
 A before-and-after comparison of the producer step catches both edits in this fixed linear graph. Structural edits can move steps, so this is no general identity scheme. These are hand-edited definitions run through the IR state machine, with explicit selection values and no timers or UI automation. The [source rename comparison](../authoring/locations/README.md#a-wait-disappears-after-a-rename) tests a separate risk before compilation.
+
+## What survives a captured wait
+
+Run with Node supporting TypeScript directly (tested with v26.13.1).
+
+```sh
+STUDIO_CAPTURE=1 go test -race -count=3 -v ./internal/verify -run '^TestCaptureWait$'
+```
+
+The test feeds a Go verifier trace through Studio’s [capture function](../web/src/fixtures.ts) and submits the resulting effects against edited definitions. The four visits are review, retry, read and done. Review answers immediately. Retry initially has five seconds. Read forwards retry’s output in the timing trials.
+
+| Answer delay in seconds | Original choice | New limit | Replay captured choice | Replay original delay |
+| --- | --- | --- | --- | --- |
+| 4 | answered | 3 | answered at +0 | timeout at +3 |
+| 5 | timeout | 8 | timeout at +8 | answered at +5 |
+| 6 | timeout | 8 | timeout at +8 | answered at +6 |
+| No signal | timeout | 8 | timeout at +8 | timeout at +8 |
+
+Times are relative to retry opening. Equality goes to timeout in this simulator. At five seconds the complete trace and captured scenario for an absent answer were identical to those for arrivals at the limit and one second late. After extending the wait, the original input schedules gave different outcomes. Saving the timeout timestamp alone would still lose that distinction. Keep the offered signal and its delay separately to test deadline edits. A captured choice remains useful for forcing a branch.
+
+In the binding trials, read initially forwarded review. Redirecting it to retry preserved every node ID in order. The producer changed from step 1 to 2 even when both answered. When retry timed out the end value changed too. Swapping the two waits instead changed the order comparison and kept the answer attached to review. Removing retry left an unknown effect and verification rejected the scenario.
+
+The test checks the same node sequence criterion as Studio and inspects sources and values separately. It exercises no browser actions, real timers or Temporal replay.
