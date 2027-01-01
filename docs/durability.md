@@ -1309,3 +1309,36 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestRevie
 | After retry commits | returned unavailable | unavailable | completed Outdated | no |
 
 Each order took two attempts and one runner call. In the first order the original sequence no longer matched the retired review. An explicit restart again finished Outdated with the seat still pending. In the second, the retry settled the seat at version 7. By the time the workflow could tally, version 8 had retired the review. The superseded tally allowed a fresh read. Neither outcome counted the old vote. The distinction came from ordering the two database operations, with the same failed first save in both schedules.
+
+## A lost tally reply across a version change
+
+Can a panel finish on version 7 after the system has been told about version 8? [TestReviewTallyDelivery](../cmd/server/review_tally_test.go) runs the [panel graph](../examples/panel.json) on Temporal with PostgreSQL and three fixture callbacks. Two seats approve. The third approves or returns an error. Pause before the first TallyPanel store call or after it returns, submit version 8 directly to the store, then release the activity. Return a retryable error in place of its first reply in every case.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewTallyDelivery$'
+```
+
+| Version delivery | Third seat | Delivery accepted | Store replies on attempts 1 and 2 | Next action | Final result |
+| --- | --- | --- | --- | --- | --- |
+| Before tally | approval | yes | superseded twice | read again | Outdated at 8 |
+| Before tally | unavailable | yes | superseded twice | read again | Outdated at 8 |
+| After tally | approval | no | Finished twice | end | counted approval at 7 |
+| After tally | unavailable | yes | Asking twice | AskOperator superseded, read again | Outdated at 8 |
+
+Three callbacks per run, no repeated seat and no operator Question. The two late deliveries differ because a complete tally closes the review before Temporal receives the reply. The store rejected the newer version with `expected a newer version on an open review` and saved no delivery. A caller that ignores this refusal could mistake the historical approval for coverage of the new version.
+
+The incomplete tally leaves the review open. After retirement, [Execute](../internal/review/store.go) returns the stored Asking result for the original token before checking the current stage. The next operation compares sequence numbers before opening a Question. That second check mattered even though the tally itself ran only once successfully. An early delivery instead supersedes both attempts without a saved tally result.
+
+This orders calls around a transaction with two barriers. No external head lookup, new review creation or periodic dispatcher ran. The accepted cases returned through the graph's own superseded path without a wake signal.
+
+### Lose the reply after opening the Question
+
+Move the same failure to AskOperator on the incomplete panel. Wait for the Question transaction to commit, deliver version 8, then let the original activity return an error. Signal the parent once through the server's pending scan and wake path. The early signal arrives before releasing that first activity. The late one waits for TimerStarted in Temporal history. Only the dispatcher uses the private queue wrapper. Wrapping the worker client too caused the SDK to reject worker construction in the initial harness.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewAskDelivery$'
+```
+
+All six runs returned Asking from both store calls, logged one sleep and one resume, and finished Outdated with three seat callbacks. Both parent and Question qualified for dispatch after the change, including at TimerStarted in the late case. Only the Question qualified after the parent finished. An early wake worked even though it preceded the retry. A sleeping event alone says nothing about how long the parent waited.
+
+Here the retry finds a receipt for the Question itself. There is no intervening sequence check before sleep. Reconsidering the parent still leaves a separately dispatchable request for version 7. We deliberately left the Question worker off. See [the later answer experiment](#the-question-that-outlived-its-review) for what can happen when one starts.

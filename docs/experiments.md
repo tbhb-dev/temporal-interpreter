@@ -1286,3 +1286,15 @@ Committing the mapping and row move together kept one review in both writer orde
 [Switch keys after both publishers reserve](fault-campaign.md#switch-after-both-reservations)
 
 Both current reads were empty. Combining the two pending records before either POST left both writers able to send. One row ultimately held both IDs. The earlier control blocked the second reservation and left only one review.
+
+## 2026-12-31 · A counted tally before acknowledgement
+
+[Move a version delivery across the tally commit](durability.md#a-lost-tally-reply-across-a-version-change)
+
+With the first reply lost, a completed tally rejected version 8 before Temporal learned the verdict on 7. An incomplete tally accepted the change and replayed Asking. The next sequence check stopped an obsolete Question. Each panel ran three fixture turns.
+
+## 2026-12-31 · An escalation already committed
+
+[Lose the AskOperator reply and vary the wake](durability.md#lose-the-reply-after-opening-the-question)
+
+A wake sent during the first activity and one sent after TimerStarted both returned the review to a fresh read. After the parent finished Outdated, the old Question still appeared in the dispatch scan in all six trials.
