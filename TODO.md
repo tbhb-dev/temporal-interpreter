@@ -165,6 +165,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare sleeping runs with timer history](docs/studio.md#one-sleeping-response-for-three-timer-states) across creation, buffered wakes and cancellation.
 - [x] [Overlap prompt deliveries](docs/durability.md#two-executions-writing-the-same-prompt-slot) and compare SQL, run detail, RustFS and NATS.
 - [x] [Switch prompt ownership after an early delivery](docs/durability.md#choose-the-active-execution-separately) with rollback and missed notifications.
+- [x] [Reorder Studio refreshes](docs/studio.md#can-a-poll-undo-a-completion) at request, read and return boundaries.
 - [x] [Answer after TimerFired](docs/durability.md#the-answer-after-timerfired) and retry a reminder across a lost wake.
 - [ ] Show command receipts, stale decisions and active waits in Studio.
 

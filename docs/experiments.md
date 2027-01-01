@@ -1467,3 +1467,9 @@ The first SQL event and last notification disagreed in both successful delivery 
 [Separate execution history from ownership](durability.md#choose-the-active-execution-separately)
 
 An execution-specific key kept both prompt objects. When R recorded its prompt before activation, switching owners and repeating the insert left the detail on L. Promoting the matching stored event repaired that case. A suppressed duplicate still could not restore a missed notification.
+
+## 2026-12-31 · A completed panel displayed an earlier state
+
+[Reorder the Studio list and detail responses](studio.md#can-a-poll-undo-a-completion)
+
+Four of six detail orders regressed while the list remained completed. A quiet poll repaired each. With independent read and response ordering, the latest issued request also missed the completed view in 24 of 36 schedules. The test observes setter calls without rendering the browser.

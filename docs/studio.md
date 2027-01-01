@@ -133,3 +133,21 @@ In all three runs the entire response stayed byte-for-byte equal across all thre
 The panel test adds a second distinction. With an early buffered wake the signal preceded TimerStarted and TimerCanceled. Both timer events referenced the same workflow task completion. With the late wake the signal came between those events and their task completion IDs differed. Both cases recorded one sleep and one resume in SQL in every repetition. Neither timer fired.
 
 A display can say the last recorded step was sleeping and show its intended deadline. To claim a timer is still outstanding, it needs additional evidence. Even TimerStarted in isolation would include the buffered case. These probes use one timer per execution and inspect history at controlled boundaries. They do not measure production delays or implement a continuously current wait display.
+
+## Can a poll undo a completion?
+
+[The refresh trial](../web/test/refresh.test.mjs) runs the JavaScript body of the [Studio run effect](../web/src/routes/index.tsx) in Node with controlled promises. The fixture extracts the effect by its source delimiters. A source change may require updating those delimiters. Run `node --test web/test/*.test.mjs` with local Node (26.13.1 here).
+
+Mount one panel, deliver an event hint and tick the five-second poll. This issues three list requests and three detail requests. Assign snapshots in request order, selecting → running → completed. Resolve the lists in order and try all six arrival orders for detail. The list ended completed in every case. Four detail sequences ended on an earlier state. In each, a subsequent poll with no competing response restored completed. Cleanup before either response suppressed both state updates.
+
+Now separate the order in which three requests start, observe the state and return. Trigger the second refresh by reconnecting. Hold issue order fixed and permute both reads and arrivals. Assume each request sees one distinct snapshot. Compare the actual callback with two modeled filters.
+
+| Rule | Stale final detail across 36 schedules |
+| --- | ---: |
+| Actual effect, last arrival | 24 |
+| Keep highest request number | 24 |
+| Keep highest supplied observation revision | 0 |
+
+For example, let the third request read selecting before the first request reads running. Let the second request read completed. Rejecting every response older than request three discards the only completed snapshot. The issue number orders requests at the client. The supplied revision orders observations by construction and is absent from the current API.
+
+These are schedule counts, not observed production frequencies. The test exercises the callback and its state setter calls without rendering React or opening a network stream. It assumes coherent snapshots. [Two prompt deliveries](durability.md#two-executions-writing-the-same-prompt-slot) can also leave inconsistent evidence inside a single response.
