@@ -753,3 +753,9 @@ The delayed scalar writer could overwrite the receipt while both IDs survived. R
 [Put a matching approval on page two](fault-campaign.md#when-the-matching-review-is-on-page-two)
 
 With no local receipt the publisher ignored the next link and published again. Combining pages recovered the existing review on a stable list. A dismissal followed by replacement between reads made two historical approvals appear current together.
+
+## 2026-12-31 · One active approval and two publication IDs
+
+[Reorder signed review events and pages](fault-campaign.md#can-an-old-page-revive-a-dismissed-approval)
+
+A late approval could revive a dismissal even with a fresh read. Remembering dismissal per ID agreed with final state in all 168 orders containing dismissal evidence. Both consumers missed it in all six orders with no such evidence.

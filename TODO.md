@@ -132,6 +132,7 @@ Track evidence and reproduction steps in [Verification](docs/verification.md). K
 - [x] [Mix old and new publishers on the same receipt table](docs/fault-campaign.md#a-publisher-upgrade-with-two-receipt-formats) across stale reads, a duplicate and dismissal.
 - [x] [Release an older publisher after conflict](docs/fault-campaign.md#can-a-late-writer-undo-a-receipt-conflict) and retry the rejected update after dismissal.
 - [x] [Split review evidence across pages](docs/fault-campaign.md#when-the-matching-review-is-on-page-two) and dismiss an approval between reads.
+- [x] [Reorder signed review events and paged observations](docs/fault-campaign.md#can-an-old-page-revive-a-dismissed-approval) while counting active approvals and publication IDs separately.
 - [x] [Test a downstream decision before and after a second review appears](docs/fault-campaign.md#does-dismissal-restore-eligibility). Distinguish historical publication conflicts from current approval validity after dismissal.
 - [x] Validate Cedar schemas and concrete permissions, CEL routes, Starlark entry points and generated JSON Schema contracts.
 - [x] Static graph diagnostics and independent prerequisites, including exhaustion routes.

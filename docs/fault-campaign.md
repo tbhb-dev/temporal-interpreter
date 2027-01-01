@@ -345,3 +345,18 @@ Now start with approval 1 and an unrelated comment. Dismiss 1 after collecting t
 In the last row the assembled list showed two approvals that were never active together. Both really were published. The evidence conflict makes sense as publication history. It would be misleading as a count of simultaneous approvals. Refreshing the full list alone also allowed a fresh post after dismissal when the receipt was missing.
 
 The gateway responses are scripted. The test exercises the existing publisher against a simulated API. It assumes stable order and no deletion, and measures neither provider page sizes nor snapshot guarantees.
+
+## Can an old page revive a dismissed approval?
+
+Run `go test -race -count=3 -v ./cmd/server -run '^TestReviewObservation$'`. [The consumer fixture](../cmd/server/review_observation_test.go) keeps a page containing approval 1, dismisses it and creates approval 2 on the same request. Feed the page and validated SimHub webhook payloads to the consumer in every delivery order. Some schedules also include a fresh read of review 1 after dismissal. Each source can arrive late, even the earlier page. The oracle always has one active approval, ID 2.
+
+| Sources for dismissal 1 | Orders | False active 1 with last arrival | False active 1 remembering dismissal |
+| --- | ---: | ---: | ---: |
+| Webhook | 24 | 16 | 0 |
+| Neither | 6 | 6 | 6 |
+| Webhook and refreshed page | 120 | 60 | 0 |
+| Refreshed page alone | 24 | 16 | 0 |
+
+Each consumer retained two distinct publication IDs and correctly kept approval 2 active in every ordering. A last-arrival rule could still revive approval 1. Remembering dismissal per review ID prevented that whenever any source reported it. A refresh can supply a missed dismissal, but the older response can arrive after that refresh. Counting sources as distinct gives 174 schedules, including orders with identical status values. These counts are exhaustive within this fixture and carry no probability estimate.
+
+The comparison assumes dismissal is final for a particular review ID and that both submissions are known approvals for one trusted request. It checks final state in memory. It does not test whether a consumer already acted before learning of the dismissal.
