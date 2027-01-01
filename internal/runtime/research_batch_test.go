@@ -84,20 +84,45 @@ func TestResearchBatch(t *testing.T) {
 	defer tc.Close()
 	for _, batch := range []bool{false, true} {
 		raw := researchGraph(t, batch)
-		for _, mode := range []string{"clean", "duplicate", "missing", "push", "bad-link"} {
+		for _, mode := range []string{"clean", "duplicate", "missing", "push", "bad-link", "correct-first", "other-first", "isolate-correct-first", "isolate-other-first"} {
 			t.Run(fmt.Sprintf("foreach=%t/%s", batch, mode), func(t *testing.T) {
-				ids := []string{"stack", "worker", "studio"}
-				if mode == "duplicate" {
-					ids = append(ids, "worker")
+				type request struct {
+					id  string
+					src source
 				}
-				seen := map[string]bool{}
-				var items []any
-				for _, id := range ids {
-					if seen[id] {
+				rows := []request{{"stack", sources["stack"]}, {"worker", sources["worker"]}, {"studio", sources["studio"]}}
+				if mode == "duplicate" {
+					rows = append(rows, rows[1])
+				}
+				if strings.HasSuffix(mode, "-first") {
+					// Same ID and a real citation, but for a different question.
+					rows = append(rows, request{"worker", sources["studio"]})
+					if strings.HasSuffix(mode, "other-first") {
+						rows[1], rows[3] = rows[3], rows[1]
+					}
+				}
+				seen := map[string]source{}
+				conflicts := map[string]bool{}
+				var ids []string
+				for _, r := range rows {
+					if prev, ok := seen[r.id]; ok {
+						if prev != r.src {
+							conflicts[r.id] = true
+						}
 						continue
 					}
-					seen[id] = true
-					s := sources[id]
+					ids = append(ids, r.id)
+					seen[r.id] = r.src
+				}
+				if conflicts["worker"] != strings.HasSuffix(mode, "-first") {
+					t.Fatal(conflicts)
+				}
+				var items []any
+				for _, id := range ids {
+					if conflicts[id] && strings.HasPrefix(mode, "isolate-") {
+						continue
+					}
+					s := seen[id]
 					excerpt := "Startup commands\n" + s.quote
 					if id == "worker" {
 						if mode == "missing" {
@@ -142,16 +167,23 @@ func TestResearchBatch(t *testing.T) {
 				}
 				elapsed := time.Since(start)
 				plan := map[string]string{}
+				var cited int
 				for _, raw := range got.Data["items"].([]any) {
 					f := raw.(map[string]any)
 					id := f["id"].(string)
+					for _, src := range sources {
+						if f["quote"] == src.quote && f["source"] == src.link {
+							cited++
+							break
+						}
+					}
 					src, ok := sources[id]
 					if current.Load() == head && ok && f["quote"] == src.quote && f["source"] == src.link {
 						plan[id] = src.quote
 					}
 				}
 				want := 3
-				if mode == "missing" || mode == "bad-link" {
+				if mode == "missing" || mode == "bad-link" || mode == "other-first" || strings.HasPrefix(mode, "isolate-") {
 					want = 2
 					if plan["worker"] != "" {
 						t.Fatal(plan)
@@ -160,14 +192,20 @@ func TestResearchBatch(t *testing.T) {
 				if mode == "push" {
 					want = 0
 				}
+				if mode == "other-first" && cited != 3 {
+					t.Fatal("expected three real citations", cited)
+				}
 				wantCalls := int32(1)
 				if batch {
 					wantCalls = 3
+					if strings.HasPrefix(mode, "isolate-") {
+						wantCalls = 2
+					}
 				}
 				if len(plan) != want || calls.Load() != wantCalls {
 					t.Fatal(plan, calls.Load(), got)
 				}
-				t.Logf("coverage=%d/3 calls=%d elapsed=%v", len(plan), calls.Load(), elapsed)
+				t.Logf("coverage=%d/3 cited=%d conflicts=%d calls=%d elapsed=%v", len(plan), cited, len(conflicts), calls.Load(), elapsed)
 			})
 		}
 	}

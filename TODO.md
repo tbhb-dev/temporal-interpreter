@@ -132,6 +132,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Compare single-pass and bounded source-linked extraction against a pinned head](docs/experiments.md#does-bounded-research-improve-coverage). Measure plan coverage and script cost.
 - [x] [Compare independent Git searches with a shared line budget](docs/experiments.md#2026-12-31--did-separate-searches-improve-the-plan) and score complete components.
 - [x] [Measure retrieval under token ceilings](docs/experiments.md#2026-12-31--can-one-more-token-displace-a-component) across two pinned revisions.
+- [x] [Reverse conflicting research questions](docs/experiments.md#2026-12-31--two-questions-sharing-an-id) and compare valid citations with actual question coverage.
 - [ ] Assess whether independent retrieval and synthesis improve plan quality beyond deterministic extraction.
 
 ### Operations

@@ -930,3 +930,24 @@ The nine required lines were byte-identical after removing the revision prefix. 
 Even the filtered set lost Studio at 281. At 280 only the origin check on server line 384 was missing. The next token admitted that line ahead of the two Vite matches and displaced both. The complete component count stayed at three while the missing work changed. The script prints component names to expose this tradeoff.
 
 The two time zone and locale settings produced identical reports. These are static excerpt costs. They exclude model overhead, prompts, repeated reads and generated text. The rubric covers runtime and documentation only. Excluding tests would be inappropriate for a complete port migration. No model or human rated the plan.
+
+## 2026-12-31 · Two questions sharing an ID
+
+[ResearchBatch](../internal/runtime/research_batch_test.go) now distinguishes a retransmission from two source requests named worker. One asks for the worker command. The other asks for the Studio command under the same ID. Both use real README quotes with links to the exact lines at the pinned head. The normal Studio question remains in the batch.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^TestResearchBatch$'
+```
+
+Run the same requests through one script and through foreach. Compare retaining the first request per ID with comparing prefix, quote and source link before dispatch and setting aside IDs that disagree. Count a citation when its quote and link occur together in the source catalog. Count plan coverage only when they also answer the intended question at the current head.
+
+| Input and admission | Cited findings | Questions covered | Single script calls | Foreach calls |
+| --- | ---: | ---: | ---: | ---: |
+| Identical worker request twice | 3 | 3 | 1 | 3 |
+| Worker first, keep first | 3 | 3 | 1 | 3 |
+| Studio first under worker ID, keep first | 3 | 2 | 1 | 3 |
+| Either order, isolate conflict | 2 | 2 | 1 | 2 |
+
+The misleading result contains the Studio citation twice under different IDs. Counting valid quote/link pairs alone scored it as highly as the complete plan. Keeping the first request also reported full coverage in one order despite the unresolved disagreement. Both graph shapes agreed. Filtering the disputed ID kept the other two findings and made that omission explicit in the fixture's conflict set.
+
+This is a pre-dispatch comparison with a complete, bounded list. A conflicting request arriving after work begins would need its own handling. The source catalog supplies a known mapping between questions and citations. This trial measures neither model reasoning nor the correctness of unrelated citations outside that catalog.
