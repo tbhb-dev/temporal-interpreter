@@ -1176,3 +1176,9 @@ The same retry before or after commit produced six activity schedules, two attem
 [Reject reservation or vote persistence in PostgreSQL](durability.md#when-saving-a-panel-vote-fails)
 
 A failed final save left the seat pending. Redelivery settled it unavailable without another runner call. Two saved approvals did not satisfy the majority panel’s completeness rule. Rejecting the reservation instead let redelivery run the missing seat once and finish.
+
+## 2026-12-31 · The same seat retry returned stale and then approved
+
+[Retire a panel while its reviewer is running](durability.md#retire-a-reserved-panel-seat)
+
+Version 8 invalidated the sequence of a pending version 7 seat. A retry failed until the original approval arrived, then returned that approval. Canceling the first caller left the seat pending through two retries. Every review remained Outdated, uncounted and eligible for wake.

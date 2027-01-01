@@ -1253,3 +1253,24 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestRevie
 In the middle case all three runners returned approve. Two approvals survived. The store treated the remaining pending seat as interrupted on redelivery and declined to repeat the turn. Majority requires three eligible votes before comparing counts. The result therefore went to Asking despite the two approvals. The fixture stops at that stage, before creating a Question.
 
 Compare the [single-transaction reviewer](fault-campaign.md#one-recorded-launch-can-hide-two-model-calls). That fixture retained no reservation after rollback and generated another answer. Here committing first protected the turn count at the cost of losing a completed answer. These are distinct implementations with different retry rules. This trial uses a callback per seat and real PostgreSQL constraints, without a model, worker or network fault.
+
+## Retire a reserved panel seat
+
+[ReviewSeatRetire](../cmd/server/review_seat_test.go) delivers version 8 to a version 7 panel. Replay the same version event and twice repeat the original PanelVote call with its original sequence. The callback lets the test schedule a duplicate after the store releases the reservation lock.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewSeat(Save|Retire)$'
+```
+
+| Order after reserving | Original caller | Seat after two retries | Retry reply |
+| --- | --- | --- | --- |
+| Save approval, retire | approve | approve | approve |
+| Retire, retry, save approval | approve | approve | approve |
+| Retire, cancel caller before saving | canceled | pending | stale panel reservation |
+| Retry, retire, return approval | seat already settled | unavailable | unavailable |
+
+In the second row the intermediate retry failed with stale panel reservation. The original caller then stored its approval for audit. The identical retry succeeded twice once the seat was settled. In the third row the same stale error persisted through both retries, even though the runner had exited. In the fourth row the duplicate arrived while its sequence was still current and resolved the seat as unavailable before the original reply.
+
+All twelve schedules ran the callback once. Each ended Outdated at version 8 with counted false. The duplicate version event changed nothing and the server scan still selected the review, including after a late approval. Compare the [single Judge result that cleared the flag](#which-late-result-clears-the-version-wake). A returned approval from an old seat can coexist with retirement. A pending marker can outlive its owner.
+
+This test uses the store and server query directly with a running database row. The runner cancels its caller context in the cancellation case. There is no live worker, replacement vote for version 8 or measurement of wake delivery.

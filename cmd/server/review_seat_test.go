@@ -23,19 +23,7 @@ func TestReviewSeatSave(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			raw, err := os.ReadFile("../../examples/panel.json")
-			must(err)
-			rev, err := l.saveRaw(l.ctx, raw)
-			must(err)
-			input := ir.Value{Tag: "PanelSubject", Data: map[string]any{"subject": "review", "maker": "builder", "version": 7, "policy": "majority"}}
-			record, err := review.New(input, "fixture")
-			must(err)
-			data, err := json.Marshal(input)
-			must(err)
-			state, err := json.Marshal(record)
-			must(err)
-			l.exec("INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", l.queue, rev, data)
-			l.exec("INSERT INTO reviews(run_id,state) VALUES($1,$2)", l.queue, state)
+			record := seedSeatReview(l, must)
 			ballot := ir.Value{Tag: "Ballot", Data: map[string]any{}}
 			for _, seat := range []string{"codex", "claude", "agy"} {
 				calls := 0
@@ -78,6 +66,118 @@ func TestReviewSeatSave(t *testing.T) {
 			}
 			if verdict != want || result.Value.Data["stage"] != stage || result.Value.Data["counted"] != (stage == "Finished") {
 				t.Fatal(result)
+			}
+		})
+	}
+}
+
+func seedSeatReview(l *lab, must func(error)) review.Record {
+	raw, err := os.ReadFile("../../examples/panel.json")
+	must(err)
+	rev, err := l.saveRaw(l.ctx, raw)
+	must(err)
+	input := ir.Value{Tag: "PanelSubject", Data: map[string]any{"subject": "review", "maker": "builder", "version": 7, "policy": "majority"}}
+	record, err := review.New(input, "fixture")
+	must(err)
+	data, err := json.Marshal(input)
+	must(err)
+	state, err := json.Marshal(record)
+	must(err)
+	l.exec("INSERT INTO runs(id,revision,input,status) VALUES($1,$2,$3,'running')", l.queue, rev, data)
+	l.exec("INSERT INTO reviews(run_id,state) VALUES($1,$2)", l.queue, state)
+	return record
+}
+
+// Re-deliver the original seat call on both sides of version retirement.
+func TestReviewSeatRetire(t *testing.T) {
+	for _, mode := range []string{"settled", "late", "canceled", "duplicate"} {
+		t.Run(mode, func(t *testing.T) {
+			l := newLab(t)
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			record := seedSeatReview(l, must)
+			c := ir.Call{ID: "agy", Activity: "PanelVote", Input: record.Snapshot()}
+			change := review.Change{ID: "push", Version: 8}
+			advance := func(want bool) {
+				ok, err := review.Submit(l.ctx, l.DB, l.queue, change)
+				must(err)
+				if ok != want {
+					t.Fatal(ok)
+				}
+			}
+			calls := 0
+			repeat := func(want string) {
+				t.Helper()
+				out, err := review.Execute(l.ctx, l.DB, l.queue, c, func(context.Context, review.Record) (review.Reply, error) {
+					calls++
+					return review.Reply{Verdict: "changes"}, nil
+				}, nil)
+				if want == "stale" {
+					if err == nil || err.Error() != "stale panel reservation" {
+						t.Fatal(out, err)
+					}
+					return
+				}
+				must(err)
+				if out.Value.Data["verdict"] != want {
+					t.Fatal(out, want)
+				}
+			}
+			ctx, cancel := context.WithCancel(l.ctx)
+			defer cancel()
+			_, err := review.Execute(ctx, l.DB, l.queue, c, func(context.Context, review.Record) (review.Reply, error) {
+				calls++
+				if mode == "duplicate" {
+					repeat("unavailable")
+				}
+				if mode != "settled" {
+					advance(true)
+				}
+				if mode == "late" {
+					repeat("stale")
+				}
+				if mode == "canceled" {
+					cancel()
+				}
+				return review.Reply{Verdict: "approve"}, nil
+			}, nil)
+			want := "approve"
+			switch mode {
+			case "settled":
+				must(err)
+				advance(true)
+			case "late":
+				must(err)
+			case "canceled":
+				if err != context.Canceled {
+					t.Fatal(err)
+				}
+				want = "pending"
+			case "duplicate":
+				if err == nil || err.Error() != "seat already settled" {
+					t.Fatal(err)
+				}
+				want = "unavailable"
+			}
+			advance(false)
+			for range 2 {
+				if want == "pending" {
+					repeat("stale")
+				} else {
+					repeat(want)
+				}
+			}
+			var raw []byte
+			var pending bool
+			must(l.DB.QueryRowContext(l.ctx, "SELECT state,EXISTS(SELECT FROM ("+pendingRecords+") q WHERE run_id=$1) FROM reviews WHERE run_id=$1", l.queue).Scan(&raw, &pending))
+			must(json.Unmarshal(raw, &record))
+			t.Logf("seat=%s stage=%s counted=%t wake=%t calls=%d", record.Votes["agy"].Verdict, record.Stage, record.Counted, pending, calls)
+			if record.Votes["agy"].Verdict != want || record.Stage != "Outdated" || record.Current != 8 || record.Counted || !pending || calls != 1 {
+				t.Fatal(record)
 			}
 		})
 	}
