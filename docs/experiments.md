@@ -873,3 +873,9 @@ The latest SQL step still named the original execution after Begin updated the r
 [Deliver queued wakes after repair](durability.md#can-a-queued-wake-cross-repaired-cancellation)
 
 After the cancellation row recovered, a fresh scan did nothing. Three already eligible calls delivered serially produced three distinct canceled executions, zero new SQL events and no consumption of the pending answer.
+
+## 2026-12-31 · A child reset did not revise its parent's result
+
+[Reset a completed child or its parent](durability.md#reset-a-completed-child-or-its-parent)
+
+An injected second leaf response of 8 reached the reducer only when the parent reset before child dispatch. A leaf-only reset left the parent at 7 even while the reducer reply was paused. Resetting the leaf first and then rerunning the reducer also produced 7. Both terminal partition rows still described the original executions in all six schedules.

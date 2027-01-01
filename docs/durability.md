@@ -1089,3 +1089,30 @@ DURABILITY_INTEGRATION=1 go test -race -v -count=3 ./cmd/server -run '^TestCance
 | Three times before repair | 3 | 0 | 0 |
 
 All extra executions had distinct run IDs and closed canceled. BeginV2 refused the canceled row before the first graph step. The Question stayed Open with a pending answer and dirty flag. A count of SQL events alone misses these starts. The schedules force serial delivery after closure. Overlapping signals could reach a single running execution.
+
+## Reset a completed child or its parent
+
+Run [PartitionReset](../cmd/server/partition_reset_test.go) on local Temporal with the one-item [Score tree fixture](../cmd/server/partition_receipt_test.go).
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -v -count=3 ./cmd/server -run '^TestPartitionReset$'
+```
+
+The input score is 7. The graph and input stay pinned. Except for the stable control, the Activity wrapper deliberately changes a second map result to 8 after evaluating the original script. This marker reveals which response the reducer consumed. It models changed Activity behavior, without claiming the script itself drifted.
+
+Choose reset points from each original history. For the parent use the task that initiated the child or the later task that scheduled the reducer. For a child reset use its own task that scheduled Eval. All counts include the original work. Read the exact reset result and look up the current leaf by workflow ID.
+
+| Reset | Leaf calls | Reductions | Current parent total | Latest leaf total |
+| --- | --- | --- | --- | --- |
+| Parent before child, stable | 2 | 2 | 7 | 7 |
+| Parent before child, changed response | 2 | 2 | 8 | 8 |
+| Parent after child result | 1 | 2 | 7 | 7 |
+| Leaf after parent closure | 2 | 1 | 7 | 8 |
+| Leaf while reducer reply held | 2 | 1 | 7 | 8 |
+| Leaf first, then parent after child result | 2 | 2 | 7 | 8 |
+
+Both early parent resets started a new execution under the same child workflow ID. The later parent reset retained the original child result. In the trial with the reducer reply held the reducer had computed 7 but its Activity had yet to return. The second leaf finished before that reply. Changing the latest leaf did not revise the parent's completed child event.
+
+[RecordPartition](../internal/runtime/hierarchy.go) only replaces a running row. All six schedules left **both SQL rows at 7 with the original run IDs**. Following the latest child by workflow ID can disagree with the parent's input. Following the terminal SQL rows can disagree with the reset parent's output. To explain a particular total, inspect that parent's history and follow the exact child execution it consumed.
+
+The paired reset also removes one possible explanation for the mismatch. The second reduction began after the new leaf had finished. It still reduced 7. The test verifies exactly one completed child in the selected parent history and matches its run ID to the original leaf in this schedule.
