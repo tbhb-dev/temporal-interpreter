@@ -1235,3 +1235,21 @@ The crossed rows disagree. [CheckVerdict](../cmd/server/review_request_test.go) 
 As a control, pass the already stored verdict to the same check under the Pull lock. That action agreed with Pull in all four rows. Close F2 and wake any sleeper. Both runs finished with the original verdict’s action. The launch list stayed [8] and the revision stayed 1.
 
 This discrepancy belongs to the scripted reviewer fixture. The test holds each worker’s reply constant within a run. It exercises a later run after completion, with direct calls to the Pull consumer under the database lock. There is no model call, forge publication or change to the runtime. A consumer deciding whether work is allowed should recheck the current record even after a successful workflow result.
+
+## When saving a panel vote fails
+
+[ReviewSeatSave](../cmd/server/review_seat_test.go) exercises the [review store](../internal/review/store.go) directly with the majority policy. Two independent seats have saved approvals. All three test runners always approve. For the last seat install a temporary PostgreSQL constraint in the private schema. Reject the reservation, reject the final answer, or allow both and discard the returned value. Drop the constraint, deliver the same call again and tally the ballot.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewSeatSave$'
+```
+
+| First attempt | Stored seat | Runner calls before → after redelivery | Returned vote | Tally |
+| --- | --- | --- | --- | --- |
+| Reservation failed | absent | 0 → 1 | approve | Finished, counted |
+| Answer save failed | pending | 1 → 1 | unavailable | Asking, uncounted |
+| Answer saved | approve | 1 → 1 | approve | Finished, counted |
+
+In the middle case all three runners returned approve. Two approvals survived. The store treated the remaining pending seat as interrupted on redelivery and declined to repeat the turn. Majority requires three eligible votes before comparing counts. The result therefore went to Asking despite the two approvals. The fixture stops at that stage, before creating a Question.
+
+Compare the [single-transaction reviewer](fault-campaign.md#one-recorded-launch-can-hide-two-model-calls). That fixture retained no reservation after rollback and generated another answer. Here committing first protected the turn count at the cost of losing a completed answer. These are distinct implementations with different retry rules. This trial uses a callback per seat and real PostgreSQL constraints, without a model, worker or network fault.

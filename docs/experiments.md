@@ -1170,3 +1170,9 @@ One launch supplied two runs. A new finding and a different scripted reply expos
 [Count provider calls outside the verdict transaction](fault-campaign.md#one-recorded-launch-can-hide-two-model-calls)
 
 The same retry before or after commit produced six activity schedules, two attempts and one stored launch. Only rollback consumed a second SimLLM reply. Opposite replies reversed the publication decision. Identical approvals produced one SimHub post either way.
+
+## 2026-12-31 · Three approving runners left a panel waiting
+
+[Reject reservation or vote persistence in PostgreSQL](durability.md#when-saving-a-panel-vote-fails)
+
+A failed final save left the seat pending. Redelivery settled it unavailable without another runner call. Two saved approvals did not satisfy the majority panel’s completeness rule. Rejecting the reservation instead let redelivery run the missing seat once and finish.
