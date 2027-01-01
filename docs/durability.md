@@ -834,3 +834,21 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test
 **Why the references disagree.** [Record](../internal/runtime/store.go) writes an object keyed by logical run, step and phase before inserting the SQL event with conflict handling. The object took the later bytes. The SQL row kept the earlier payload. Even where review IDs agreed, the temporalRun in the object changed. Comparing only domain results would miss that difference.
 
 An effect receipt and a trace need different identities here. Retaining the logical intent across runs suppressed a second POST. Auditing both executions would also require distinguishing the two attempts at the same step. The test uses simulated reviews and one reset of a completed run per schema. It leaves user workflows and the Studio API unchanged.
+
+## Can an approval cross a reset?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestApprovalReset$'`. [The one-gate fixture](../cmd/server/approval_reset_test.go) approves step 1 through the server and waits for completion. It resets only that completed private execution, subscribes to NATS to identify the new wait and checks decision signals in the new history. The usual reset point is the task scheduling Record for the first wait. The earlier control resets to the task scheduling BeginV2.
+
+| Reset and delivery | New wait | Decision signals in new history | New outcome |
+| --- | ---: | --- | --- |
+| Default signal handling | 1 | Approve 1 from original | Completed |
+| Exclude signals | 1 | Direct decline 1 | Rejected |
+| Exclude signals, hold original decline | 1 | Held decline 1 | Rejected |
+| Same, target original run explicitly | 1 | Direct approve 1 | Completed |
+| Earlier reset, default handling | 3 | Original approve 1, fresh approve 3 | Completed |
+
+**The same step can mean a different execution.** With signals excluded, the wait on NATS identified a new Temporal run. The [decision endpoint](../cmd/server/main.go) still returned 409 for a fresh step-1 reply. The original status remained completed in SQL, including after a rejection in the new execution. Direct signals target the reset run explicitly to settle those test waits.
+
+**Excluding signals did not exclude an in-flight HTTP request.** Start a decline before approving the original run. Hold it between the SQL check and SignalWorkflow. Complete and reset, then release. The handler normally supplies an empty run ID. It returned 200 and the decline rejected the new execution. Pinning that same send to the completed original run returned HTTP 400 through this handler. Only the later direct approval reached the new run.
+
+**Moving the reset point changes the step.** Running BeginV2 again advanced the wait to 3. The [interpreter](../internal/runtime/v2.go) ignored the reapplied decision for step 1. The endpoint returned 409 for 1 and 200 for 3. This control changes step allocation and status handling together. It does not establish that all reset workflows should request a new vote. A product exposing reset would need to specify whether earlier votes remain valid and which run can receive a new vote.

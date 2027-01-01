@@ -777,3 +777,9 @@ The workflow completed blocked while the pull was still open. Delivering the ret
 [Reset a completed review workflow at three different tasks](durability.md#reset-a-completed-review-publication)
 
 Resetting before publication with an empty list returned review 2. The first SQL completion still showed review 1 and its RustFS object now showed review 2. Retaining the publication reservation prevented another review but the referenced object's Temporal run still changed.
+
+## 2026-12-31 · A decline crossed a reset with signal reapplication disabled
+
+[Delay a checked approval request across a completed workflow reset](durability.md#can-an-approval-cross-a-reset)
+
+A fresh reply got 409. The held decline got 200 and rejected the reset run while SQL stayed completed. Targeting the original run kept the decline out of the new history. Resetting before BeginV2 produced a new step and required a fresh vote.
