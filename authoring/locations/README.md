@@ -72,3 +72,22 @@ The four mapped cases translate decoded byte boundaries to raw positions by deco
 **Where one underline fails.** Concatenating `"review.sc"` and `"ore >= 3"` in CUE, Jsonnet, Pkl and Dhall gave the same guard without a contiguous score token anywhere. Highlight the producing expression if known, or keep a path-only diagnostic. Precise disjoint highlights need origin tracking through the computation. Sharing a single literal avoids this particular cost. String constraints can reject the wrong type but cannot tell whether score exists.
 
 From authoring with both external exporters on PATH, run `AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v -run 'Test(GuardSource|SplitGuard)$' .`.
+
+## Can the editor fix just the primary location?
+
+[GeneratedEdit](../generated_test.go) changes only the imported expired constraint in the [generated waits](../testdata/generated.cue). Start with the same misspelled target in both files. Compare a fixed string in policy.cue with a default that permits another string.
+
+```sh
+GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^TestGenerated(Edit|Origins)$' .
+```
+
+Run from authoring. Both exports were byte-identical. Both reported two bad destinations. For retry, Value.Pos returned generated.cue:6:36 and Source returned a literal in each case. The shared source contains 💡 before the token. Converting its byte offsets to zero-based UTF-16 gave generated.cue (5,33)–(5,42). Expr exposed an AND with two source fields in each case.
+
+Follow each field's value, descending through the starred arm for the default. Check the half-open ranges against the exact quoted text. Replace only those ranges with `"escalate"`, rebuild both files together and run the workflow checks on successful exports.
+
+| Imported constraint | Literal in policy.cue | Edit generated.cue alone | Edit policy.cue alone | Edit both |
+| --- | --- | --- | --- | --- |
+| `"escalte"` | (5,17)–(5,26) | Conflict | Conflict | Both routes fixed |
+| `*"escalte" \| string` | (5,18)–(5,27) | Both routes fixed | Both errors remain | Both routes fixed |
+
+A precise underline can still be a poor automatic fix. In the first row neither individual edit produces a tree. In the second, changing only the import leaves the explicit value in place. Here a preview can test the local edit and point to the related policy when it conflicts. Applying an imported change could also affect other definitions outside these two waits. This experiment measures scripted substitutions in a known syntax shape. It does not infer permission to edit a shared policy, implement a general CUE refactoring or count human corrections.

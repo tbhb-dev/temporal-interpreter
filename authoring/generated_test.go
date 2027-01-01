@@ -35,8 +35,8 @@ func (s span) editor(built, current map[string]string) ([4]int, bool) {
 	return [4]int{a, b, c, d}, true
 }
 
-func TestGeneratedOrigins(t *testing.T) {
-	files := map[string]string{"generated.cue": read(t, "testdata/generated.cue"), "policy.cue": read(t, "testdata/policy.cue")}
+func generatedWaits(t *testing.T, files map[string]string) cue.Value {
+	t.Helper()
 	ctx := build.NewContext()
 	policy := ctx.NewInstance("", nil)
 	if err := policy.AddFile("policy.cue", files["policy.cue"]); err != nil {
@@ -54,7 +54,12 @@ func TestGeneratedOrigins(t *testing.T) {
 	if err := main.Complete(); err != nil {
 		t.Fatal(err)
 	}
-	v := cuecontext.New().BuildInstance(main)
+	return cuecontext.New().BuildInstance(main)
+}
+
+func TestGeneratedOrigins(t *testing.T) {
+	files := map[string]string{"generated.cue": read(t, "testdata/generated.cue"), "policy.cue": read(t, "testdata/policy.cue")}
+	v := generatedWaits(t, files)
 	b, err := v.MarshalJSON()
 	if err != nil {
 		t.Fatal(err)
@@ -111,4 +116,86 @@ func TestGeneratedOrigins(t *testing.T) {
 	field := d.Source().(*ast.Field)
 	check(field, "withinMinutes: *30 | (int & >0)")
 	check(field.Value.(*ast.BinaryExpr).X.(*ast.UnaryExpr).X, "30")
+}
+
+// Equal output does not tell an editor whether it can change just the
+// literal in the workflow. Rebuild after editing each contributor.
+func TestGeneratedEdit(t *testing.T) {
+	var baseline string
+	for _, policy := range []string{`"escalte"`, `*"escalte" | string`} {
+		files := map[string]string{
+			"generated.cue": read(t, "testdata/generated.cue"),
+			"policy.cue":    strings.Replace(read(t, "testdata/policy.cue"), "expired: string", "expired: "+policy, 1),
+		}
+		v := generatedWaits(t, files)
+		x := v.LookupPath(cue.ParsePath("steps.retry.on.expired"))
+		op, args := x.Expr()
+		t.Logf("policy=%s pos=%s source=%T op=%s contributors=%d", policy, x.Pos(), x.Source(), op, len(args))
+		if op != cue.AndOp || len(args) != 2 || x.Pos().Filename() != "generated.cue" {
+			t.Fatal(x.Pos(), op, args)
+		}
+		sites := map[string]span{}
+		for _, arg := range args {
+			n := arg.Source().(*ast.Field).Value
+			if binary, ok := n.(*ast.BinaryExpr); ok {
+				n = binary.X.(*ast.UnaryExpr).X
+			}
+			site := span{n.Pos().Filename(), n.Pos().Offset(), n.End().Offset()}
+			r, ok := site.editor(files, files)
+			src := files[site.file]
+			col := 33
+			if site.file == "policy.cue" {
+				col = 17
+				if strings.HasPrefix(policy, "*") {
+					col++
+				}
+			}
+			if !ok || r != [4]int{5, col, 5, col + 9} || src[site.start:site.end] != `"escalte"` {
+				t.Fatal(site, r)
+			}
+			sites[site.file] = site
+			t.Logf("contributor %s %v", site.file, r)
+		}
+		if len(sites) != 2 {
+			t.Fatal(sites)
+		}
+		for _, edit := range []string{"none", "generated.cue", "policy.cue", "both"} {
+			changed := maps.Clone(files)
+			for name, src := range files {
+				if edit == name || edit == "both" {
+					site := sites[name]
+					changed[name] = src[:site.start] + `"escalate"` + src[site.end:]
+				}
+			}
+			raw, err := generatedWaits(t, changed).MarshalJSON()
+			if policy == `"escalte"` && (edit == "generated.cue" || edit == "policy.cue") {
+				if err == nil || !strings.Contains(err.Error(), "conflicting values") {
+					t.Fatal(edit, err)
+				}
+				t.Logf("edit=%s %v", edit, err)
+				continue
+			}
+			if err != nil {
+				t.Fatal(edit, err)
+			}
+			if edit == "none" {
+				if baseline != "" && string(raw) != baseline {
+					t.Fatal(string(raw), baseline)
+				}
+				baseline = string(raw)
+			}
+			issues, err := problems(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"steps.retry.on.expired", "steps.review.on.expired"}
+			if edit == "generated.cue" || edit == "both" {
+				want = nil
+			}
+			if !slices.Equal(issues, want) {
+				t.Fatal(policy, edit, issues)
+			}
+			t.Logf("edit=%s issues=%v", edit, issues)
+		}
+	}
 }

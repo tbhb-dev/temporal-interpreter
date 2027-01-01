@@ -1097,3 +1097,9 @@ Rerunning BeginV2 rejected an old step 2 yes with one or two prior steps retaine
 [Hold a selecting activity before and after the store call](durability.md#what-history-can-recover-about-a-prompt)
 
 The replacement's history named right before the store exposed it. Studio changed from 409 to 200 for the same yes while the selecting activity was still missing a completion in both snapshots. The original history named left.
+
+## 2026-12-31 · A precise CUE location still needed an edit preview
+
+[Apply the same correction to two equal exports](../authoring/locations/README.md#can-the-editor-fix-just-the-primary-location)
+
+The same primary token fixed both generated waits against an imported default but conflicted with an imported fixed value. Editing only the default left the error intact. Expr exposed both source fields. Rebuilding the edited inputs distinguished their roles.
