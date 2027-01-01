@@ -451,3 +451,23 @@ In the last row of the table the consumer knows only ID 2. Looking for matching 
 [TestDismissedReviewIdentity](../cmd/server/review_retention_test.go) changes how the first review was created. Submit review 1 as an approval, request for changes or comment with the same marker. Dismiss 1 and submit approval 2. This is a simulator control with deliberately inconsistent body and state in two cases.
 
 All three final lists encoded to identical JSON. Even the full simulated dismissal webhook body was byte-identical. The original submission event reported three different states. If that evidence is gone, a dismissed match can justify investigating a possible duplicate. Treating every such match as a historical approval overcounts in two controls. This says nothing about which review states a live forge allows an operator to dismiss.
+
+## Restore a receipt from the submission event
+
+[ReviewBackfill](../cmd/server/review_backfill_test.go) keeps the simulated submission event outside the publisher index. Call the adapter directly to publish review 1 with discovery held empty, erase the index and optionally dismiss 1. Validate the fixture webhook payload and select its submitted approval by actor, commit and exact marker on the fixed pull. Replay that ID into the [receipt transaction](../cmd/server/receipt_conflict_test.go) at three different points.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestReviewBackfill$'
+```
+
+| Restore ID 1 | Retry returned | After list sync | First ID retained in rebuilt index | All IDs | Committed writes |
+| --- | --- | --- | ---: | --- | ---: |
+| During stale GET, before reservation | posted/1 | posted/1 | 1 | 1 | 1 |
+| During POST, after reservation but before destination write | conflict/0 | conflict/0 | 1 | 1, 2 | 2 |
+| After retry returned | posted/2 | conflict/0 | 2 | 1, 2 | 2 |
+
+The same rows held with and without dismissal. Without dismissal every stored review was active. With dismissal the active counts were 0, 1 and 1. Repeating the submission observation left each evidence set unchanged. The test counts simulator commits and final reviews independently.
+
+The first row recovered the publication ID despite an empty list. In the second the earlier evidence was available before the second write, but the publisher had already reserved and sent the request. It could still report the conflict when merging the response. The third row shows why the first receipt in the rebuilt index need not be the earliest publication.
+
+This assumes a trustworthy retained submission event for a single known pull. It restores publication evidence, without deciding current approval eligibility or undoing a duplicate. No workflow restart or live webhook delivery is involved.

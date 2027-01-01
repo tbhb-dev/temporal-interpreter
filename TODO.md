@@ -73,6 +73,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Change review request during a publication retry](docs/fault-campaign.md#can-one-retry-publish-the-next-request) and compare receipt ownership under fresh and stale reads.
 - [x] [Retire a review receipt before delayed delivery](docs/fault-campaign.md#how-long-must-the-destination-remember-a-review) and compare byte identity, field order and dismissal.
 - [x] [Expire publisher and destination receipts independently](docs/fault-campaign.md#lose-the-publisher-receipt-and-destination-key-separately) and compare submission evidence with dismissal.
+- [x] [Recover the publication ID from the submission event](docs/fault-campaign.md#restore-a-receipt-from-the-submission-event) around redispatch and compare caller results with durable evidence.
 - [x] [Reverse same-head review commit order](docs/fault-campaign.md#does-a-higher-review-id-identify-the-current-request) and compare highest ID with current request identity.
 - [x] [Submit opposite verdicts for one review request](docs/fault-campaign.md#what-if-the-same-request-carries-opposite-verdicts) and verify the replayed response as well as the write count.
 - [x] [Overlap two dispatchers on one duplicate job](docs/afakt-pull.md#one-inbox-row-and-two-owner-changes) and compare a stale first lookup with a stale second writer.
