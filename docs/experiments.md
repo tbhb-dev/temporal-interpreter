@@ -1206,3 +1206,9 @@ The expected paths distinguished the runs. The captured effects alone counted th
 [Read actual Temporal run events through Studio’s API](studio.md#capture-from-the-run-api)
 
 The verifier returned HTTP 200 and incomplete for a missing ballot, even after a new run completed retirement. With a complete ballot, replay diverged to finished or sleep. Adding version 8 at tally restored the original retired path. Isolating the replacement run still required the version observed on its initial read.
+
+## 2026-12-31 · A valid reference failed inside a template
+
+[Rename a wait in six sources and two v2 bindings](../authoring/locations/README.md#a-wait-name-that-fails-only-inside-a-template)
+
+All six examples could preserve in, true, false and null as wait names. Direct references delivered the selected event. CEL templates rejected all four at the use site. Quoting a declaration fixed some export errors without changing the downstream name.

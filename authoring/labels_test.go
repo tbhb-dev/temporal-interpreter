@@ -92,3 +92,43 @@ func TestGeneratedLabel(t *testing.T) {
 	}
 	t.Logf("generated field=%s", field.Pos())
 }
+
+func TestKeywordLabel(t *testing.T) {
+	for _, lang := range []string{"json", "cue", "jsonnet", "hcl", "pkl", "dhall"} {
+		if (lang == "pkl" || lang == "dhall") && os.Getenv("AUTHORING_CLI") != "1" {
+			continue
+		}
+		for _, name := range []string{"in", "true", "false", "null"} {
+			want := exactTree(t, []byte(strings.Replace(read(t, "waits.json"), "retry", name, 1)))
+			labels := []string{name}
+			switch lang {
+			case "cue", "jsonnet":
+				labels = append(labels, `"`+name+`"`)
+			case "pkl", "dhall":
+				labels = append(labels, "`"+name+"`")
+			}
+			for _, label := range labels {
+				src := strings.Replace(read(t, "waits."+lang), "retry", label, 1)
+				var raw []byte
+				var err error
+				if lang == "hcl" {
+					raw, _, err = blocks(src)
+				} else {
+					raw, _, err = export(lang, src)
+				}
+				reject := label == name && (lang == "jsonnet" || lang == "pkl" || lang == "dhall" && name == "in")
+				if (err != nil) != reject {
+					t.Fatal(lang, label, err)
+				}
+				if err != nil {
+					t.Log(lang, label, "rejected", strings.Split(err.Error(), "\n")[0])
+					continue
+				}
+				if !reflect.DeepEqual(exactTree(t, raw), want) {
+					t.Fatal(lang, label, string(raw))
+				}
+				t.Log(lang, label, "exact")
+			}
+		}
+	}
+}

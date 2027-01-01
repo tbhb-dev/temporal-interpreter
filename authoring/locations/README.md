@@ -182,3 +182,37 @@ For an independent policy check, name the value and validate that definition dir
 ```
 
 Looking up #Default and requiring a concrete value identified the bad literal at policy.cue line 10 column 22 and the related bound at line 9 column 22 in the test file (one-based). Changing the literal to 1440 passed and supplied retry with 1440. This extra check fits a policy whose defaults must stand on their own. A workflow-only check can focus on the values actually used.
+
+## A wait name that fails only inside a template
+
+Rename retry to each of `in`, `true`, `false` and `null` in the two-wait [sources](../labels_test.go). Compare each export with JSON using the same string key. Separately use those names as v2 select IDs and forward the chosen event into a record [two ways](../../internal/ir/wait_keyword_test.go).
+
+```sh
+# From authoring with the external tools on PATH
+AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -v -count=1 -run '^TestKeywordLabel$' .
+(cd .. && go test -race -v -count=1 ./internal/ir -run '^TestWaitKeyword$')
+```
+
+| Source | Replace just the characters in retry | Quote the declaration |
+| --- | --- | --- |
+| JSON and HCL | All four matched inside existing double quotes | Already quoted |
+| CUE | All four matched | Double quotes also matched |
+| Jsonnet | All four rejected at line 15 column 5 | Double quotes matched |
+| Pkl | All four rejected | Backticks matched |
+| Dhall | Only in rejected | Backticks matched |
+
+Of 40 source variants, 31 produced the exact renamed tree. Each name can be expressed in all six examples. The resulting strings have no record of their quoting.
+
+For a wait called true, these two bindings both aim to send the selected event.
+
+```json
+{"ref":"nodes.true.output.event"}
+```
+
+```json
+{"template":"${nodes.true.output.event}"}
+```
+
+All four direct references compiled, delivered answered and recorded source step 1. All four templates failed to compile. The error identified /nodes/1/routes/0 under /send/fields/event and pointed to line 1 column 7 of the embedded CEL expression, the first character after `nodes.`. The column excludes the interpolation opener and surrounding JSON. A diagnostic should point to the use and relate it to the producer declaration. Quoting only the declaration upstream preserves the same failing string.
+
+The controls retry, if, for, let and _retry passed in both binding forms. A list of keywords from just one authoring language would misclassify these cases. This trial tests the current template evaluator and separate source examples. No automatic translation or new naming rule was introduced.
