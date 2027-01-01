@@ -819,3 +819,9 @@ The old callback moved the review to Testing after the reset run had already com
 [Advance a Review between reservation and callback return](durability.md#which-late-result-clears-the-version-wake)
 
 The outdated builder stayed eligible for dispatch. Saving a late verdict cleared that flag. After escalation the verdict carried an agent run ID alongside reviewer operator. None of these cases counted an approval.
+
+## 2026-12-31 · A late operator answer survived its parent
+
+[Start an operator Question after the Review is outdated](durability.md#the-question-that-outlived-its-review)
+
+The operator answered changes. The Review kept its uncounted agent approval and consumed no wake. A separate exact v1 search found the human answer. A v2 prompt did not.

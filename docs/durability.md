@@ -948,3 +948,19 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^Test
 Every record ended Outdated at version 2 with counted false. The patch operation returned superseded after invalidation. Judge explicitly allows the old verdict as audit evidence and saves the row with dirty false. This consumed the dispatch flag before a separate read. The duplicate version submission returned false and left the flag unchanged.
 
 In the escalation schedule, the original agent run ID accompanies the verdict, but the reviewer field has already switched to operator. No operator submitted an answer. Do not infer who supplied the verdict from the current reviewer alone. The fixture isolates the scan with a running owner and no worker or signal transport. It establishes a difference in recovery eligibility, without measuring whether a workflow that received the result would have needed another pass.
+
+## The Question that outlived its Review
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestLateVersion$/^escalate$'`. Extend the [competing Judge schedule](#which-late-result-clears-the-version-wake) by starting the Question on a private Temporal queue only after the Review is Outdated. Wait for the Question to sleep, submit a local operator answer of changes and wake it again. Inspect the Review scan, force a ReadReview and run two matching searches.
+
+| Evidence | Observation |
+| --- | --- |
+| Question after worker completion | Answered, changes, one wake |
+| Review before forced read | Absent from pending scan |
+| Review after forced read | Consumed sequence 0, Outdated, approve, counted false |
+| New lookup with the original subject, operator and exact v1 prompt | changes |
+| Same lookup with the prompt changed to v2 | No prior answer |
+
+The human answer and historical agent verdict disagree. The Question accepted a response on its own version. The parent only consumes answers while Asking, so the response did not change the outdated verdict. The later lookup still found it because [FindAnswers](../internal/question/store.go) checks the Question and matching prompt without consulting the original Review.
+
+The searches enable a live launch in the disposable schema and exercise lookup only. The v2 control changes the literal prompt. No answer was automatically accepted for a new version. This is a question about whether to close stale requests and retain suggestions separately.

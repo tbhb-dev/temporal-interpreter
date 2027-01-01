@@ -77,6 +77,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Reset interrupted builder and judge turns](docs/durability.md#reset-with-a-reserved-builder-or-reviewer) and check reservations, launch counts and operator Questions.
 - [x] [Return a patch after active reset](docs/durability.md#can-the-terminated-builder-still-save-a-patch) and verify the old execution is terminated before the write.
 - [x] [Advance the subject during a reserved turn](docs/durability.md#which-late-result-clears-the-version-wake) and compare recovery eligibility and verdict attribution.
+- [x] [Answer a Question after its Review becomes outdated](docs/durability.md#the-question-that-outlived-its-review) and compare exact and changed prompts.
 - [x] [Reset an approval gate](docs/durability.md#can-an-approval-cross-a-reset) and compare reapplied votes, delayed requests and run-specific delivery.
 - [x] [Reset before a completed approval Update](docs/durability.md#which-update-did-the-reset-run-apply) and compare the original receipt with the new payload.
 - [x] [Reset an inbox after partial restoration](docs/durability.md#what-survives-an-inbox-reset) and redeliver the original key against a changed payload.

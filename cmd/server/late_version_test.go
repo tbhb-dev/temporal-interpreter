@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/tbhb-dev/temporal-interpreter/internal/ir"
+	"github.com/tbhb-dev/temporal-interpreter/internal/question"
 	"github.com/tbhb-dev/temporal-interpreter/internal/review"
+	"github.com/tbhb-dev/temporal-interpreter/internal/runtime"
+	"go.temporal.io/sdk/worker"
 )
 
 func TestLateVersion(t *testing.T) {
@@ -106,6 +110,74 @@ func TestLateVersion(t *testing.T) {
 			} else if final.AgentRun != "turn-1" || final.Verdict != "approve" || final.PendingJudge != "" || (final.Reviewer == "operator") != (mode == "escalate") {
 				t.Fatal(final)
 			}
+			if mode == "escalate" {
+				checkRetiredQuestion(t, l, final.Question)
+			}
 		})
+	}
+}
+
+// Start the independently dispatched Question only after its Review is Outdated.
+func checkRetiredQuestion(t *testing.T, l *lab, id string) {
+	t.Helper()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := worker.New(l.temporal, l.queue, worker.Options{})
+	w.RegisterWorkflow(runtime.InterpretV2)
+	w.RegisterActivity(l.BeginV2)
+	w.RegisterActivity(l.Record)
+	w.RegisterActivity(l.InvokeV2)
+	must(w.Start())
+	defer w.Stop()
+	l.temporal = wakeClient{l.temporal, l.queue}
+	must(l.server.wake(l.ctx, id))
+	waitForPhase(t, l.ctx, l.server, id, "sleeping", 0)
+	fresh, err := question.Submit(l.ctx, l.DB, id, question.Event{ID: "human", Kind: "answer", Text: "changes", Version: 1, Author: "operator", Source: "local", Present: true})
+	must(err)
+	if !fresh {
+		t.Fatal("answer not received")
+	}
+	must(l.server.wake(l.ctx, id))
+	must(l.temporal.GetWorkflow(l.ctx, id, "").Get(l.ctx, nil))
+	var pending bool
+	must(l.DB.QueryRowContext(l.ctx, "SELECT EXISTS(SELECT FROM ("+pendingRecords+") q WHERE run_id=$1)", l.queue).Scan(&pending))
+	_, err = review.Execute(l.ctx, l.DB, l.queue, ir.Call{Activity: "ReadReview", Token: "after-answer"}, nil, nil)
+	must(err)
+	var q question.Record
+	var raw []byte
+	var consumed, wakes int
+	var verdict, stage string
+	var counted bool
+	must(l.DB.QueryRowContext(l.ctx, `SELECT q.state,r.consumed,r.state->>'verdict',r.state->>'stage',r.state->>'counted',
+ (SELECT count(*) FROM question_wakes WHERE run_id=q.run_id)
+ FROM reviews r JOIN questions q ON r.question_id=q.run_id WHERE r.run_id=$1`, l.queue).Scan(&raw, &consumed, &verdict, &stage, &counted, &wakes))
+	must(json.Unmarshal(raw, &q))
+	t.Logf("question=%s answer=%s wakes=%d pendingReview=%t consumed=%d verdict=%s counted=%t", q.Stage, q.Answer, wakes, pending, consumed, verdict, counted)
+	if q.Stage != "Answered" || q.Answer != "changes" || wakes != 1 || pending || consumed != 0 || verdict != "approve" || stage != "Outdated" || counted {
+		t.Fatal(q)
+	}
+	for _, version := range []string{"v1", "v2"} {
+		text := strings.Replace(q.Ask.Text, "Review v1.", "Review "+version+".", 1)
+		target := l.queue + "-" + version
+		tx, err := l.DB.BeginTx(l.ctx, nil)
+		must(err)
+		defer tx.Rollback()
+		must(question.Open(l.ctx, tx, target, q.Ask.Subject, text))
+		must(tx.Commit())
+		l.exec(`UPDATE questions SET state=jsonb_set(state,'{ask,launch}','true')||'{"launch":true}'::jsonb WHERE run_id=$1`, target)
+		found, err := question.Execute(l.ctx, l.DB, target, ir.Call{Activity: "FindAnswers", Token: "search", Input: ir.Value{Data: map[string]any{"seq": 0}}})
+		must(err)
+		want := ""
+		if version == "v1" {
+			want = "changes"
+		}
+		t.Logf("search=%s prior=%q", version, found.Value.Data["prior"])
+		if found.Value.Data["prior"] != want {
+			t.Fatal(found)
+		}
 	}
 }
