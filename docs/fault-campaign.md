@@ -286,3 +286,34 @@ The old writer posts review 1 while reads are held empty. The new writer reconci
 Each cell with a slash gives phase and returned review ID. All five repetitions agreed. The empty default let the new writer count zero IDs while returning a positive ID. Later it counted one ID but returned a different one, already dismissed. A one-time backfill helped only for the write it covered.
 
 The fixture trigger unions the incoming receipt on update and preserves the first positive scalar. This works here because reservation creates the row before the receipt arrives. Even with both IDs preserved, the old writer still reported posted/2 from its own read. A consumer relying on conflict detection needs to know which writer supplied its result while versions overlap. This is a controlled interleaving of publisher functions, with no worker deployment, live review or production migration.
+
+## Can a late writer undo a receipt conflict?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test(LatePublisher|ReceiptRetry)$'`. Both [integration tests](../cmd/server/late_publisher_test.go) use the [two publisher formats](#a-publisher-upgrade-with-two-receipt-formats) with an isolated PostgreSQL schema, Temporal and SimHub.
+
+Start from a recorded approval 1. Hold a fully rendered review list for the old publisher. Let the new publisher record conflict/0 for reviews 1 and 2 before delivering the held response. The two IDs remain in evidence in every case. The fixture trigger can either skip or reject a change of scalar ID once the evidence contains multiple IDs.
+
+| Active matches in delayed response | Guard | Old function result | Final scalar |
+| --- | --- | --- | ---: |
+| 2 only | None | posted/2 | 2 |
+| 2 only | Skip update | posted/2 | 1 |
+| 2 only | Raise error | posted/2 plus SQL error | 1 |
+| None | Raise error | posted/1 | 1 |
+| 1 only | Raise error | posted/1 | 1 |
+
+The second row returned success because the old writer did not inspect the number of rows updated. The third returned a populated value alongside an error. A caller must honor the error. The last two calls never needed to change the scalar. A consumer requiring the evidence set to equal exactly the returned ID rejected all five outcomes here. That comparison relies on complete evidence.
+
+### What Temporal returned after rejection
+
+Start a fresh workflow with scalar 1 and evidence containing both IDs. Only 2 is active. The first Activity attempt always hits the rejecting trigger. Vary what happens after that error.
+
+| After the first rejection | Attempts | Workflow result |
+| --- | ---: | --- |
+| Keep 2 active | 2 | Failed |
+| Dismiss 2 and retry the old function | 2 | posted/1 |
+| Dismiss 2 and retry with the evidence-aware function | 2 | conflict/0 |
+| Dismiss 2 and classify the rejection as nonretryable | 1 | Failed |
+
+The workflow never consumed the errored attempt's posted/2. With no approvals left, the old retry read the stored scalar from the reservation and returned success without changing it. All four runs retained the same receipt, both evidence IDs and two review records. A successful publication receipt by itself cannot establish current approval or historical uniqueness.
+
+The retry control switches functions inside one registered Activity handler. It does not deploy a second worker build. The nonretryable mapping handles the fixture exception only. It says nothing about transient database errors.

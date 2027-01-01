@@ -741,3 +741,9 @@ The last distinct reply controlled the action after worker recovery. Exact retri
 [Mix review publishers during a receipt upgrade](fault-campaign.md#a-publisher-upgrade-with-two-receipt-formats)
 
 An empty evidence default yielded unresolved/1 on a stale read and posted/1 when only review 2 was active. Capturing old writes preserved the conflict for the new publisher. The older publisher still reported success.
+
+## 2026-12-31 · A rejected write followed by a successful retry
+
+[Release an old review response after conflict and retry through Temporal](fault-campaign.md#can-a-late-writer-undo-a-receipt-conflict)
+
+The delayed scalar writer could overwrite the receipt while both IDs survived. Rejecting that update stopped the attempt. After dismissal of the remaining approval, the old retry completed with posted/1 and the evidence-aware retry returned conflict/0. Both retained the same database evidence.
