@@ -1341,3 +1341,23 @@ Each cell lists the workflow result, remaining queue and stop writes in order. A
 The first read removed A in all cases. Repeating that read consumed B and directed the stop at A. Repeating the stop retained the right winner but wrote twice. The activity token stayed equal across an infrastructure retry and changed across reset. The same receipt table therefore protected one recovery path and missed the other.
 
 Three runs per cell. Each node executes once on this straight path, so a workflow and node pair names one logical operation here. Repeated visits or changed inputs need separate treatment. The fixture serializes the effect and receipt in memory under one lock, injects a retryable error and keeps the worker alive. It tests neither process loss nor atomicity across two services. Stops are recorded requests. Neither branch performs real work or demonstrates cleanup.
+
+## 2026-12-31 · Two reads with identical input
+
+### A second visit and a second request
+
+The [reset experiment](#a-destructive-read-can-change-the-winner) used a single visit to ReadNext. Give a single workflow a FIFO containing A, B, C, D. A and C are stale. Read at most twice to find a usable receipt. The loop passes the original empty input each time. Run the first request, repeat it in a new scope, then issue a new request. We want B, B, D with nothing left.
+
+Run [TestRaceReadVisit](../internal/runtime/race_visit_test.go) with `go test -race -count=1 -v ./internal/runtime -run '^TestRaceReadVisit$'`. Each row uses a fresh queue per schedule. The first and last scans use offsets 0 and 2. Vary only the middle offset. Each entry shows the three results followed by any unread items.
+
+| Receipt key within the workflow | Repeat at offset 0 | Repeat at offset 2 |
+| --- | --- | --- |
+| Node ID | limit, limit, limit · BCD | limit, limit, limit · BCD |
+| Invocation token | B, D, empty | B, D, empty |
+| Step | B, B, D | B, D, D |
+| Visit at this node | B, B, B · CD | B, B, B · CD |
+| Request and visit at this node | B, B, D | B, B, D |
+
+Using one receipt per node kept returning stale A. A fresh scope changed the token and consumed the next batch. The step key worked until the second scope started at the same offset as the third. The visit ordinal distinguished the two reads, then restarted with each request. Only the supplied request ID plus visit handled both schedules.
+
+This is a deterministic IR probe. Offsets are supplied to Program.Start, including deliberate overlap. It makes no claim about which offsets a live reset chooses. The test stops at an exhausted call or an empty queue. It assumes a stable request, ordering and filter throughout recovery. Generating that request ID, binding changed intent and persisting a receipt with a dequeue remain service responsibilities.
