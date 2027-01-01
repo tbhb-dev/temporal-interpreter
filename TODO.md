@@ -108,6 +108,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Change review body formatting](docs/fault-campaign.md#a-summary-changed-the-publication-key) across a rollback with current and stale reads.
 - [x] [Switch review keys during dispatch](docs/fault-campaign.md#a-reservation-made-before-the-format-switch) with both writer orders and an existing reservation.
 - [x] [Block the competing writer inside the key switch](docs/fault-campaign.md#queue-a-second-writer-during-the-switch) and compare commit with rollback.
+- [x] [Combine two pending publication records](docs/fault-campaign.md#switch-after-both-reservations) before either reserved writer sends.
 - [x] [Overlap two dispatchers on one duplicate job](docs/afakt-pull.md#one-inbox-row-and-two-owner-changes) and compare a stale first lookup with a stale second writer.
 - [x] [Swap CI attempt labels and delay the older failure](docs/afakt-pull.md#a-successful-rerun-and-an-exhausted-repair-budget) to compare the publication receipt with the next repair reservation.
 - [x] [Retire a reservation before preparation](docs/afakt-pull.md#retiring-a-repair-before-preparation) and inspect the reason chosen after a new objection and a sweep.

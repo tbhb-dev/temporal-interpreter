@@ -800,3 +800,15 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestRevie
 In all six commits the waiting caller returned unresolved. The original publisher committed the only review. All six rollbacks restored separate keys and both publishers posted. In the plain-first order the queued summary writer needed the new mapping. In the summary-first order the queued plain writer needed the earlier reservation to move. Both controls used a current empty list and exactly one reservation at switch time.
 
 The first probe polled pg_stat_activity from the open switching transaction and timed out without confirming the blocked writer. Those trials supply no outcome evidence. Checking pg_locks for the specific table, lock mode and blocking PID observed the wait in both orders. The test measures ordering only. Holding a table lock during a migration has an availability cost this fixture does not quantify.
+
+### Switch after both reservations
+
+Move the same switch one operation later. Pause the first publisher before POST. The second publisher reads the current empty list and reserves under its own spelling. Stop it before POST too. Install the mapping in a transaction. Check there are two pending rows with no receipt, evidence or retry decision and zero reviews on the forge. Collapse the two pending rows into the plain one and commit. Let the second writer finish, then the first.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewRenderingCutover$/^(plain|summary)$/^both-reserved$'
+```
+
+All six runs committed two reviews. The second publisher reported posted. The first reported conflict. One SQL row held {1,2} with no empty reservation remaining. The same final row count occurred with a single review in the [queued-writer control](#queue-a-second-writer-during-the-switch).
+
+Neither caller consulted the reservation again after the switch. The first request reached the forge even after the second receipt was durable. Coalescing rows preserved both later observations but did not recall either caller. The fixture deliberately collapses two empty records to test that claim. Losing the distinction between two outstanding sends is itself a risk in such a migration.

@@ -1280,3 +1280,9 @@ When a summary writer reserved first, mapping future inserts to the plain key le
 [Confirm the writer is blocked before releasing the SQL transaction](fault-campaign.md#queue-a-second-writer-during-the-switch)
 
 Committing the mapping and row move together kept one review in both writer orders. Rolling back let both post. The corrected probe required a waiting publication table lock and a matching blocking PID before proceeding.
+
+## 2026-12-31 · One pending row still allowed two posts
+
+[Switch keys after both publishers reserve](fault-campaign.md#switch-after-both-reservations)
+
+Both current reads were empty. Combining the two pending records before either POST left both writers able to send. One row ultimately held both IDs. The earlier control blocked the second reservation and left only one review.

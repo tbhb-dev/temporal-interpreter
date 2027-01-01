@@ -128,7 +128,7 @@ func TestReviewRenderingCutover(t *testing.T) {
 		if first == summary {
 			second, label = plain, "summary"
 		}
-		for _, mode := range []string{"separate", "early", "late", "move", "commit", "rollback"} {
+		for _, mode := range []string{"separate", "early", "late", "move", "commit", "rollback", "both-reserved"} {
 			t.Run(label+"/"+mode, func(t *testing.T) {
 				l := newLab(t)
 				seedPublication(l, true)
@@ -156,6 +156,33 @@ func TestReviewRenderingCutover(t *testing.T) {
 						t.Fatal(err)
 					}
 					return result.Value.Data["phase"].(string)
+				}
+				if mode == "both-reserved" {
+					b.before = func(edge string) {
+						if edge != "post" {
+							return
+						}
+						// Both callers have returned from reservation. Collapse
+						// two pending rows without receipts or retry decisions.
+						tx, err := l.DB.BeginTx(l.ctx, nil)
+						if err != nil {
+							t.Fatal(err)
+						}
+						defer tx.Rollback()
+						if _, err = tx.ExecContext(l.ctx, install); err != nil {
+							t.Fatal(err)
+						}
+						var pending int
+						if err = tx.QueryRowContext(l.ctx, "SELECT count(*) FROM publication WHERE receipt=0 AND decision IS NULL AND cardinality(evidence)=0").Scan(&pending); err != nil || pending != 2 || len(h.Snapshot().Truth.Reviews[7]) != 0 {
+							t.Fatal(pending, err)
+						}
+						if _, err = tx.ExecContext(l.ctx, "DELETE FROM publication WHERE intent=$1", summary); err != nil {
+							t.Fatal(err)
+						}
+						if err = tx.Commit(); err != nil {
+							t.Fatal(err)
+						}
+					}
 				}
 				var other string
 				a.before = func(edge string) {
@@ -186,6 +213,10 @@ func TestReviewRenderingCutover(t *testing.T) {
 				switch {
 				case mode == "separate" || mode == "rollback":
 					if original != "posted" || other != "posted" || len(reviews) != 2 || rows != 2 || empty != 0 || reviews[0].Body != second || reviews[1].Body != first {
+						t.Fatal(reviews)
+					}
+				case mode == "both-reserved":
+					if original != "conflict" || other != "posted" || len(reviews) != 2 || rows != 1 || empty != 0 || evidence != "{1,2}" {
 						t.Fatal(reviews)
 					}
 				case mode == "late" && first == summary:
