@@ -1675,3 +1675,9 @@ Sweep every integer excerpt budget from one token through the cost of all filter
 All filtered plans had zero out-of-scope edits. At 6444a3d unfiltered extraction proposed 220 out-of-scope port edits and 348 activity edits summed across budgets. It completed zero groups. Independent retrieval read six activity matches versus five for combined retrieval. Reversing group priority preserved completion counts but changed mean port proposal cost to 40.3 tokens. At full budget every filtered strategy covered the entire rubric.
 
 The benefit comes with more abstentions. The planner can enumerate all hits before selecting excerpts, and these tasks deliberately align a change with a searchable literal. The three revisions reuse the same essential sites and vary distractors. This does not assess open-ended model synthesis, migration compatibility, unseen aliases or whether a rename should ship. Token counts exclude search execution, prompts and model reasoning. No agent or provider ran. For this scope a single filtered search plus grouping is the simpler baseline.
+
+## 2027-01-01 · One attributed review and a required check
+
+All twelve [Reviews App schedules](simulators.md#reviews-app-on-loopback) reproduced three times under the race detector. Count committed reviews separately from check results. A push between preflight and POST left one stale review and a failed check. A lost reply left one review whose ID the signed submission recovered before listing. Two matching IDs failed the check.
+
+A remembered dismissal survived reordered delivery and a frozen listing. A fresh listing recovered a dropped dismissal. Drop the dismissal and freeze the listing together and reconciliation writes success again until the listing catches up. A check consumer needs a freshness policy if that interval matters. This was a loopback experiment with synthetic identities and in-memory check state. No live review was submitted.

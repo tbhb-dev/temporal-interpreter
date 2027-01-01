@@ -193,7 +193,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Hold both tips fixed across shallow history boundaries](docs/simulators.md#a-shallow-comparison-agrees-with-a-shallow-merge) and inspect each merge tree.
 - [x] [Control merge parent order and commit dates](docs/simulators.md#which-extra-file-did-git-show) while preserving the integrated tree.
 - [x] [Delay a successful check update past dismissal](docs/durability.md#a-delayed-green-check-after-dismissal) and contrast review ID matching with decision ordering.
-- [ ] Publish attributed review decisions through the Reviews App. Recheck head and merge base, preserve GitHub review IDs, and reconcile review webhooks and the required `conclusion` check.
+- [x] [Simulate attributed Reviews App publication](docs/simulators.md#reviews-app-on-loopback) with head and merge-base checks, review IDs, signed webhooks and a loopback `conclusion` check. Live enforcement remains untested.
 - [x] [Persist a fixture turn, validate typed tool requests and recheck Cedar decisions at dispatch](docs/agents.md#rechecking-a-stored-tool-proposal).
 - [x] [Compare tip attribution with provider and session independence over a synthetic commit range](docs/agents.md#who-contributed-before-the-tip).
 - [x] [Compare single-pass and bounded source-linked extraction against a pinned head](docs/experiments.md#does-bounded-research-improve-coverage). Measure plan coverage and script cost.

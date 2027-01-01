@@ -87,7 +87,7 @@ run=$(.bin/flow run "$rev" examples/subject.json local-acp | jq -r .id)
 CHECK_NATIVE_ACP=setup go test -count=1 -run TestNativeReviewSessions ./internal/runtime
 ```
 
-Use `PULL_INTEGRATION=1 go test -race -count=1 ./internal/identity ./internal/review ./internal/runtime ./cmd/server` to exercise the temporary Git and PostgreSQL attribution checks, including a replaced trailer, stale subject and unrelated workflow. The tests never submit a GitHub review. Publishing through the Reviews App, checking all authors in a PR and reconciling GitHub's review decision remain separate work.
+Use `PULL_INTEGRATION=1 go test -race -count=1 ./internal/identity ./internal/review ./internal/runtime ./cmd/server` to exercise the temporary Git and PostgreSQL attribution checks, including a replaced trailer, stale subject and unrelated workflow. The tests never submit a GitHub review. The [loopback Reviews App trial](simulators.md#reviews-app-on-loopback) models publication and reconciliation. Live App publication, verifying all PR authors and reconciling GitHub's own review decision remain open.
 
 ### Who contributed before the tip?
 

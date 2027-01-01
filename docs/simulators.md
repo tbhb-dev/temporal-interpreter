@@ -426,3 +426,43 @@ Run `go test -race -count=3 -v ./internal/runtime -run '^TestReviewBaseChoice$'`
 Three repetitions on Git 2.56.0 reproduced each row, including the logged commit prefixes. All 30 local merges produced tree `0558a3510d…`. Within a pair, main's commit ID changed and the head ID stayed fixed. With tied committer times, the three-dot paths corresponded to main's first parent. Otherwise they corresponded to the later commit. Moving only author dates changed commit IDs without changing the selected paths.
 
 This gives a controlled way to produce both observations from the earlier unpinned trial. It cannot recover the timestamps of a discarded repository. The test requires two bases, one of the candidate path lists and a shared integrated tree. It logs the selection to avoid treating this Git version's behavior as a portable tie-breaking rule.
+
+## Reviews App on loopback
+
+Run [TestReviewsApp](../internal/runtime/reviews_app_test.go) with
+`go test -race -count=3 -v ./internal/runtime -run '^TestReviewsApp$'`.
+Each case starts a disposable Git graph and SimHub server. The GitHub Go client
+posts the pinned head, decision, review key, base and host-formatted reviewer
+trailer. The fixture checks independence against one synthetic builder.
+Preflight and reconciliation require an open pull, both pinned tips and one
+expected merge base from local Git. Pinning the base tip is deliberately
+conservative even when a parallel change leaves the merge base intact.
+
+| Schedule | Stored reviews | Observed conclusion |
+| --- | ---: | --- |
+| Independent approval | 1 | success |
+| Request changes | 1 | failure |
+| Builder reviews own work | 0 | failure |
+| Head moves before preflight | 0 | failure |
+| Base absorbs shared commit, or advances on parallel branch | 0 each | failure |
+| Head moves after preflight and before POST | 1 | failure on original head |
+| POST commits and loses reply | 1 | success after webhook recovers ID and listing confirms approval |
+| Duplicate dismissal arrives before submission, listing frozen | 1 | success then failure |
+| Dismissal dropped, listing fresh | 1 | success then failure |
+| Dismissal dropped, listing frozen | 1 | still success, then failure after sync |
+| Two IDs match the same publication | 2 | failure |
+
+The receiver verifies the fixture signature and checks installation, repository,
+pull, actor, head and exact body. It remembers dismissal by review ID even
+when a delayed submission or old listing says approved. A lost reply needs
+no second POST in this schedule. With both evidence sources stale or missing,
+the next reconciliation cannot detect revocation. Sync explicitly advances the
+listing here. The trial puts no time bound on stale success.
+
+The check endpoint stores one `conclusion` run in memory and exercises create,
+update and readback. The ID map also lives only for the test. This models
+the signal a required check would expose. It leaves App authentication,
+pagination, branch protection, GitHub's review decision, process restart and
+competing check writers outside the fixture. See the separate
+[delayed check trial](durability.md#a-delayed-green-check-after-dismissal)
+for an older success arriving after a newer failure.
