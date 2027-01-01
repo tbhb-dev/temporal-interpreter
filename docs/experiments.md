@@ -998,3 +998,9 @@ Restoring ID 1 before reservation prevented another write. Restoring it during d
 [Commit or roll back the same receipt](fault-campaign.md#race-two-publishers-against-an-uncommitted-restore)
 
 Both writers waited. Commit returned the original approval twice without another write. Rollback preserved the protection of a preexisting pending reservation. With no reservation or with one retry grant, the writers produced one additional approval and a conflict on refresh.
+
+## 2026-12-31 · Both callers can miss the final conflict
+
+[Enumerate 162 restore orders](fault-campaign.md#every-restore-order-after-two-empty-reads)
+
+With two stale readers and one restored publication, 120 schedules created another review. In 24 of these neither caller reported the conflict that SQL eventually retained. A pending reservation without retry permission suppressed every send. The counts describe the finite schedule set only.

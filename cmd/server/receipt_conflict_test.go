@@ -17,6 +17,9 @@ import (
 // Keep the first receipt for audit. Only the union of all observations
 // determines whether a caller can still receive a single review ID.
 func (p *reviewPublisher) mergeReceipts(ctx context.Context, key string, ids []int64) (ir.Result, error) {
+	if p.before != nil {
+		p.before("merge")
+	}
 	var count int
 	var id int64
 	err := p.db.QueryRowContext(ctx, `INSERT INTO publication(intent,receipt,evidence) VALUES($1,COALESCE(($2::bigint[])[1],0),$2)

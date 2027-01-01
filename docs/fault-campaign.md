@@ -492,3 +492,34 @@ Before committing or rolling back, check two distinct blocked backends holding R
 All four schedules repeated five times. The same hidden approval existed throughout. A pending reservation without a grant survived a failed restore and kept both writers from sending. Spending the grant once limited the competing writers to one new write. That single write still duplicated the initial approval.
 
 These are direct adapter calls against one PostgreSQL database. Approval 1 is seeded, so only additional writes appear in the HTTP commit count. The final list contains one plus that count. The test orders the responses deliberately and makes no claim about which publisher normally returns first.
+
+## Every restore order after two empty reads
+
+[ReviewRestoreOrders](../cmd/server/review_orders_test.go) schedules the two real [test publishers](../cmd/server/review_dedup_test.go) at their SQL and HTTP boundaries. The graph and worker are outside this experiment. A simulated approval 1 exists. Both callers finish an empty GET. Exactly one restore supplies ID 1 to the [receipt merge](../cmd/server/receipt_conflict_test.go). No dismissal, new request or list refresh occurs.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewRestoreOrders$'
+```
+
+A and B reserve. Lowercase a and b merge the response or read the existing evidence as one SQL operation. P commits the authorized POST. R restores ID 1.
+
+- Empty index or one retry grant. If R goes first, interleave Aa and Bb in six orders. If A reserves first, interleave Pa, Bb and R in 30 orders. Reverse the writers for another 30.
+- Pending without a grant. Neither writer can send. Interleave Aa, Bb and R in 30 orders.
+
+Each schedule checks the response at each merge against the IDs available by then, both stale GETs, the HTTP commit count, the independent simulator snapshot and the final SQL evidence. Each column counts labeled schedules. These frequencies depend on the chosen boundaries and have no probability interpretation.
+
+| Returns in completion order | Empty | Granted | Pending |
+| --- | ---: | ---: | ---: |
+| posted/1, posted/1 | 6 | 6 | 16 |
+| unresolved/0, posted/1 | 0 | 0 | 8 |
+| unresolved/0, unresolved/0 | 0 | 0 | 6 |
+| posted/2, posted/2 | 6 | 6 | 0 |
+| unresolved/0, posted/2 | 6 | 6 | 0 |
+| posted/1, conflict/0 | 16 | 16 | 0 |
+| posted/2, conflict/0 | 8 | 8 | 0 |
+| unresolved/0, conflict/0 | 8 | 8 | 0 |
+| conflict/0, conflict/0 | 16 | 16 | 0 |
+
+For example, **ARBPba** restores the old ID between reservations. B returns posted/1 before A merges its new response. A then returns conflict/0. In **APaBbR**, both callers return posted/2. Only the later restore records the conflict.
+
+Across the 162 orders, 120 added a second publication. In 24 of those neither caller saw a conflict. The final evidence contained both IDs in all 120. A consumer that reacts only to conflict responses misses these late discoveries. The schedules serialize individual operations. The [open transaction trial](#race-two-publishers-against-an-uncommitted-restore) separately covers blocking and rollback.

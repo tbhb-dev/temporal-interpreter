@@ -28,6 +28,7 @@ type reviewPublisher struct {
 	retainIDs               bool
 	barrier                 chan struct{}
 	readers                 atomic.Int32
+	before                  func(string) // optional scheduler for stale-read interleavings
 }
 
 func (p *reviewPublisher) invoke(_ *runtime.Store, ctx context.Context, _ string, _ ir.Call) (ir.Result, error) {
@@ -100,6 +101,9 @@ func (p *reviewPublisher) publish(ctx context.Context, key string) (ir.Result, e
 	}
 	if id == 0 {
 		if p.reserve {
+			if p.before != nil {
+				p.before("reserve")
+			}
 			// Autocommit before dispatch. A conflicting writer cannot infer absence.
 			row, err := p.db.ExecContext(ctx, `INSERT INTO publication(intent) VALUES($1)
  ON CONFLICT(intent) DO UPDATE SET consumed=NOT $2
@@ -121,6 +125,9 @@ func (p *reviewPublisher) publish(ctx context.Context, key string) (ir.Result, e
 			if p.stopBeforeSend {
 				return ir.Result{}, fmt.Errorf("interrupted after reservation")
 			}
+		}
+		if p.before != nil {
+			p.before("post")
 		}
 		var posted simhub.Review
 		body := fmt.Sprintf(`{"event":"APPROVE","commit_id":%q,"body":%q}`, campaignHead, key)
