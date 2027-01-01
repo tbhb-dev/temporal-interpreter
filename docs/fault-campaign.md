@@ -635,3 +635,24 @@ Each cell shows new writes during recovery, locally recorded IDs immediately aft
 Only the two new writes consumed the grant. In all nine cases the pull refused RecordApproval and the scripted reviewer launch count stayed zero. Binding the retry to R8 prevented changing requests. It did not establish that R8 was still eligible to send. Checking eligibility before every read also delayed discovery of a visible receipt.
 
 Three repetitions used the Go adapter directly with PostgreSQL and SimHub. The observer assumes a complete list after synchronization. An empty read alone cannot establish whether the original writer stopped. No retry expiration or grant revocation was modeled here.
+
+## When can a finding revoke a resend
+
+[ReviewGrantWindow](../cmd/server/review_blocker_test.go) opens and closes F2 without creating a successor. The stored approval is eligible again by the time any POST leaves the publisher. Does a new finding invalidate the old grant even if the finding is subsequently resolved? Compare keeping the grant with clearing an unconsumed retry decision at three points.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=2 -v ./cmd/server -run '^TestReview(GrantWindow|Blocker|Dedup)$'
+```
+
+Start with either an interrupted send or a committed review hidden from reads. Issue one retry grant. Call the ordinary fixture operation, synchronize the forge and call the operation again. Each cell shows the two phases and final review count.
+
+| Finding opens and closes | Interrupted before send | Original review hidden |
+| --- | --- | --- |
+| Before eligibility check, keep grant | posted → posted, 1 | posted → conflict, 2 |
+| Before eligibility check, clear grant | unresolved → unresolved, 0 | unresolved → posted, 1 |
+| After GET, clear grant before reservation | unresolved → unresolved, 0 | unresolved → posted, 1 |
+| After reservation, try to clear before POST | posted → posted, 1 | posted → conflict, 2 |
+
+The last update affected zero rows. The conditional reservation had already consumed the grant. In the middle two rows the retry stopped, a later read recovered the hidden review and the interrupted send remained unresolved. R8.1 remained approved in every case. No reviewer ran. The same eligibility at both ends of this interval cannot reveal the intervening finding.
+
+These are scheduled cuts between statements. The fixture assumes the finding need not trigger a new review. It changes the grant in a separate statement, so this is no proof of atomic revocation under concurrent edits. It demonstrates the difference between stopping a reservation and recalling a send already admitted.

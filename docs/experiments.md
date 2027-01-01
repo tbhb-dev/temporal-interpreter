@@ -1052,3 +1052,9 @@ Hiding the failed job before claim left a review objection but no delivery propo
 [Open a finding after the resend grant](fault-campaign.md#a-new-finding-after-the-resend-grant)
 
 Binding the old intent with a live retry grant let the publisher send a first approval or a duplicate while Pull refused to record approval. Checking the current request first also prevented receipt discovery. A read-only pass recovered visible evidence and spent no grant.
+
+## 2026-12-31 · The resend grant outlived a finding
+
+[Close a finding before dispatch and vary revocation timing](fault-campaign.md#when-can-a-finding-revoke-a-resend)
+
+Clearing an unconsumed grant after the retry GET stopped a duplicate. Doing so after reservation affected zero rows even before the POST. Withdrawing the grant also left an interrupted first send unresolved when no review existed.
