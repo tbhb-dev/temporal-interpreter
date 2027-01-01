@@ -767,3 +767,16 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^Test
 The production query always starts at the oldest row. Repeating that page cannot reach the newer start while all 100 earlier timestamps remain unchanged. The control limits each pass to eight attempts to model a deadline. It advances past the last attempted row even though the query fetched up to 100. It leaves dirty records eligible for another round. A cursor that only moves forward misses work that becomes visible behind it.
 
 These are bounded schedules, with an in-memory cursor and no concurrent sweepers or restart. No latency threshold was measured. The trial demonstrates a possible backlog when redelivery succeeds but progress stalls. It does not show normally running Question workers leaving all 100 records dirty.
+
+## A late wake changed the next offer
+
+With Compose up, run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestLateQuestion$'`. [TestLateQuestion](../cmd/server/late_question_test.go) takes the [earlier store experiment](#which-prior-answer-gets-offered) through SignalWithStart and a real worker. Both Questions already have a submitted answer. Complete old, then new. The extra attempt to wake old either reads the row after completion or reads it before either run and reaches Temporal after both finish. A third matching Question calls FindAnswers.
+
+| Extra attempt | Completed Temporal runs for old | Old answer version / wake rows | FindAnswers selected | By wake insertion |
+| --- | ---: | --- | --- | --- |
+| Fresh scan | 1 | 1 / 1 | new | new |
+| Delayed signal | 2 | 1 / 1 | old | new |
+
+All five repetitions agreed. The delayed call passed the dirty check before settlement and restarted the completed workflow. Its fresh read updated the row even though the answer stayed the same. Both schedules ended clean. Counting business wakes alone misses the changed recommendation.
+
+The disposable schema adds a sequence to question_wakes. The comparison ranks only eligible current versions in this single matching pair. Their acceptances were serialized here. A sequence records allocation order, so this control leaves concurrent commit order open.

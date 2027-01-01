@@ -717,3 +717,9 @@ The owner completed and Temporal terminated its delivery child. Both a late comm
 [Exercise recovery behind a full page of dirty Questions](durability.md#can-an-older-backlog-hide-a-committed-start)
 
 Repeated scans selected the same 100 Questions. A timestamp-only cursor skipped 92 tied rows after eight attempts. Including run ID reached every original row and completed the new workflow. A late older row waited for the scan to wrap.
+
+## 2026-12-31 · A second run changed a recommendation
+
+[Delay a Question wake past completion](durability.md#a-late-wake-changed-the-next-offer)
+
+The older answer won the next lookup after a late signal. Its version and wake count both stayed at one. Ordering the matching versions by wake insertion kept the newer answer in five paired runs.
