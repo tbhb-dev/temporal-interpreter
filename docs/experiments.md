@@ -1632,3 +1632,9 @@ With one stored launch and three workflow completions in every case, SimLLM saw 
 [Apply one HCL deadline change to five equivalent definitions](../authoring/locations/README.md#does-an-unmapped-deadline-need-an-insertion)
 
 The host applied its default for both omission and explicit null. Only omission permitted insertion. Consulting the current syntax let the editor replace null and avoid a second assignment.
+
+## 2026-12-31 · What does clearing the deadline mean?
+
+[Supply an absent value to retry](../authoring/README.md#clearing-the-short-deadline)
+
+Four fixtures refused to export. JSON preserved null and the workflow checker reported the deadline. The HCL host expanded the five-minute wait to 30 minutes with no issue.

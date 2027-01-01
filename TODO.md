@@ -10,6 +10,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Trace an expanded route to its authoring source](authoring/locations/README.md) and test partial parses, imports, defaults, generated steps, Unicode and stale revisions.
 - [x] [Check navigation while editing a deadline](authoring/locations/README.md#can-i-still-jump-to-the-expiry-target) with inline and multiline waits.
 - [x] [Distinguish an omitted HCL deadline from explicit null](authoring/locations/README.md#does-an-unmapped-deadline-need-an-insertion) when applying a source edit.
+- [x] [Clear the short deadline in all six fixtures](authoring/README.md#clearing-the-short-deadline) and compare expansion with workflow checks.
 - [x] [Compare two fixes sharing a CUE literal](authoring/locations/README.md#two-suggested-fixes-at-the-same-location) and add a third generated wait.
 - [x] [Apply corrections at each CUE contributor](authoring/locations/README.md#can-the-editor-fix-just-the-primary-location) and compare fixed and default imports producing identical trees.
 - [x] [Move the Pkl and Dhall waits into local imports](authoring/locations/README.md#which-policy-did-the-go-binding-read) and vary the working directory and evaluator lifetime.

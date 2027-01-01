@@ -277,3 +277,18 @@ The [compiler control](../internal/ir/wait_minutes_test.go) deliberately multipl
 | 4,611,686,018,427,387,909 | 300 accepted | 300 accepted |
 
 The large inputs are five more than two to the power of 30 or 62. Multiplying by 60 discards the high term at the corresponding width. Jsonnet already rounded the last literal down by five during export. The other five exporters preserved it on the 64-bit test host. Check the original integer against the target range before narrowing or multiplying. Once the compiler receives 300 seconds it has no evidence of the original edit.
+
+## Clearing the short deadline
+
+[Replace retry's five with null](null_test.go) in each fixture. Dhall uses `None Natural` to express absence. The control is the same two waits and workflow checker. From this directory with the pinned executables on PATH, run `AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^TestNullDeadline$'`.
+
+| Source | Observed result | Where to look |
+| --- | --- | --- |
+| JSON | Preserved null. Decoding into a fresh Go integer left zero, failing positivity | Shared checker at `steps.retry.withinMinutes` |
+| CUE | Rejected both alternatives in the deadline constraint | Assignment at waits.cue:18:37 plus the declaration and inherited values |
+| Jsonnet | Failed the positive minute assertion while rendering retry | waits.jsonnet:2:3–109 in the helper, with retry in the field stack |
+| HCL | Expanded to 30. The checker accepted both waits | [Explicit null in the original block](locations/README.md#does-an-unmapped-deadline-need-an-insertion) |
+| Pkl | Rejected null for Int | Type on line 8 and assignment on line 18 |
+| Dhall | Rejected an optional argument to a function expecting Natural | Application at line 16, column 17 |
+
+The HCL adapter lengthened the wait sixfold. A checker seeing only its output cannot distinguish that edit from a request for 30 minutes. The behavior follows from this host's optional pointer and fallback. A host wishing to distinguish omission from an explicit request to clear the value can inspect the attribute before applying the fallback. For JSON the checker reports the deadline path but loses the distinction between null and a literal zero.
