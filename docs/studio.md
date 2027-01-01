@@ -286,3 +286,17 @@ Apply migration 010 through normal server startup. Open the run inspector, then 
 * A repair in publishing, or a blocked or superseded delivery with a candidate commit, needs a branch and CI check. The commit is recorded before dispatch. It does not establish that the remote ref advanced. These are repair pushes. The simulated Reviews App uses separate fixture storage.
 
 [Answer settlement](../internal/question/store.go) updates the delivery inside the transaction recording the decision. [TestQuestionReceipt](../cmd/server/question_receipt_test.go) compares the run API with a separate trigger, reverses two identical answers, rolls back a decision and replays its token. Run `DURABILITY_INTEGRATION=1 go test -race -count=1 ./cmd/server -run '^TestQuestionReceipt$'` with Compose and `node --test web/test/recovery.test.mjs`.
+
+## Recovering a review after worker loss
+
+The [browser trial](../web/test/publication.cjs) runs inside the [reserved crash schedule](durability.md#a-worker-exits-before-saving-the-review-id). With local Compose running, start Vite from web with `pnpm dev --port 5198`. In another terminal at the repository root, with Chrome installed and Playwright resolvable by Node (for example via NODE_PATH), run
+
+```sh
+DURABILITY_INTEGRATION=1 STUDIO_PUBLICATION=1 go test -race -count=1 -v ./cmd/server -run '^TestPublicationCrash$/^reserved$'
+```
+
+After both workflows complete unresolved, the run inspector displays the publication intent and recorded IDs. A synthetic rejected-request control displays failure with no action. Reloading the real crashed run shows an unconfirmed publication. **Check again without posting** makes a listing request. With frozen reads the panel still says unconfirmed and explains that no matching review was visible. After simulator sync, the same button records ID 1 and disappears. Replaying the command and reloading preserves one ID. A mismatched intent receives 409 before consulting the forge.
+
+The [test adapter](../cmd/server/publication_studio_test.go) augments the real run detail with the one publication in the disposable database. It matches the fixed pull, actor, head and intent and merges IDs without invoking the dispatcher. Two clicks and a replay issued three GETs and zero writes to SimHub. The browser test checked the panel fit at 1440 × 960. The rejection control checks wording and available actions only. No user study was conducted.
+
+The ordinary API does not serve this fixture table or enable the action. The adapter holds the last lookup flag in memory. IDs persist in PostgreSQL. A receipt confirms publication only. It says nothing about [current approval](durability.md#how-long-can-dismissal-stay-green), and a missing receipt cannot establish failure.

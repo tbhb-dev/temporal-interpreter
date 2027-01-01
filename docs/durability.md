@@ -1440,3 +1440,39 @@ All five repeats per case retained two readable objects, including an unreferenc
 An early R event entered the history without becoming current. When the owner changed, the duplicate insert returned no row to drive the summary update. The promotion control instead looked up the selected execution, step and phase and required the stored JSON to match before projecting that event inside the switch transaction.
 
 The subscriber comparison uses the final database owner. A delayed L notification could still arrive last, and a missing R notification stayed missing on redelivery. A reader can use any hint to refetch the current state. If all hints are lost, this test provides no recovery mechanism. The ownership choice is scripted and the notification omission is deliberate. No application schema or worker changed.
+
+## A worker exits before saving the review ID
+
+With local Compose running, use
+`DURABILITY_INTEGRATION=1 go test -race -count=1 -v ./cmd/server -run '^Test(PublicationCrash|ReviewDedup)$'`.
+[The supervisor](../cmd/server/publication_crash_test.go) starts a real Temporal workflow on a disposable queue. The child exits with code 71 inside PostReview after decoding SimHub's successful response and before merging its ID into PostgreSQL. The parent checks for one review at the destination, zero saved IDs and the original stored approval with zero reviewer launches. A fresh worker takes over the same queue. SimHub, Temporal and PostgreSQL survive.
+
+| Listing at restart | Guard and later evidence | Reviews | Completed runs | First results | Final evidence |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Fresh | Reservation | 1 | 1 | 11.08 s | 11.08 s |
+| Frozen | Two writers without reservation, then sync | 3 | 3 | 11.45 s | 11.73 s |
+| Frozen | Two writers sharing reservation, then sync | 1 | 3 | 12.03 s | 12.86 s |
+| Frozen | Reservation, then signed submission processed twice | 1 | 2 | 11.10 s | 11.28 s |
+
+These are single local wall-clock observations from detecting child exit. First results include the competitor where present. The activity has a ten-second start-to-close timeout and two attempts. Final evidence includes the follow-up workflow where applicable. The harness releases evidence immediately after the first results. Real visibility delay could be indefinite.
+
+In each race the second workflow starts once the original activity has been redelivered. Both read the frozen empty list before either proceeds. Starting the competitor immediately after exit in a preliminary run exhausted its first activity timeout at the barrier, adding an unintended retry. The revised schedule removes that dependency.
+
+Both guarded writers finish unresolved. With no reservation both POST, then the fresh list exposes three IDs and a conflict. In the delayed case the matching webhook alone supplies the ID while reads remain frozen. The fixture uses lowercase `approved` in submissions and uppercase `APPROVED` in listings. A reservation survives this worker loss but cannot prove a POST happened. The earlier pre-send interruption control still leaves zero writes. This trial holds the subject fixed and shares a single database. It does not cover loss of the reservation itself or a writer bypassing it.
+
+## How long can dismissal stay green?
+
+Run `go test -race -count=1 -v ./cmd/server -run '^TestCheckFreshness$'`.
+[This model](../cmd/server/check_freshness_test.go) samples SimHub truth for the scoring oracle once per virtual second over [0, 60). An approval starts green at 0. Dismissal, when present, occurs at 1. A delivered event arrives at 3. Listings are frozen until 26 or through the whole window. Polls run every five seconds starting at 0. A ten-second expiry is enforced by the consumer.
+
+| Incorrect seconds | Event only | Poll | Renew on every poll | Expire once | Event + poll + verified freshness |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dismissed, event delivered | 2 | 29 | 29 | 9 | 2 |
+| Dismissed, event lost | 59 | 29 | 29 | 9 | 9 |
+| Dismissed, event lost, frozen throughout | 59 | 59 | 59 | 9 | 9 |
+| Still valid | 0 | 0 | 0 | 50 | 20 |
+| Still valid, frozen throughout | 0 | 0 | 0 | 50 | 50 |
+
+The first three rows count stale success. The last two count blocked valid approvals. A 59-second result is censored at the end of the window. Renewing a lease on every successful HTTP response kept a stale approval alive exactly as long as polling alone. A fixed deadline limits that exposure but also blocks good work.
+
+The last column remembers a delivered dismissal and renews only after the scheduler knows the listing is current. That knowledge is an optimistic assumption. Identical responses from a frozen and a current replica offer no such proof. The experiment assumes a consumer that can expire the decision without another successful write. It establishes no GitHub expiry guarantee. Delayed competing check writes are a [separate failure](#a-delayed-green-check-after-dismissal).

@@ -34,3 +34,13 @@ test("a wait needs a matching latest trace", () => {
     );
   }
 });
+
+test("missing evidence cannot establish failure or grant a retry", async () => {
+  const { publicationLabel } = await import("../src/recovery.ts");
+  assert.equal(publicationLabel({ ids: [] }), "Publication unconfirmed");
+  assert.match(publicationLabel({ ids: [], checked: true }), /unconfirmed/);
+  assert.match(publicationLabel({ ids: [], rejected: true }), /failed/);
+  assert.match(publicationLabel({ ids: ["1"] }), /published/);
+  assert.match(publicationLabel({ ids: ["1", "2"] }), /Conflicting/);
+  assert.match(publicationLabel({ ids: ["1"], rejected: true }), /Conflicting/);
+});

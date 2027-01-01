@@ -46,3 +46,20 @@ export function recordedWait(
     return "Wait state disagrees with the latest trace";
   return kind + " · " + last.call.id + " · step " + last.call.step;
 }
+
+export type Publication = {
+  intent: string;
+  ids: string[];
+  rejected?: boolean;
+  checked?: boolean;
+};
+
+export function publicationLabel(p: Publication) {
+  if (p.ids.length > 1 || (p.rejected && p.ids.length))
+    return "Conflicting publication evidence";
+  if (p.ids.length) return "Review published";
+  if (p.rejected) return "Publication failed · request rejected";
+  return p.checked
+    ? "Publication unconfirmed · no matching review visible"
+    : "Publication unconfirmed";
+}

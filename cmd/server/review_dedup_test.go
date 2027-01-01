@@ -332,10 +332,19 @@ func seedPublication(l *lab, stored bool) {
 
 func startPublication(l *lab, op runtime.Operation, stored bool) func() client.WorkflowRun {
 	seedPublication(l, stored)
+	registerPublisher(l, op)
+	starts := publicationRuns(l)
+	l.start()
+	return starts
+}
+
+func registerPublisher(l *lab, op runtime.Operation) {
 	types := ir.Types{"Key": {Record: ir.Fields{"id": "string"}}, "State": {Record: ir.Fields{"phase": "string", "review": "int"}}}
 	l.register("PostReview", types, "Key", ir.ExternalEffect, op)
+}
+
+func publicationRuns(l *lab) func() client.WorkflowRun {
 	graph, rev, _ := l.prepareGraph("post-review", l.queue)
-	l.start()
 	runs := 0
 	return func() client.WorkflowRun {
 		runs++

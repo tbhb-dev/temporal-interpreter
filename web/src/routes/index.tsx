@@ -45,7 +45,13 @@ import ask from "../../../examples/ask.json";
 import parallel from "../../../examples/parallel.json";
 import loop2 from "../../../examples/fix-loop.v2.json";
 import { EdgeInspector } from "../edge";
-import { recordedWait, receiptLabel, type Receipt } from "../recovery";
+import {
+  recordedWait,
+  receiptLabel,
+  publicationLabel,
+  type Publication,
+  type Receipt,
+} from "../recovery";
 import { QuestionPanel, type QuestionRecord } from "../question";
 import {
   Graph,
@@ -125,6 +131,7 @@ function AgentSessions({ sessions }: { sessions: AgentSession[] }) {
 }
 
 type Run = {
+  publication?: Publication;
   receipts?: Receipt[] | null;
   agents?: AgentSession[] | null;
   pull?: {
@@ -1197,6 +1204,35 @@ function Studio() {
                           revision before acting.
                         </p>
                       )}
+                    {active?.publication && (
+                      <section className="recovery">
+                        <strong role="status">
+                          {publicationLabel(active.publication)}
+                        </strong>
+                        <p>Simulated review · {active.publication.intent}</p>
+                        <p>
+                          Review IDs ·{" "}
+                          {active.publication.ids.join(", ") || "None recorded"}
+                        </p>
+                        <small>
+                          Publication evidence only. Approval may have changed.
+                        </small>
+                        {!active.publication.rejected &&
+                          active.publication.ids.length === 0 && (
+                            <Button
+                              size="1"
+                              variant="soft"
+                              onClick={() =>
+                                command("reconcile", {
+                                  intent: active.publication!.intent,
+                                })
+                              }
+                            >
+                              Check again without posting
+                            </Button>
+                          )}
+                      </section>
+                    )}
                     {active?.receipts?.length ? (
                       <details className="recovery" open>
                         <summary>

@@ -1681,3 +1681,15 @@ The benefit comes with more abstentions. The planner can enumerate all hits befo
 All twelve [Reviews App schedules](simulators.md#reviews-app-on-loopback) reproduced three times under the race detector. Count committed reviews separately from check results. A push between preflight and POST left one stale review and a failed check. A lost reply left one review whose ID the signed submission recovered before listing. Two matching IDs failed the check.
 
 A remembered dismissal survived reordered delivery and a frozen listing. A fresh listing recovered a dropped dismissal. Drop the dismissal and freeze the listing together and reconciliation writes success again until the listing catches up. A check consumer needs a freshness policy if that interval matters. This was a loopback experiment with synthetic identities and in-memory check state. No live review was submitted.
+
+## 2027-01-01 · Crash after POST, before recording the review
+
+[Exit a worker after decoding the destination's response](durability.md#a-worker-exits-before-saving-the-review-id). One approved verdict survived all four exits. When two writers observed an empty frozen listing after restart, unguarded publication produced three reviews. Sharing a durable reservation produced one. Both schedules completed three workflows including reconciliation. The original approval required zero new reviewer launches. Count the IDs at the destination separately from successful workflow completions.
+
+## 2027-01-01 · Check expiry under frozen reads
+
+[Five policies over five virtual schedules](durability.md#how-long-can-dismissal-stay-green) exposed a distinction between recent reads and recent evidence. A five-second poll renewed a ten-second lease indefinitely against a frozen list. In a 60-second window with dismissal at second one and no event, this allowed 59 seconds of stale success. A deadline anchored to the original approval reduced that to nine but blocked a valid approval for 50 seconds without fresh evidence. Early invalidation helped only when the event arrived.
+
+## 2027-01-01 · Recovering a publication from Studio
+
+[Chrome drove the run inspector](studio.md#recovering-a-review-after-worker-loss) after a real worker exit. A frozen listing left publication unconfirmed. After sync, the next lookup recorded the original review ID. Two clicks and one replay made three forge GETs and no additional POST. A stale intent failed before lookup. The disposable adapter used real run data and simulated forge state. Explicit rejection was a separate UI control.
