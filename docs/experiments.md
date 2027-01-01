@@ -681,3 +681,9 @@ A lease expecting A blocked B and a deleted branch. It accepted A after a rewind
 [Retry after losing a push result](afakt-pull.md#can-a-receipt-ref-prevent-a-second-push)
 
 Rewind C to A while preserving the receipt. Repeating the same atomic push moved the branch back to C. A different proposed receipt at the same name forced a conflict. Deleting the receipt removed that protection. When another writer had already installed C, the retry could create the receipt without changing the branch.
+
+## 2026-12-31 · The same CI job could link to zero, one or two repairs
+
+[Reorder delivery finalization and CI observations](afakt-pull.md#which-publication-does-a-ci-job-confirm)
+
+Finalizing an uncertain push first could leave the matching job in the inbox without a CI receipt. Job first produced ci_success even after an uncertain finalizer. With two publishing generations naming the same candidate, one job supplied both receipts. Commit evidence alone could not identify a particular push.

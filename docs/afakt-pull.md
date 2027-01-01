@@ -287,3 +287,31 @@ Run `go test -race -count=3 -v ./internal/runtime -run '^TestRepairLease$/^recei
 The third row moved the branch twice across the two pushes. Proposing S again left Git with no change to send for the receipt. The absent-ref lease did not block the branch update. Proposing T forced the receipt to participate and rejected the pair. A reader that sees an existing receipt can stop and investigate a later rewind instead of attempting to restore the branch.
 
 Deleting the receipt erased the difference between a dropped push and an applied push followed by a rewind. In the last row the retry installed a receipt without moving the branch. A receipt alone could not attribute that transition to the publisher. These are local Git experiments with serialized interventions and discarded outcomes. They do not implement a recovery policy or simulate an interrupted Git transport.
+
+## Which publication does a CI job confirm?
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=5 -v ./cmd/server -run '^TestFinishOrder$'` with Compose. [The fixture](../cmd/server/finish_order_test.go) seeds a prepared repair on A and a publishing record naming candidate C. Exercise the actual [inbox transaction](../internal/pull/inbox.go) and [delivery finalizer](../internal/runtime/delivery.go) in a disposable schema. Use normalized observations directly. No worker, real push, provider or signed webhook is involved.
+
+Push observes open head C. Job sees the same snapshot and a successful required slugify job on C. Ack finalizes without error. Lost finalizes with a publication-unconfirmed reason. The job alone can advance the observed head if no push notification arrives.
+
+| Order | Final delivery | CI job linked | Operator Question |
+| --- | --- | --- | --- |
+| Ack, push, job | ci_success | Yes | None |
+| Push, ack, job | ci_success | Yes | None |
+| Push, job, ack | ci_success | Yes | None |
+| Lost, push, job | blocked | No | Withdrawal requested |
+| Push, lost, job | superseded | No | None |
+| Push, job, lost | ci_success | Yes | None |
+| Lost, push, repeat lost, job | superseded | No | Withdrawal requested |
+| Lost, job | blocked | No | Withdrawal requested |
+| Job, lost | ci_success | Yes | None |
+
+All nine finished with the same open head, one JobCompleted inbox entry and no attached Question. The withdrawal rows retain a Question with its drop flag set. The worker has yet to process the withdrawal. A second EndDelivery after a head change reclassified the same error from blocked to superseded.
+
+The job transaction considers publishing and published rows. It skips blocked and superseded rows. A CI receipt obtained first survives either finalizer result. For diagnosis, report the attempted publication, observed commit and matching CI evidence separately. Missing linkage can coexist with a successful job in the inbox.
+
+### One job on two generations
+
+Advance A → C → A with distinct push observations. Seed another publishing record at generation three. Observe the same job on C, now the open head again. If both repairs named C, both acquired ci_success with the same job ID. If the second named D, only the first acquired the receipt and the second remained publishing. The predicate matches owner and candidate commit across generations.
+
+That is useful evidence about the tested commit. It cannot identify the writer that put C on the branch. The fixture explicitly supplies both publishing rows and does not show that normal builders regenerate an identical commit, or that any decision used a stale receipt.
