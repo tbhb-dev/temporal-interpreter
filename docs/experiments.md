@@ -831,3 +831,9 @@ The operator answered changes. The Review kept its uncounted agent approval and 
 [Vary one synthetic input across six authoring adapters](../authoring/README.md#can-the-environment-change-a-deadline)
 
 All unedited sources retained the control tree. With explicit environment reads, Pkl and Dhall changed the retry deadline while passing the workflow checks. Restricting Pkl resources and normalizing Dhall before conversion preserved the original tree and rejected those inputs.
+
+## 2026-12-31 · A rounded value passed the authoring comparison
+
+[Probe numeric spelling and integer precision in six exporters](../authoring/README.md#when-a-tree-comparison-hides-a-changed-integer)
+
+Default Go decoding hid a one-unit change above the v2 integer limit. Preserving number tokens detected the difference and kept all prior two-wait comparisons passing. HCL and Jsonnet also normalized 5.0 and 5e0 to 5.

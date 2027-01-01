@@ -107,6 +107,18 @@ func read(t *testing.T, file string) string {
 	return string(b)
 }
 
+// Preserve JSON number tokens while ignoring whitespace and object order.
+func exactTree(t *testing.T, raw []byte) any {
+	t.Helper()
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var tree any
+	if err := d.Decode(&tree); err != nil || !json.Valid(raw) {
+		t.Fatal("invalid JSON tree", err)
+	}
+	return tree
+}
+
 func TestWaits(t *testing.T) {
 	var edits map[string]map[string][2]string
 	if err := json.Unmarshal([]byte(read(t, "edits.json")), &edits); err != nil {
@@ -152,10 +164,7 @@ func TestWaits(t *testing.T) {
 				if err != nil {
 					t.Fatal(lang, err)
 				}
-				var tree any
-				if err := json.Unmarshal(raw, &tree); err != nil {
-					t.Fatal(lang, err)
-				}
+				tree := exactTree(t, raw)
 				if lang == "json" {
 					control = tree
 				} else if !reflect.DeepEqual(control, tree) {
@@ -211,8 +220,7 @@ func TestIndependentDeadline(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var got, want any
-		if json.Unmarshal(raw, &got) != nil || json.Unmarshal([]byte(control), &want) != nil || !reflect.DeepEqual(got, want) {
+		if !reflect.DeepEqual(exactTree(t, raw), exactTree(t, []byte(control))) {
 			t.Fatal(lang, string(raw))
 		}
 	}
@@ -256,8 +264,7 @@ func TestSourceMistakes(t *testing.T) {
 				err = decodeErr
 				if err == nil && len(issues) == 0 {
 					stage = "silent"
-					var got, want any
-					if json.Unmarshal(raw, &got) != nil || json.Unmarshal([]byte(read(t, "waits.json")), &want) != nil || !reflect.DeepEqual(got, want) {
+					if !reflect.DeepEqual(exactTree(t, raw), exactTree(t, []byte(read(t, "waits.json")))) {
 						t.Fatal("unexpected tree")
 					}
 				}

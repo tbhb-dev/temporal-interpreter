@@ -12,6 +12,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Contrast workflow-specific HCL blocks and source ranges](authoring/README.md#what-workflow-specific-blocks-buy) with the same control.
 - [x] [Run Pkl and Dhall against the same waits](authoring/README.md#two-external-evaluators) and check exported diagnostics.
 - [x] [Vary an ambient deadline in six source formats](authoring/README.md#can-the-environment-change-a-deadline) and check restricted evaluation of the external fixtures.
+- [x] [Check exact numeric tokens across six exporters](authoring/README.md#when-a-tree-comparison-hides-a-changed-integer) and preserve the original floating-point comparison as a control.
 
 ### First
 

@@ -88,8 +88,7 @@ func TestBlockDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	control := strings.Replace(read(t, "waits.json"), "Minutes\": 30", "Minutes\": 20", 1)
-	var got, want any
-	if json.Unmarshal(raw, &got) != nil || json.Unmarshal([]byte(control), &want) != nil || !reflect.DeepEqual(got, want) {
+	if !reflect.DeepEqual(exactTree(t, raw), exactTree(t, []byte(control))) {
 		t.Fatal(string(raw))
 	}
 }

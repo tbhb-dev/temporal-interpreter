@@ -1,7 +1,6 @@
 package authoring
 
 import (
-	"encoding/json"
 	"os"
 	"os/exec"
 	"reflect"
@@ -68,8 +67,7 @@ func TestAmbientDeadline(t *testing.T) {
 						want = minutes
 					}
 					control := strings.Replace(read(t, "waits.json"), `"withinMinutes": 5`, `"withinMinutes": `+want, 1)
-					var a, b any
-					if json.Unmarshal(raw, &a) != nil || json.Unmarshal([]byte(control), &b) != nil || !reflect.DeepEqual(a, b) {
+					if !reflect.DeepEqual(exactTree(t, raw), exactTree(t, []byte(control))) {
 						t.Fatal(string(raw), control)
 					}
 					t.Logf("env=%s edited=%t retry=%s", minutes, source == edited, want)
@@ -114,8 +112,7 @@ func TestRestrictAmbientDeadline(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				var a, b any
-				if json.Unmarshal(raw, &a) != nil || json.Unmarshal([]byte(read(t, "waits.json")), &b) != nil || !reflect.DeepEqual(a, b) {
+				if !reflect.DeepEqual(exactTree(t, raw), exactTree(t, []byte(read(t, "waits.json")))) {
 					t.Fatal(string(raw))
 				}
 			}

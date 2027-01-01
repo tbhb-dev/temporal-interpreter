@@ -142,3 +142,20 @@ AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^Test(Res
 ```
 
 This is a test of one declared synthetic variable, with the host environment otherwise intact. It does not establish general isolation, cover every module import or demonstrate reproducibility under an empty environment. No arbitrary author input was evaluated.
+
+## When a tree comparison hides a changed integer
+
+[The number trial](numbers_test.go) replaces only the literal 5 at the retry deadline. Run `AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^TestDeadlineNumbers$' .` with the pinned tools. This is an encoding stress test. Nobody schedules these durations.
+
+| Source | 5.0 and 5e0 | 9007199254740993 |
+| --- | --- | --- |
+| JSON | Preserved spelling, typed int decode failed | Preserved |
+| CUE | Rejected at export | Preserved |
+| Jsonnet | Exported 5 | Exported 9007199254740992 |
+| HCL adapter | Exported 5 | Preserved |
+| Pkl | Rejected at export | Preserved |
+| Dhall | Rejected at export | Preserved |
+
+All six preserved 5, 9007199254740991 and 9007199254740992 as written. Decoding both trees into Go any with default JSON settings converted numbers to float64. That comparison returned equal even for the changed Jsonnet integer. The [shared test comparison](waits_test.go) now uses UseNumber to preserve token spelling while ignoring whitespace and object order. All earlier two-wait examples still passed. The stress test retains the old comparison to demonstrate the difference.
+
+The narrow authoring check accepts positive values fitting the host int on this 64-bit machine. The [v2 integer validator](../internal/ir/types.go) limits magnitude to 9007199254740991 and requires integer spelling. Both sides of the one-unit change are outside that range. This shows why to check both the concrete export and the destination type. It does not establish a runtime scheduling error.
