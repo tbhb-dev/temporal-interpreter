@@ -356,3 +356,25 @@ Identical replay stopped at delivery deduplication. A new delivery reached the f
 The final three schedules wrap lookup with one extra read on a mismatch. Refreshing the head alone let a dismissed objection through. The [independent review check](../cmd/server/pull_recheck_test.go) ran after routing to measure whether the reason still held. It had no veto in this experiment. A reconciliation path would need to check both the pull and the objection, retain the original observation and distinguish any new decision from replaying the transport.
 
 Repair here means a local prepared reservation. No provider or forge write ran outside the simulator. The dismissal case tests a missing notification and a current review list. A stale list could also hide the dismissal.
+
+## Reconsider an archived review without rewriting it
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReconcileArchivedReview$'`. [This control](../cmd/server/review_reconcile_test.go) begins with review 31 on B archived against stale A. Deliver the missed push after refreshing reads. The owner now knows B at generation 2. Read the original normalized review, the current pull and the matching review ID, commit and state. Observe any intervening push or dismissal. Lock the owner and check generation, head and open state before enqueueing.
+
+When eligible, offer the same check twice under separate fixture delivery IDs with one observation key derived from review ID and generation. These rows model internal reconciliation in the disposable schema. They are separate from the signed delivery. Wake the real owner. Every schedule retained the original archiveStale row. Every admitted pair yielded one new inbox entry and one prepared repair.
+
+| Intervention | Final local head and generation | Remote head | Repairs |
+| --- | --- | --- | ---: |
+| Active objection | B/2 | B | 1 |
+| Dismissed before current read | B/2 | B | 0 |
+| Dismissal hidden from read | B/2 | B | 1 |
+| Dismissed after read | B/2 | B | 1 |
+| Observe push C before enqueue | C/3 | C | 0 |
+| Same push, ignore failed local check | B/4 | C | 1 |
+| Miss push C | B/2 | C | 1 |
+| Observe B → C → B | B/4 | B | 0 |
+| Miss both pushes | B/2 | B | 1 |
+
+The unchecked case sent an old snapshot back through Enqueue and moved the owner away from C. Comparing the local generation stopped that regression and detected an observed round trip even with equal final heads. It could not detect unobserved transitions. The dismissal controls dropped the notification. A final current review list confirmed that two prepared repairs no longer had an active objection.
+
+A check identity makes replay measurable and keeps the original reason visible. It cannot keep the read current through dispatch. This experiment stops at a prepared reservation, uses one page of fixture reviews and does not add a production reconciliation route, model call or publication.

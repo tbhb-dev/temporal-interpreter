@@ -699,3 +699,9 @@ A second dispatcher moved the owner from B/2 back to A/3 while the only inbox ev
 [Replay a signed review after the pull snapshot recovers](afakt-pull.md#a-real-review-behind-a-stale-pull-snapshot)
 
 A second delivery read the right head too late to change the archived observation. Rechecking before intake started one repair. The same intervention started a repair for a dismissed review when its dismissal webhook was lost. A later push alone left the live objection archived.
+
+## 2026-12-31 · A separate review check recovered a missed objection
+
+[Reconsider an archived review with a generation check](afakt-pull.md#reconsider-an-archived-review-without-rewriting-it)
+
+Two submissions of the same check recovered one repair without editing the original archive. Comparing generation and head stopped a known push and a known round trip. A missed push, a hidden dismissal and a dismissal after the read each admitted work on obsolete evidence.
