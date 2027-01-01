@@ -17,6 +17,22 @@ A syntax diagnostic, a source range and an explanation of a computed value answe
 
 This is one deletion per language. Recovery quality can depend on the next delimiter. In particular the presence of a partial root says little about later siblings. Both additional Go bindings matched the JSON control and its two bad destinations. Pkl's zero-minute error pointed to both the class constraint and the assignment in the rendered message. The shared route typo satisfied the language checks and produced no such message.
 
+### Can I still jump to the expiry target?
+
+From `authoring`, run `GOWORK=off GOPROXY=off go test -race -count=2 -v -run '^TestDeadlineRecovery$'` with cached modules. [The recovery matrix](../editor_test.go) edits only the retry deadline. Keep the inline braces or move the assignment to a line of its own between them. Look for the retry declaration and the two following destinations in the current syntax tree. Separately try expansion and, when possible, the shared workflow checks.
+
+| Deadline buffer | CUE inline / multiline | HCL inline / multiline | Expansion |
+| --- | --- | --- | --- |
+| Empty expression | neither / neither | neither / both | Both fail |
+| `5 +` | neither / neither | neither / both | Both fail |
+| `(` | neither / neither | neither / neither | Both fail |
+| `0` | both / both | both / both | CUE rejects zero. HCL expands and the checker flags `steps.retry.withinMinutes` |
+| `5` | both / both | both / both | Both pass |
+
+Both and neither count the later declarations checkRevision and escalate. Retry itself survived in all 20 cases. The HCL probe sliced every recovered destination label by its original byte range and checked the quoted spelling. With multiline HCL, an editor could still locate both destinations after a trailing plus. One opening parenthesis lost both. CUE retained neither destination for any incomplete expression in this fixture.
+
+Missing destinations in a partial parse are weak evidence of a broken route. A previous successful expansion can still help with navigation if the editor keeps its revision visible. These probes reparse complete buffers with CUE 0.18.0 and HCL 2.25.0. They measure no incremental editing latency.
+
 ## Exact ranges after expansion
 
 The ranges below are zero-based UTF-16 line and character pairs, end exclusive, including quotes. Each test puts 💡 earlier on that line. Derive these positions from the original bytes using the format's offsets. A single emoji occupies four UTF-8 bytes and two UTF-16 units. Do not apply the column of the normalized output to the source.

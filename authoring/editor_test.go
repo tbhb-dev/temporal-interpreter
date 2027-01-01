@@ -191,3 +191,93 @@ func TestImportedTemplate(t *testing.T) {
 	}
 	t.Log(err)
 }
+
+// Can an editor still navigate from the shared route to the later target
+// while the user is replacing the shorter deadline?
+func TestDeadlineRecovery(t *testing.T) {
+	for _, lang := range []string{"cue", "hcl"} {
+		for _, layout := range []string{"inline", "lines"} {
+			for _, edit := range []string{"", "5 +", "(", "0", "5"} {
+				t.Run(lang+"/"+layout+"/"+edit, func(t *testing.T) {
+					var names []string
+					var syntax, expanded bool
+					var issues []string
+					var raw []byte
+					var err error
+					src := read(t, "waits."+lang)
+					field := "withinMinutes: "
+					if lang == "hcl" {
+						field = " within_minutes = "
+					}
+					replacement := field + edit
+					if layout == "lines" {
+						replacement = "\n    " + replacement + "\n  "
+					}
+					src = strings.Replace(src, field+"5", replacement, 1)
+					if lang == "cue" {
+						f, e := parser.ParseFile("waits.cue", src, parser.AllErrors)
+						syntax = e == nil
+						if f == nil {
+							t.Fatal(e)
+						}
+						ast.Walk(f, func(n ast.Node) bool {
+							if field, ok := n.(*ast.Field); ok {
+								name, _, _ := ast.LabelName(field.Label)
+								if name == "retry" || name == "checkRevision" || name == "escalate" {
+									names = append(names, name)
+								}
+							}
+							return true
+						}, nil)
+						raw, _, err = export(lang, src)
+					} else {
+						f, d := hclsyntax.ParseConfig([]byte(src), "waits.hcl", hcl.InitialPos)
+						syntax = !d.HasErrors()
+						if f == nil {
+							t.Fatal(d)
+						}
+						for _, b := range f.Body.(*hclsyntax.Body).Blocks {
+							if b.Type == "step" {
+								for i, name := range b.Labels {
+									r := b.LabelRanges[i]
+									if got := src[r.Start.Byte:r.End.Byte]; got != `"`+name+`"` {
+										t.Fatal(name, r, got)
+									}
+									names = append(names, name)
+								}
+							}
+							if b.Type == "waits" {
+								for _, w := range b.Body.Blocks {
+									if w.Type == "wait" && slices.Contains(w.Labels, "retry") {
+										names = append(names, "retry")
+									}
+								}
+							}
+						}
+						raw, _, err = blocks(src)
+					}
+					expanded = err == nil
+					if expanded {
+						issues, err = problems(raw)
+						if err != nil {
+							t.Fatal(err)
+						}
+					}
+					complete := edit == "0" || edit == "5"
+					want := []string{"retry"}
+					if complete || (lang == "hcl" && layout == "lines" && edit != "(") {
+						want = append(want, "checkRevision", "escalate")
+					}
+					var wantIssues []string
+					if lang == "hcl" && edit == "0" {
+						wantIssues = []string{"steps.retry.withinMinutes"}
+					}
+					if !slices.Equal(names, want) || syntax != complete || expanded != (edit == "5" || len(wantIssues) > 0) || !slices.Equal(issues, wantIssues) {
+						t.Errorf("want names=%v syntax=%t issues=%v", want, complete, wantIssues)
+					}
+					t.Logf("%s %s %q names=%v syntax=%t expanded=%t issues=%v", lang, layout, edit, names, syntax, expanded, issues)
+				})
+			}
+		}
+	}
+}

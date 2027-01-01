@@ -1574,3 +1574,9 @@ Each shallow comparison had a unique merge base and agreed with its local merge 
 [Control the two candidate bases independently](simulators.md#which-extra-file-did-git-show)
 
 Across 30 local comparisons, parent order changed the review paths when committer times tied. Moving only author dates left those paths unchanged. Every comparison produced the same integrated tree.
+
+## 2026-12-31 · Navigation during a deadline edit
+
+[Check two destinations after three incomplete expressions](../authoring/locations/README.md#can-i-still-jump-to-the-expiry-target)
+
+The retry declaration survived every edit. Moving the HCL assignment to its own line recovered both later labels and their byte ranges after a missing expression or trailing plus. An opening parenthesis lost both. CUE lost both declarations for all three incomplete expressions.
