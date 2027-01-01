@@ -789,3 +789,9 @@ A fresh reply got 409. The held decline got 200 and rejected the reset run while
 [Change an approval expiry after reset](durability.md#which-update-did-the-reset-run-apply)
 
 The original receipt and both same-ID submissions all said applied. The reset execution stored expiry 11 or 12 depending on reapplication and arrival order. Independent transport IDs exposed which payload conflicted.
+
+## 2026-12-31 · A replayed wake found a replacement payload
+
+[Restore an approval inbox with either record missing](durability.md#what-survives-an-inbox-reset)
+
+The complete SQL pair retained expiry 11. A receipt alone returned applied with no decision. Losing only the receipt made the original submission conflict. Losing both let the original wake apply expiry 12 with no fresh signal.

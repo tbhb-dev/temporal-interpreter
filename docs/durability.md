@@ -868,3 +868,20 @@ The new run receives two submissions with the original command ID and Update ID.
 All three original receipts remained applied. Excluding Updates let the reset run bind the same ID to a different payload. Reapplying restored the original payload, yet the changed submission still received applied. The independent transport IDs exposed the disagreement in either direction. A client collecting only the three applied replies could not tell the histories apart.
 
 This fixture changes one still-valid expiry and checks the final workflow result against the query. There is no external write or shared command ledger. Whether an approval is meant to survive reset remains a policy choice. The original run's receipt describes that execution.
+
+## What survives an inbox reset?
+
+Use `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test(InboxReset|ApprovalInbox|UpdateReset)$'`. [TestInboxReset](../cmd/server/update_reset_test.go) uses the [original SQL inbox transaction](../cmd/server/approval_update_test.go) with the same expiry change as the [Update trial](#which-update-did-the-reset-run-apply). Submit yes with expiry 11, signal its ID and finish, then confirm applied. Vary which PostgreSQL records survive. Submit yes with expiry 12 and reset the completed execution to the task before either signal. Send no new wake or finish. Read the new workflow result, inspect current state and resubmit the original payload.
+
+| Retained after original completion | Submit 12 | Reapplied wake result | Stored expiry | Submit 11 again |
+| --- | --- | --- | --- | --- |
+| Receipt and decision | conflict | applied | 11 | applied |
+| Receipt only | conflict | applied | absent | applied |
+| Decision only | received | conflict | 11 | conflict |
+| Neither | received | applied | 12 | conflict |
+
+With both records intact the original wake found its result and left the decision in place. Retaining just the receipt returned applied without reconstructing the decision. Retaining just the decision caught the conflict at application time, after admission had assigned the inbox key to the changed command. Even the original command then conflicted at admission.
+
+The last row demonstrates a distinct risk of recycling keys. The old signal carried only yes and ended up applying expiry 12 without a new wake for that payload. Replaying a key is safe here only while the lookup still identifies the same command.
+
+The fixture manually removes the inbox row or clears the applied decision to model partial restoration. The normal transaction stores both together. Temporal reset itself did not remove any SQL state. This comparison uses an in-database decision, with no external effect to recover.

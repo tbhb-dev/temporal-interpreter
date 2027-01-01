@@ -207,8 +207,8 @@ func inboxWait(ctx workflow.Context) (string, error) {
 	}
 }
 
-func TestApprovalInbox(t *testing.T) {
-	l := newLab(t)
+func approvalInbox(t *testing.T, l *lab, state approvalWait) (func(approvalCommand) string, func(context.Context, string) (string, error)) {
+	t.Helper()
 	ctx := l.ctx
 	must := func(err error) {
 		t.Helper()
@@ -219,7 +219,6 @@ func TestApprovalInbox(t *testing.T) {
 	l.exec("CREATE TABLE waiting(state jsonb NOT NULL)")
 	l.exec("CREATE TABLE inbox(id text PRIMARY KEY, payload jsonb NOT NULL, result text, deliveries int DEFAULT 0)")
 	encode := func(v any) []byte { b, err := json.Marshal(v); must(err); return b }
-	state := approvalWait{Invocation: "publish", Digest: "A", Generation: 1, Tick: 10}
 	l.exec("INSERT INTO waiting VALUES ($1)", encode(state))
 	submit := func(c approvalCommand) string {
 		var result string
@@ -266,6 +265,20 @@ func TestApprovalInbox(t *testing.T) {
 		}
 		return prior, tx.Commit()
 	}
+	return submit, apply
+}
+
+func TestApprovalInbox(t *testing.T) {
+	l := newLab(t)
+	ctx := l.ctx
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := approvalWait{Invocation: "publish", Digest: "A", Generation: 1, Tick: 10}
+	submit, apply := approvalInbox(t, l, state)
 	run, err := l.temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: l.queue, TaskQueue: l.queue, WorkflowExecutionTimeout: time.Minute}, inboxWait)
 	must(err)
 	wake := func(id string) { must(l.temporal.SignalWorkflow(ctx, l.queue, "", "wake", id)) }
@@ -275,7 +288,9 @@ func TestApprovalInbox(t *testing.T) {
 	}
 	wake(old.ID)
 	state.Digest, state.Generation = "B", 2
-	l.exec("UPDATE waiting SET state=$1", encode(state))
+	rawState, err := json.Marshal(state)
+	must(err)
+	l.exec("UPDATE waiting SET state=$1", rawState)
 	cmd := approvalCommand{"yes", "publish", "B", 2, 11}
 	changed := cmd
 	changed.Digest = "A"
