@@ -1620,3 +1620,9 @@ DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestQueue
 | Rollback | Original combined query | Fresh X | Fresh Y | Second writer created receipt |
 
 After commit the insert respected the competing claim while the fallback SELECT in that statement could not see it. The next statement saw X and A. The update returned the same data immediately after waiting, but changed the receipt's PostgreSQL xmin. In all committed cases B remained. After rollback the second claimant consumed only its chosen item. Three repetitions agreed. This tests one unique key with no intervening deletion or retention policy. No caller treats an empty result as permission to consume.
+
+## 2026-12-31 · One model call and three reviews
+
+[Combine competing writers with a lost POST reply and stale reads](fault-campaign.md#two-publishers-and-a-lost-reply-on-one-request)
+
+With one stored launch and three workflow completions in every case, SimLLM saw one or two calls and SimHub committed one or three reviews. A final scan retaining all IDs distinguished two reported successes hiding three reviews from two unresolved results hiding one.

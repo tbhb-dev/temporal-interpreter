@@ -105,6 +105,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Race two writers for one resend](docs/fault-campaign.md#what-a-spent-retry-proves) and disconnect both POSTs independently before or after commit.
 - [x] [Count generations across verdict rollback](docs/fault-campaign.md#one-recorded-launch-can-hide-two-model-calls) separately from stored launches and published reviews.
 - [x] [Reverse two reviewer saves](docs/fault-campaign.md#two-generations-before-the-first-save), transfer the slot back to its first owner and isolate the publisher’s scripted decision.
+- [x] [Combine two publishers, a frozen list and one lost reply](docs/fault-campaign.md#two-publishers-and-a-lost-reply-on-one-request) while varying generation and publication independently.
 - [x] [Revoke a resend around its reservation](docs/fault-campaign.md#when-can-a-finding-revoke-a-resend) with the same eligible approval before and after a finding.
 - [x] [Reverse same-head review commit order](docs/fault-campaign.md#does-a-higher-review-id-identify-the-current-request) and compare highest ID with current request identity.
 - [x] [Submit opposite verdicts for one review request](docs/fault-campaign.md#what-if-the-same-request-carries-opposite-verdicts) and verify the replayed response as well as the write count.

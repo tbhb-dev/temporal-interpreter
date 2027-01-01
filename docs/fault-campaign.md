@@ -15,6 +15,8 @@ The decisive observation came from [simhub](../simhub/README.md). The adapter ch
 
 Start with the logical request. In this fixture the head can stay fixed while a new finding, plan revision or explicit follow-up changes what the reviewer must consider. Compare the [subject and request fields](#what-counts-as-the-same-review-here) before counting retries. In the R8 → R9 control two reviews were intentional.
 
+[Run the combined trial](#two-publishers-and-a-lost-reply-on-one-request) to see one generation produce three reviews and two generations produce one.
+
 For a single request, track these observations separately. A workflow history alone cannot answer all six questions.
 
 | Question | Evidence to inspect | Observed result |
@@ -874,3 +876,26 @@ Waiting left the same empty verdict and occupied slot whether the provider had r
 Give the separate SimLLM client exactly one reply, changes. Before saving that reply, invoke the combined publisher twice. It stored approved and posted one review with a receipt. Saving changes afterward left approved intact. Save changes first instead and both calls declined, leaving zero reviews and receipts. A caller inspecting Pull before saving saw wait and could defer both invocations until after saving, with the same zero-review outcome. All three schedules showed one model call and one recorded launch for R8.
 
 This is a test adapter boundary. The early approval came from the embedded script. It cannot be attributed to the provider or to a Temporal retry. To measure publication alone, start from an explicit stored verdict and pin the request. The [successor trial](#can-one-retry-publish-the-next-request) shows why checking only the current request can also mislead.
+
+## Two publishers and a lost reply on one request
+
+**One model call can still produce three reviews. One review can still cost two model calls.** [ReviewCombined](../cmd/server/review_combined_test.go) crosses those two controls in the same execution. Run against the local Compose stack.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewCombined$'
+```
+
+Start two Temporal workflows with distinct IDs on the same ready R8.1. Both use the [publication graph](../cmd/server/testdata/post-review.json). Its activity first checks for a verdict. Either let both clients generate before either saves, or hold the Pull lock across the synchronous simulated model call and save. SimLLM returns approved. Both clients reach publication with the verdict already stored.
+
+Freeze SimHub's list before dispatch. Hold each writer after its first GET until both saw an empty list. Commit the first POST but lose its reply. The activity retries once while the list remains empty. Let both workflows finish. Synchronize the list and run a third workflow that retains every matching review ID. Count calls in SimLLM, launches and completions in PostgreSQL, and committed writes and review objects independently in SimHub.
+
+| Generation | Publication | Model calls | Both initial results | Forge commits | After sync |
+| --- | --- | ---: | --- | ---: | --- |
+| Both read before save | Lookup | 2 | posted | 3 | conflict, 3 IDs |
+| Hold Pull lock | Lookup | 1 | posted | 3 | conflict, 3 IDs |
+| Both read before save | Reserve | 2 | unresolved | 1 | posted, 1 ID |
+| Hold Pull lock | Reserve | 1 | unresolved | 1 | posted, 1 ID |
+
+All four schedules left one recorded launch, one stored approval and three completed workflows including reconciliation. There were three frozen GETs, one lost POST reply and one fresh GET. In the lookup rows the two original POSTs and the retry all committed. Both clients reported success. In the reserved rows the second writer and retry found an occupied intent. A single unconfirmed row survived until the third workflow found its review. Reconciliation needed no new generation or POST.
+
+Three repetitions per row. These barriers force overlap. The synchronous simulator inside a transaction is a control for counting calls, with [known rollback limits](#one-recorded-launch-can-hide-two-model-calls). All writers share one database, the reservation survives and the first dispatch reaches the forge. A [stop before dispatch](#where-recovery-stops) can leave the same unresolved result with zero reviews. There is no claim of eventual delivery, live provider cost or real forge behavior.
