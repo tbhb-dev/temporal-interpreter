@@ -1814,3 +1814,9 @@ This models a single writer with an authoritative receipt and in-memory effects 
 [Isolated runner](../ows/README.md) · [All 27 expanded cases](../ows/matrix.md) · [Requirements outside the kit](../ows/requirements.md).
 
 All twelve release features ran unchanged. The SDK test environment and 54 live local Temporal executions reproduced the same matrix. Strict delimiters yielded 17 passes and ten failures. Admitting bare jq in expression fields yielded 27 passes. Both had zero pending and unsupported scenarios. The release schema admitted all definitions. Neither score proves full runtime conformance. The two try scenarios only discriminate a simulated 404 from a 503 filter. Supplemental cases cover raw guards, bound input and actual retry. All service effects are local doubles.
+
+## 2027-01-01 · Replay, rollover and destination evidence
+
+[Six local Temporal fault probes](../ows/durability.md) plus both CTK modes yielded 62 replayed histories. All 60 completed runs reproduced the recorded result including the visit trace. The two runs that continued as new replayed through handoff. The schema check admitted the six supplemental definitions as well as the 27 released ones.
+
+With replacement workers the same listen returned the original answer only when the checkpoint carried the buffered event. Omitting it required a replacement answer. A losing branch wrote after workflow completion. After a simulated lost reply one logical emit produced one write with a fault, two writes with blind retry or one write with keyed retry. Each policy scheduled one activity. The run used local doubles and a graceful worker stop. The behavior of a real destination and an abrupt machine failure remain open.

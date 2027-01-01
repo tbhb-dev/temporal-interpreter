@@ -33,7 +33,7 @@ func (m *machine) effect(task object, input any, vars object, path string) (any,
 	if err != nil {
 		return nil, err
 	}
-	c := call{kind, path, workflow.GetInfo(m.ctx).WorkflowExecution.RunID + fmt.Sprint(len(m.Visits)), workflow.Now(m.ctx).UTC().Format(time.RFC3339Nano), args.(object), input}
+	c := call{kind, path, fmt.Sprintf("%s:%s:%d", workflow.GetInfo(m.ctx).WorkflowExecution.RunID, path, len(m.Visits)), workflow.Now(m.ctx).UTC().Format(time.RFC3339Nano), args.(object), input}
 	var r response
 	if e := workflow.ExecuteActivity(m.ctx, service, c).Get(m.ctx, &r); e != nil {
 		return nil, fault("runtime", 500, e.Error())

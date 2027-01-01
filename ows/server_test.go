@@ -38,6 +38,7 @@ func liveRunner(t *testing.T) func(request) result {
 		if err := r.Get(t.Context(), &got); err != nil {
 			t.Fatal(err)
 		}
+		replayRun(t, c, r.GetID(), r.GetRunID(), &got)
 		return got
 	}
 }

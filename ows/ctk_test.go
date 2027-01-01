@@ -173,12 +173,20 @@ func TestCTK(t *testing.T) {
 	counts := [2]map[string]int{{}, {}}
 	total := 0
 	digest := sha256.New()
+	var sources [][]byte
 	for _, file := range files {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
 		digest.Write(raw)
+		sources = append(sources, raw)
+	}
+	if fmt.Sprintf("%x", digest.Sum(nil)) != "7db8a469c1109057c92c7138c963414408632407255d428648dc71d1e5ca7e33" {
+		t.Fatal("release drift")
+	}
+	for i, file := range files {
+		raw := sources[i]
 		doc, err := gherkin.ParseGherkinDocument(bytes.NewReader(raw), ids.NewId)
 		if err != nil {
 			t.Fatal(err)
@@ -203,8 +211,8 @@ func TestCTK(t *testing.T) {
 	if schema != nil {
 		t.Logf("schema rejected %d/%d", invalid, total)
 	}
-	if total != 27 || fmt.Sprintf("%x", digest.Sum(nil)) != "7db8a469c1109057c92c7138c963414408632407255d428648dc71d1e5ca7e33" {
-		t.Fatal("release drift", total)
+	if total != 27 || invalid != 0 {
+		t.Fatal("release count or schema drift", total, invalid)
 	}
 	for i, name := range []string{"Strict", "Compatibility"} {
 		c := counts[i]

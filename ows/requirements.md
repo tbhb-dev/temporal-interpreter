@@ -4,22 +4,22 @@ Working checklist against the [DSL](https://github.com/open-workflow-specificati
 
 | Area | Evidence or open requirement |
 | --- | --- |
-| Document | Optional pinned draft 2020-12 structural validation of all 27 definitions. Open runtime admission, format enforcement, version negotiation, extensions and catalogs. |
+| Document | Optional pinned draft 2020-12 structural validation of all 27 CTK definitions and six supplemental fixtures. Open runtime admission, format enforcement, version negotiation, extensions and catalogs. |
 | Task if | Supplemental false guard passes raw input with zero attempts. Open validation order for malformed inputs, export and flow interactions. |
 | Input, output, export | Partial filters. Open workflow and task schema enforcement, validation errors, export to context and scoping. |
 | Expressions | jq stream cardinality including late error tested. Delimiters conflict with released cases. Open full jq equivalence, loose mode, descriptor and argument visibility, resource limits. |
 | Call | HTTP and two OpenAPI operations simulated. Open actual protocol adapters, authorization, redirects, async, gRPC, messaging, functions and protocol-specific errors. |
 | Do | Sequential nesting and same-scope jumps exercised. Open nested exit versus workflow end, illegal redirects and lifecycle cancellation. |
-| Emit | Fake event returned. Open broker acceptance, identity uniqueness across branches, redelivery and correlation. |
+| Emit | Fake event returned. A keyed double suppressed a duplicate on SDK retry. Open broker acceptance, identity uniqueness across branches, redelivery and correlation. |
 | For | One array and accumulator. Open while, variable shadowing, empty collections and errors. |
-| Fork | Competing pure branches return one winner. Open general fault ordering, cancellation, settled effects and ordered joins. |
-| Listen | No CTK scenario. Open all, any, one, until, correlation, ordering, foreach and durable event consumption. |
+| Fork | Competing branches return one winner. A losing emit committed after close. Open general fault ordering, cancellation, settled effects and ordered joins. |
+| Listen | No CTK scenario. One type filter and data projection survived forced rollover with a checkpoint. Open all, any, full one semantics, until, correlation, ordering, foreach and durable event consumption. |
 | Raise | Inline error and instance path. Open reusable errors and full runtime error taxonomy. |
 | Run | No CTK scenario. Unsupported by design in this host probe. Container, script, shell and child workflow backends require separate evaluation. |
 | Set | Nested JSON construction tested. Open context and data schema combinations. |
 | Switch | Ordered cases and default handling rely on compatibility in CTK. Open invalid and multiple defaults. |
 | Try | Static filter and named error tested. Supplemental count probe only. Open named policies, duration, delay, backoff, jitter, conditional catches, failure flow. |
-| Wait | No CTK scenario. Open ISO durations and interaction with cancellations, interrupts and deadlines. |
+| Wait | No CTK scenario. One second SDK timer preserves input. Open ISO durations and interaction with cancellations, interrupts and deadlines. |
 | Host | Open workflow and task status transitions, mandatory lifecycle CloudEvents, scheduling and start correlation, timeout interruption, suspension, resumption and cancellation. |
 | Secrets | Open access scope and required authorization faults. No secret provider attached. |
 

@@ -82,9 +82,32 @@ func TestBoundRetry(t *testing.T) {
 		if len(seen) != 2 || seen[0] != `{"petId":1}` || seen[1] != seen[0] || len(r.Visits) != 3 || r.Visits[0].Attempts != 2 {
 			t.Fatal(seen, r)
 		}
-		if failures == 1 && r.Fault != nil || failures == 2 && fmt.Sprint(r.Fault["status"]) != "503" {
+		if failures == 1 && (r.Fault != nil || encoded(r.Output) != `{"id":1,"name":"Milou","status":"available"}`) || failures == 2 && fmt.Sprint(r.Fault["status"]) != "503" {
 			t.Fatal(r)
 		}
 		t.Logf("inputs=%v wrapper attempts=%d fault=%v", seen, r.Visits[0].Attempts, r.Fault)
+	}
+}
+
+const waitDef = header + `  - pause:
+      wait: {seconds: 1}
+`
+
+func TestWait(t *testing.T) {
+	r := runLocal(t, request{Def: decode(t, waitDef).(object), Input: "before"})
+	if r.Fault != nil || r.Output != "before" || len(r.Visits) != 1 || r.Visits[0].Attempts != 1 {
+		t.Fatal(r)
+	}
+}
+
+func TestSupplementalDefinitions(t *testing.T) {
+	s := releaseSchema(t)
+	if s == nil {
+		t.Skip("set OWS_SCHEMA for release validation")
+	}
+	for name, def := range map[string]string{"guard": guarded, "retry": retryDef, "listen": listenDef, "race": raceDef, "emit": emitDef, "wait": waitDef} {
+		if err := s.Validate(decode(t, def)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

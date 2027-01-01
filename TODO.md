@@ -209,6 +209,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 ### Operations
 
 - [x] [Run the Open Workflow 1.1.0 CTK unchanged](ows/README.md) and separate runtime gaps from suite coverage.
+- [x] [Replay Open Workflow runs and count destination effects](ows/durability.md) through worker replacement, rollover, competition and delivery retry.
 - [x] [Separate collection recovery from build attempts](docs/experiments.md#2027-01-01--does-collection-spend-a-build-attempt) across worker replacement.
 - [x] [Change external storage thresholds across rollover and replay](docs/experiments.md#2027-01-01--changing-the-storage-threshold-across-rollover) and remove the objects.
 - [x] [Defer execution arguments](docs/experiments.md#2027-01-01--when-does-an-execution-argument-resolve) across guards and retries with feedback.

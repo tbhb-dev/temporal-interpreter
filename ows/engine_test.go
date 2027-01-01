@@ -13,9 +13,11 @@ import (
 )
 
 type request struct {
-	Def    object
-	Input  any
-	Compat bool
+	Def           object
+	Input         any
+	Compat        bool
+	RetryDelivery bool
+	Resume        *checkpoint
 }
 type visit struct {
 	Path       string
@@ -31,8 +33,10 @@ type result struct {
 	Visits      []visit
 }
 type machine struct {
-	ctx    workflow.Context
-	compat bool
+	ctx     workflow.Context
+	compat  bool
+	pending *checkpoint
+	waiting bool
 	result
 }
 
@@ -123,12 +127,30 @@ func (m *machine) transform(def object, path string, value any, vars object) (an
 }
 
 func interpret(ctx workflow.Context, in request) (result, error) {
-	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 5 * time.Second, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1}})
+	attempts := int32(1)
+	if in.RetryDelivery {
+		attempts = 2
+	}
+	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 10 * time.Second, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: attempts}})
 	mode, _ := field(in.Def, "use.evaluate.mode")
 	m := machine{ctx: ctx, compat: in.Compat || mode == "loose"}
-	data, err := m.transform(in.Def, "input.from", in.Input, nil)
+	if err := workflow.SetQueryHandler(ctx, "waiting", func() (bool, error) { return m.waiting, nil }); err != nil {
+		return result{}, err
+	}
+	var data any
+	var err object
+	if in.Resume == nil {
+		data, err = m.transform(in.Def, "input.from", in.Input, nil)
+	} else {
+		m.result = in.Resume.Trace
+		m.pending = in.Resume
+	}
 	if err == nil {
 		data, err = m.sequence(in.Def["do"].([]any), data, "/do", object{})
+	}
+	if m.pending != nil {
+		in.Resume = m.pending
+		return result{}, workflow.NewContinueAsNewError(ctx, interpret, in)
 	}
 	if err == nil {
 		data, err = m.transform(in.Def, "output.as", data, nil)
@@ -149,16 +171,34 @@ func named(entry any) (string, object) {
 }
 
 func (m *machine) sequence(tasks []any, data any, base string, vars object) (any, object) {
-	for i := 0; i < len(tasks); {
+	i := 0
+	if m.pending != nil {
+		i = m.pending.Index
+	}
+	for i < len(tasks) {
 		name, task := named(tasks[i])
 		path := fmt.Sprintf("%s/%d/%s", base, i, name)
 		if len(m.Visits) >= 100 {
 			return nil, fault("runtime", 500, "fixture visit limit")
 		}
 		index := len(m.Visits)
-		m.Visits = append(m.Visits, visit{Path: path, Raw: data})
-		m.Order = append(m.Order, name)
-		out, next, err := m.step(task, data, path, vars, index)
+		var out any
+		var next string
+		var err object
+		if m.pending != nil {
+			saved := m.pending
+			m.pending = nil
+			out, next, err = m.listen(task, saved.Events)
+		} else {
+			m.Visits = append(m.Visits, visit{Path: path, Raw: data})
+			m.Order = append(m.Order, name)
+			out, next, err = m.step(task, data, path, vars, index)
+		}
+		if m.pending != nil {
+			m.pending.Index = i
+			m.pending.Trace = m.result
+			return nil, nil
+		}
 		if err != nil {
 			if err["instance"] == nil {
 				err["instance"] = path
@@ -206,6 +246,16 @@ func (m *machine) step(task object, raw any, path string, outer object, index in
 	vars["input"] = input
 	out := input
 	switch {
+	case task["listen"] != nil:
+		if !strings.HasPrefix(path, "/do/") || strings.Count(path, "/") != 3 {
+			return nil, "", fault("configuration", 400, "root listen only")
+		}
+		return m.listen(task, nil)
+	case task["wait"] != nil:
+		seconds, _ := field(task, "wait.seconds")
+		if e := workflow.Sleep(m.ctx, time.Duration(seconds.(float64))*time.Second); e != nil {
+			return nil, "", fault("runtime", 500, e.Error())
+		}
 	case task["set"] != nil:
 		out, err = m.eval(task["set"], input, vars, false)
 	case task["raise"] != nil:
@@ -311,10 +361,20 @@ func (m *machine) fork(spec object, input any, path string, vars object) (any, o
 	ch := workflow.NewBufferedChannel(m.ctx, len(branches))
 	ctx, cancel := workflow.WithCancel(m.ctx)
 	defer cancel()
+	children := make([]machine, len(branches))
+	defer func() {
+		for i := range children {
+			m.Visits = append(m.Visits, children[i].Visits...)
+		}
+	}()
 	for i, row := range branches {
 		workflow.Go(ctx, func(c workflow.Context) {
-			child := machine{ctx: c, compat: m.compat}
-			out, err := child.sequence([]any{row}, input, fmt.Sprintf("%s/fork/branches/%d", path, i), vars)
+			child := &children[i]
+			child.ctx, child.compat = c, m.compat
+			name, task := named(row)
+			location := fmt.Sprintf("%s/fork/branches/%d/%s", path, i, name)
+			child.Visits = []visit{{Path: location, Raw: input}}
+			out, _, err := child.step(task, input, location, vars, 0)
 			ch.SendAsync(completion{i, out, err})
 		})
 	}

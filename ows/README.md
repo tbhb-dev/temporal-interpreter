@@ -2,7 +2,7 @@
 
 **Feasible to run the kit. Full runtime conformance remains open.** This separate Go module is test code. It neither registers a production worker nor modifies the existing interpreter. It accepts only the reviewed fixture shapes. Do not use it as a general workflow loader.
 
-[Case matrix](matrix.md) · [Normative gaps](requirements.md) · [Pinned release](https://github.com/open-workflow-specification/specification/tree/09ad1deea8a8bb9d34bfded261b14c054dcf92c7/ctk)
+[Case matrix](matrix.md) · [Replay and delivery](durability.md) · [Normative gaps](requirements.md) · [Pinned release](https://github.com/open-workflow-specification/specification/tree/09ad1deea8a8bb9d34bfded261b14c054dcf92c7/ctk)
 
 The 12 original Apache-2.0 feature files and upstream license are under testdata. Cucumber Go Gherkin parses them and compiles the expanded cases. There are 27 scenarios and no outlines. The harness checks the SHA-256 of their concatenated bytes in filename order. It compares every scenario's observed classification against the recorded matrix. A green regression test means the matrix reproduced, including expected failures. No fixture is rewritten to satisfy a check.
 
@@ -33,6 +33,6 @@ do:
       set: {value: '${ . }'}
 ```
 
-[Raw guard and retry probes](semantics_test.go) run separately. A false guard passes the raw object through even though the absent payload would fault input transformation. The trace contains one skipped visit and zero attempts. On true, the input transform precedes set. Expression-looking user data remains data. A missing payload on true faults before the operation. A single try visit binds the payload once, then retries its body on a matching 503. Both calls receive the same petId. Two 503s exhaust the chosen budget. SDK activity attempts are capped at one to keep infrastructure retries separate.
+[Raw guard and retry probes](semantics_test.go) run separately. A false guard passes the raw object through even though the absent payload would fault input transformation. The trace contains one skipped visit and zero attempts. On true, the input transform precedes set. Expression-looking user data remains data. A missing payload on true faults before the operation. A single try visit binds the payload once, then retries its body on a matching 503. Both calls receive the same petId. Two 503s exhaust the chosen budget. For these probes SDK activity attempts are capped at one to keep infrastructure retries separate.
 
 No definition extension was needed to record skipped visits or retain the bound try input. The visit numbering, exposed trace and wrapper retry accounting are host instrumentation. The kit does not require them. Retrying the body creates two child visits. Re-evaluating a child that reads mutable context or an external resource could change its arguments. Stable arbitrary arguments across retries, per-phase budgets and custom skip outputs would need additional policy.
