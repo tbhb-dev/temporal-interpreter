@@ -2,7 +2,7 @@
 
 **Feasible to run the kit. Full runtime conformance remains open.** This separate Go module is test code. It neither registers a production worker nor modifies the existing interpreter. It accepts only the reviewed fixture shapes. Do not use it as a general workflow loader.
 
-[Case matrix](matrix.md) · [Replay and delivery](durability.md) · [Normative gaps](requirements.md) · [Pinned release](https://github.com/open-workflow-specification/specification/tree/09ad1deea8a8bb9d34bfded261b14c054dcf92c7/ctk)
+[Case matrix](matrix.md) · [Guard and jq verification](verification.md) · [Replay and delivery](durability.md) · [Normative gaps](requirements.md) · [Pinned release](https://github.com/open-workflow-specification/specification/tree/09ad1deea8a8bb9d34bfded261b14c054dcf92c7/ctk)
 
 The 12 original Apache-2.0 feature files and upstream license are under testdata. Cucumber Go Gherkin parses them and compiles the expanded cases. There are 27 scenarios and no outlines. The harness checks the SHA-256 of their concatenated bytes in filename order. It compares every scenario's observed classification against the recorded matrix. A green regression test means the matrix reproduced, including expected failures. No fixture is rewritten to satisfy a check.
 

@@ -7,7 +7,7 @@ Working checklist against the [DSL](https://github.com/open-workflow-specificati
 | Document | Optional pinned draft 2020-12 structural validation of all 27 CTK definitions and six supplemental fixtures. Open runtime admission, format enforcement, version negotiation, extensions and catalogs. |
 | Task if | Supplemental false guard passes raw input with zero attempts. Open validation order for malformed inputs, export and flow interactions. |
 | Input, output, export | Partial filters. Open workflow and task schema enforcement, validation errors, export to context and scoping. |
-| Expressions | jq stream cardinality including late error tested. Delimiters conflict with released cases. Open full jq equivalence, loose mode, descriptor and argument visibility, resource limits. |
+| Expressions | [Stream mutations, bounded guard inference and two jq differences](verification.md) tested. Delimiters conflict with released cases. Open full jq equivalence, loose mode, descriptor and argument visibility, resource limits. |
 | Call | HTTP and two OpenAPI operations simulated. Open actual protocol adapters, authorization, redirects, async, gRPC, messaging, functions and protocol-specific errors. |
 | Do | Sequential nesting and same-scope jumps exercised. Open nested exit versus workflow end, illegal redirects and lifecycle cancellation. |
 | Emit | Fake event returned. A keyed double suppressed a duplicate on SDK retry. Open broker acceptance, identity uniqueness across branches, redelivery and correlation. |

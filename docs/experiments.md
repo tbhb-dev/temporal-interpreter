@@ -1820,3 +1820,9 @@ All twelve release features ran unchanged. The SDK test environment and 54 live 
 [Six local Temporal fault probes](../ows/durability.md) plus both CTK modes yielded 62 replayed histories. All 60 completed runs reproduced the recorded result including the visit trace. The two runs that continued as new replayed through handoff. The schema check admitted the six supplemental definitions as well as the 27 released ones.
 
 With replacement workers the same listen returned the original answer only when the checkpoint carried the buffered event. Omitting it required a replacement answer. A losing branch wrote after workflow completion. After a simulated lost reply one logical emit produced one write with a fault, two writes with blind retry or one write with keyed retry. Each policy scheduled one activity. The run used local doubles and a graceful worker stop. The behavior of a real destination and an abrupt machine failure remain open.
+
+## 2027-01-01 · Can replay and guard analysis catch expression mistakes?
+
+[Supplemental verification](../ows/verification.md) killed two interpreter mutations. Eager binding broke false-guard passthrough. Reading one jq value hid a later error. A finite Boolean oracle agreed on 256 evaluations under a fixed input shape. Local jq and gojq differed on large-integer arithmetic and keys_unsorted. Unknown guards remain a separate category from proved type or cardinality errors.
+
+Changing the emitted data projection from .state to .other passed replay with identical terminal traces. Fresh destination writes changed from ok to different. A deployment check relying solely on replay would have missed that change. The upstream CTK matrix is unchanged.

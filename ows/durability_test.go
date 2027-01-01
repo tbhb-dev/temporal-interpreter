@@ -21,6 +21,11 @@ import (
 
 func replayRun(t *testing.T, c client.Client, key, id string, want *result) int {
 	t.Helper()
+	return replayDefinition(t, c, key, id, want, nil)
+}
+
+func replayDefinition(t *testing.T, c client.Client, key, id string, want *result, override object) int {
+	t.Helper()
 	it := c.GetWorkflowHistory(t.Context(), key, id, false, enum.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
 	var h historypb.History
 	var scheduled, signals int
@@ -40,6 +45,9 @@ func replayRun(t *testing.T, c client.Client, key, id string, want *result) int 
 	rp := worker.NewWorkflowReplayer()
 	var got result
 	rp.RegisterWorkflowWithOptions(func(ctx workflow.Context, in request) (result, error) {
+		if override != nil {
+			in.Def = override
+		}
 		v, err := interpret(ctx, in)
 		got = v
 		return v, err
@@ -277,4 +285,55 @@ func TestLateEffect(t *testing.T) {
 	}
 	replayRun(t, c, key, r.GetRunID(), &got)
 	t.Log("winner fast, commits at close=1 after release=2")
+}
+
+// A changed projection can keep the same activity type, order and terminal
+// trace. Only a fresh destination sees what the new version would send.
+func TestProjectionDrift(t *testing.T) {
+	if os.Getenv("OWS_LIVE") != "1" {
+		t.Skip("requires local Temporal")
+	}
+	def := func(field string) object {
+		return decode(t, header+fmt.Sprintf(`  - publish:
+      if: '${ .enabled and (.state == "ok") }'
+      emit:
+        event:
+          with: {source: 'urn:fixture', type: update, data: '${ .%s }'}
+      output: {as: '${ true }'}
+`, field)).(object)
+	}
+	raw := object{"enabled": true, "state": "ok", "other": "different"}
+	var writes []string
+	var mu sync.Mutex
+	var original result
+	for _, field := range []string{"state", "other"} {
+		c, key := localClient(t)
+		startHost(t, c, key, func(in call) (response, error) {
+			mu.Lock()
+			writes = append(writes, in.Args["data"].(string))
+			mu.Unlock()
+			return service(in)
+		})
+		r := startProbe(t, c, key, request{Def: def(field), Input: raw})
+		var got result
+		if err := r.Get(t.Context(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Output != true || got.Fault != nil || len(got.Visits) != 1 || got.Visits[0].Attempts != 1 {
+			t.Fatal(got)
+		}
+		replayRun(t, c, key, r.GetRunID(), &got)
+		if field == "state" {
+			original = got
+			replayDefinition(t, c, key, r.GetRunID(), &got, def("other"))
+		} else if encoded(original) != encoded(got) {
+			t.Fatal("expected identical terminal traces")
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(writes, []string{"ok", "different"}) {
+		t.Fatal(writes)
+	}
+	t.Log("same trace, fresh destination writes", writes)
 }

@@ -32,7 +32,7 @@ func TestRawGuard(t *testing.T) {
 		}
 		r := runLocal(t, request{Def: def, Input: raw})
 		if r.Fault != nil || len(r.Visits) != 1 || r.Visits[0].Skipped == enabled || r.Visits[0].Attempts != map[bool]int{false: 0, true: 1}[enabled] || encoded(r.Output) != encoded(want) {
-			t.Fatal(r)
+			t.Fatalf("guard trace enabled=%v: %s", enabled, encoded(r))
 		}
 		t.Log(encoded(r))
 	}
