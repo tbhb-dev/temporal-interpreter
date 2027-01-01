@@ -39,7 +39,7 @@ In [generated.cue](../testdata/generated.cue), review and retry both come from a
 * Default returned 30 with the whole field as its source. Inspecting the declaration's starred arm identified policy.cue (4,20)–(4,22). That source shape is specific to this declaration. Do not assume every evaluated default has a distinct surviving Expr operand.
 * [TestImportedTemplate](../editor_test.go) generates the same two steps from an imported Jsonnet function. Passing zero identified the assertion in policy.libsonnet at 2:3–34. Switching an external variable selected different typo literals on lines 5 and 6 yet produced byte-identical JSON. Resolving that ambiguity requires tracing evaluation or restricting the template language.
 
-Only CUE and Jsonnet exercised imported definitions and comprehensions here. The JSON control has neither. HCL expansion and its defaults are host code. The Pkl and Dhall binding probes stop at local templates. This comparison covers the named Go APIs, with no language servers or external recovery grammars.
+CUE and Jsonnet exercised imported definitions and comprehensions together here. The JSON control has neither. HCL expansion and its defaults are host code. The [import follow-up](#which-policy-did-the-go-binding-read) exercises local Pkl and Dhall imports with two explicit uses. This comparison covers the named Go APIs, with no language servers or external recovery grammars.
 
 ## Reproduce
 
@@ -91,3 +91,24 @@ Follow each field's value, descending through the starred arm for the default. C
 | `*"escalte" \| string` | (5,18)–(5,27) | Both routes fixed | Both errors remain | Both routes fixed |
 
 A precise underline can still be a poor automatic fix. In the first row neither individual edit produces a tree. In the second, changing only the import leaves the explicit value in place. Here a preview can test the local edit and point to the related policy when it conflicts. Applying an imported change could also affect other definitions outside these two waits. This experiment measures scripted substitutions in a known syntax shape. It does not infer permission to edit a shared policy, implement a general CUE refactoring or count human corrections.
+
+## Which policy did the Go binding read?
+
+[Imports test](imports_test.go) moves the shared Pkl classes or Dhall wait function into a local policy file. Keep both wait instances in the entry file. Compare the whole exported tree with the original JSON and a control where both expired edges point to escalte. Run from authoring/locations with Pkl 0.33.2 on PATH.
+
+```sh
+AUTHORING_CLI=1 GOWORK=off GOPROXY=off go test -race -count=3 -v -run '^Test(Dhall|Pkl)Origin$' .
+```
+
+**Dhall.** Pass an absolute entry path. The entry imports ./policy.dhall. Put the correct policy beside it and a second policy with the typo in a different temporary directory. Run from that second directory. In dhall-golang/v6 v6.0.2 the two Go paths returned different trees from the same entry file.
+
+| Go call sequence | Destination in both waits |
+| --- | --- |
+| dhall.UnmarshalFile(path, &value) | escalte from the working directory |
+| parser.ParseFile(path), imports.Load(tree, term.LocalFile(path)), core.TypeOf, core.Eval, dhall.Decode | escalate from the entry directory |
+
+The high-level path calls imports.Load without a source ancestor in this version. Passing one explicitly supplies the origin for relative imports. Delete the imported literal, leaving a 💡 comment, and load the same parsed entry again with that origin. The parse error identified policy.dhall at 8:11, the following brace. There was no quoted value left to select. An absolute entry name alone was insufficient to reproduce the tree.
+
+**Pkl.** In pkl-go v0.14.0 use FileSource, a temporary root, local file and Pkl modules and the output format property. Evaluate the valid entry, then replace just the expired default in policy.pkl with a typo after a 💡 comment. The same evaluator returned byte-identical original JSON. Giving it another entry filename with identical source still returned the old value. A new evaluator reading the original path returned the edited JSON. Replacing the imported string with the integer 3 and creating a fresh evaluator reported policy.pkl, line 3, with carets for the type and expression.
+
+A type or parse failure can identify an imported file. The successfully exported misspelled target still came without a semantic source range in either binding. These observations support pinning both the import base and the imported bytes, and checking evaluator lifetime when previewing a revision. They cover local files, two explicit uses and one changed dependency. They do not establish cache behavior for other APIs or versions.

@@ -1103,3 +1103,9 @@ The replacement's history named right before the store exposed it. Studio change
 [Apply the same correction to two equal exports](../authoring/locations/README.md#can-the-editor-fix-just-the-primary-location)
 
 The same primary token fixed both generated waits against an imported default but conflicted with an imported fixed value. Editing only the default left the error intact. Expr exposed both source fields. Rebuilding the edited inputs distinguished their roles.
+
+## 2026-12-31 · A pinned entry file produced two different wait trees
+
+[Change the import base or reuse an evaluator](../authoring/locations/README.md#which-policy-did-the-go-binding-read)
+
+Dhall's Go file decoder selected a working-directory policy. Passing the entry path to the import loader selected its sibling instead. Pkl kept the previous import across an edit and a fresh entry filename. A new evaluator saw the change. Both bindings named the imported file on a separate malformed edit.
