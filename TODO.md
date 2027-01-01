@@ -13,6 +13,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Edit and create a Jsonnet import](authoring/locations/README.md#jsonnet-also-remembers-a-missing-file) and vary the VM and FileImporter independently.
 - [x] [Rename retry to _retry](authoring/locations/README.md#a-wait-disappears-after-a-rename) and check both the exported tree and the route lookup.
 - [x] [Try keyword wait names](authoring/locations/README.md#a-wait-name-that-fails-only-inside-a-template) in six sources, direct references and CEL templates.
+- [x] [Locate an interpolation beside a literal copy](authoring/locations/README.md#same-compiler-diagnostic-three-different-edits) with Unicode and an escaped keyword.
 - [x] [Reuse a renamed producer’s ID](docs/studio.md#when-a-renamed-wait-still-typechecks) and check the picker, source step and output of two v2 selects.
 - [x] [Replay captured waits after edits](docs/studio.md#what-survives-a-captured-wait) and compare node order, producer step and arrival time.
 - [x] [Replay a captured panel ballot](docs/studio.md#captured-ballots-and-version-changes) across an input edit and a version change during tally.

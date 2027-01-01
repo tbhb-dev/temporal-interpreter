@@ -1212,3 +1212,9 @@ The verifier returned HTTP 200 and incomplete for a missing ballot, even after a
 [Rename a wait in six sources and two v2 bindings](../authoring/locations/README.md#a-wait-name-that-fails-only-inside-a-template)
 
 All six examples could preserve in, true, false and null as wait names. Direct references delivered the selected event. CEL templates rejected all four at the use site. Quoting a declaration fixed some export errors without changing the downstream name.
+
+## 2026-12-31 · Identical CEL errors needed three different edit ranges
+
+[Move the live interpolation across a literal copy](../authoring/locations/README.md#same-compiler-diagnostic-three-different-edits)
+
+An extra dollar sign moved the correct edit without changing the diagnostic or file size. Escaping the keyword changed its width too. Of two candidate edits in each graph, only the live interpolation compiled after renaming its producer.

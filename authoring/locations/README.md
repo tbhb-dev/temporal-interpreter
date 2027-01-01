@@ -216,3 +216,17 @@ For a wait called true, these two bindings both aim to send the selected event.
 All four direct references compiled, delivered answered and recorded source step 1. All four templates failed to compile. The error identified /nodes/1/routes/0 under /send/fields/event and pointed to line 1 column 7 of the embedded CEL expression, the first character after `nodes.`. The column excludes the interpolation opener and surrounding JSON. A diagnostic should point to the use and relate it to the producer declaration. Quoting only the declaration upstream preserves the same failing string.
 
 The controls retry, if, for, let and _retry passed in both binding forms. A list of keywords from just one authoring language would misclassify these cases. This trial tests the current template evaluator and separate source examples. No automatic translation or new naming rule was introduced.
+
+### Same compiler diagnostic, three different edits
+
+Run `go test -race -count=5 -v ./internal/ir -run '^TestWaitKeywordLocation$'` from the repository root. Put `${'💡' + nodes.true.output.event}` in the template twice and give one copy an extra dollar sign. The copy starting with two dollar signs is literal text. Swap which copy is live. Then spell both occurrences of true as `\u0074rue` in the JSON.
+
+The complete compiler errors were identical. All named the same binding and CEL line 1 column 13. Twelve Unicode code points precede the token in the expression. The bulb takes four UTF-8 bytes and two UTF-16 units. Here are the correct half-open ranges on zero-based line 2 of the [test graph](../../internal/ir/wait_keyword_test.go).
+
+| Live copy | JSON spelling | Bytes | UTF-16 |
+| --- | --- | --- | --- |
+| First | true | [146,150) | [144,148) |
+| Second | true | [183,187) | [179,183) |
+| Second | escaped | [188,197) | [184,193) |
+
+Rename the producer and its entry route to retry. Try changing just the first or just the last occurrence in the template. In each pair only the edit at the listed range compiled. The first two buffers even have the same byte length. Neither the error text nor a search for the decoded expression distinguishes the primary site. Keep the interpolation’s start during template scanning, map through JSON escapes and check the buffer revision before editing. The test probes both candidates in a known graph. It supplies no general source mapper.
