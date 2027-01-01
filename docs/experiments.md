@@ -1022,3 +1022,9 @@ An intent-wide acknowledgement replay cleared a new notice after the original co
 [Compare acknowledgement coverage after dismissal](fault-campaign.md#same-review-ids-different-approval-state)
 
 All 24 delivery orders kept the review IDs fixed. Comparing the active set and remembering dismissal per ID exposed the change in every final view. Eight commands arrived before either dismissal observation, so later evidence still had to reopen the issue.
+
+## 2026-12-31 · One successful command cleared two notices
+
+[Block an acknowledgement while another writer commits](fault-campaign.md#an-acknowledgement-blocked-behind-a-row-lock)
+
+A transactionally recorded command ID protected a later notice after commit and lost reply. After rollback the retry was the first successful application and it cleared both notices. Matching the observed review IDs preserved the unseen notice in both schedules.

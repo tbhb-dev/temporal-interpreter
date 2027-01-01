@@ -79,6 +79,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Persist distinct review conflict sets](docs/fault-campaign.md#which-conflict-should-an-operator-see) and compare overlapping pages with true duplicate writes.
 - [x] [Acknowledge conflict notices around a third review](docs/fault-campaign.md#acknowledge-the-conflict-an-operator-saw) and replay the same command.
 - [x] [Replay acknowledgement around dismissal](docs/fault-campaign.md#same-review-ids-different-approval-state) with unchanged review IDs and out-of-order pages.
+- [x] [Block acknowledgement while another writer commits](docs/fault-campaign.md#an-acknowledgement-blocked-behind-a-row-lock) and compare command IDs with observed review IDs after commit and rollback.
 - [x] [Reverse same-head review commit order](docs/fault-campaign.md#does-a-higher-review-id-identify-the-current-request) and compare highest ID with current request identity.
 - [x] [Submit opposite verdicts for one review request](docs/fault-campaign.md#what-if-the-same-request-carries-opposite-verdicts) and verify the replayed response as well as the write count.
 - [x] [Overlap two dispatchers on one duplicate job](docs/afakt-pull.md#one-inbox-row-and-two-owner-changes) and compare a stale first lookup with a stale second writer.

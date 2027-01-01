@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -252,6 +253,102 @@ func TestReviewNoticeAck(t *testing.T) {
 				t.Logf("seen=%s beforeReplay=%q replayChanged=%d pending=%q", seen, prior, repeat, got)
 				if got != want {
 					t.Fatal(got, want)
+				}
+			})
+		}
+	}
+}
+
+// Start the acknowledgement before the third ID commits, but do not let
+// it finish until afterwards. Retry with the same client command ID.
+func TestReviewAckRace(t *testing.T) {
+	for _, outcome := range []string{"commit", "rollback"} {
+		for _, policy := range []string{"intent", "command", "observed"} {
+			t.Run(outcome+"/"+policy, func(t *testing.T) {
+				l := newLab(t)
+				l.exec("CREATE TABLE publication(intent text PRIMARY KEY,receipt bigint NOT NULL DEFAULT 0,evidence bigint[] NOT NULL DEFAULT '{}')")
+				addReviewNotices(l)
+				l.exec("ALTER TABLE review_notices ADD COLUMN acknowledged boolean NOT NULL DEFAULT false; CREATE TABLE commands(id text PRIMARY KEY)")
+				p := reviewPublisher{db: l.DB}
+				if _, err := p.mergeReceipts(l.ctx, "R8", []int64{1, 2}); err != nil {
+					t.Fatal(err)
+				}
+				begin := func() *sql.Tx {
+					t.Helper()
+					tx, err := l.DB.BeginTx(l.ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { tx.Rollback() })
+					return tx
+				}
+				lock := begin()
+				var pid int
+				if err := lock.QueryRowContext(l.ctx, "SELECT pg_backend_pid() FROM review_notices WHERE intent='R8' FOR UPDATE").Scan(&pid); err != nil {
+					t.Fatal(err)
+				}
+				q := "UPDATE review_notices SET acknowledged=true WHERE intent='R8' AND NOT acknowledged"
+				switch policy {
+				case "command":
+					q = "WITH accepted AS (INSERT INTO commands VALUES ('ack-1') ON CONFLICT DO NOTHING RETURNING id) " + q + " AND EXISTS(SELECT FROM accepted)"
+				case "observed":
+					q += " AND ids='{1,2}'::bigint[]"
+				}
+				first := begin()
+				done := make(chan error, 1)
+				go func() {
+					result, err := first.ExecContext(l.ctx, q)
+					if err == nil {
+						var n int64
+						n, err = result.RowsAffected()
+						if err == nil && n != 1 {
+							err = fmt.Errorf("first update matched %d rows", n)
+						}
+					}
+					done <- err
+				}()
+				waitForBlockedWriter(t, l.ctx, lock, pid)
+				if _, err := p.mergeReceipts(l.ctx, "R8", []int64{3}); err != nil {
+					t.Fatal(err)
+				}
+				if err := lock.Commit(); err != nil {
+					t.Fatal(err)
+				}
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+				finish := first.Commit
+				if outcome == "rollback" {
+					finish = first.Rollback
+				}
+				if err := finish(); err != nil {
+					t.Fatal(err)
+				}
+				pending := func() string {
+					t.Helper()
+					var sets string
+					if err := l.DB.QueryRowContext(l.ctx, "SELECT coalesce(string_agg(ids::text,'/' ORDER BY ids),'') FROM review_notices WHERE NOT acknowledged").Scan(&sets); err != nil {
+						t.Fatal(err)
+					}
+					return sets
+				}
+				before := pending()
+				want := "{1,2,3}"
+				if outcome == "rollback" {
+					want = "{1,2}/" + want
+				}
+				if before != want {
+					t.Fatal(before, want)
+				}
+				l.exec(q)
+				after := pending()
+				t.Logf("pending before retry=%q after=%q", before, after)
+				want = ""
+				if policy == "observed" || policy == "command" && outcome == "commit" {
+					want = "{1,2,3}"
+				}
+				if after != want {
+					t.Fatal(after, want)
 				}
 			})
 		}

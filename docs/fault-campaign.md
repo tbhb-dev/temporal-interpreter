@@ -589,3 +589,25 @@ Compare the command with the consumer's state at arrival. Record what it acknowl
 For example, deliver the fresh page, then the dismissal, then the old page, then the command. Last arrival revives approval 1 and the command appears current. Remembering the dismissal prevents the revival. If the command arrives first, all three rules accept it. Showing a new change later depends on recomputing coverage when the evidence changes.
 
 This tests acknowledgement of **current approval state**. Acknowledging the historical observation that two publications exist could legitimately remain valid throughout. The experiment assumes dismissal is final for that review ID and both sources of dismissal eventually arrive. The [missing evidence control](#can-an-old-page-revive-a-dismissed-approval) shows the limit of that assumption. No external action is reversed by redisplaying a notice.
+
+## An acknowledgement blocked behind a row lock
+
+[ReviewAckRace](../cmd/server/review_notice_test.go) asks whether recording a unique command ID in the same transaction as an acknowledgement protects a later notice. Assume an operator has only seen reviews 1 and 2. The desired outcome after retry is one pending notice for {1,2,3}.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestReviewAckRace$'
+```
+
+1. Lock the {1,2} notice. Begin the acknowledgement at PostgreSQL READ COMMITTED and wait for PostgreSQL to report a blocked writer.
+2. On another connection merge review 3 and commit the new notice. Release the lock. All six first statements update exactly one row, even though two notices now exist.
+3. Commit or roll back that first transaction. Model a client with no response by issuing the same command again, unconditionally.
+
+| Acknowledgement predicate | Pending after commit and retry | Pending after rollback and retry |
+| --- | --- | --- |
+| All pending for R8 | None | None |
+| All pending for R8 if command ID inserts | {1,2,3} | None |
+| Only R8 and the observed {1,2} | {1,2,3} | {1,2,3} |
+
+Before retry, commit left the new notice alone and rollback left both notices. Three runs agreed. The first statement's snapshot excluded the later insert. The retry saw both rows. A committed command receipt prevented a second application. Rollback removed that receipt, so the first **successful** application could acknowledge evidence outside the operator's view. Matching the observed set constrained that first application too.
+
+This private schema isolates SQL effects. It assumes a single command payload and stable IDs. It does not simulate HTTP delivery or resolve [changes to the same reviews](#same-review-ids-different-approval-state).
