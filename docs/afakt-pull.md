@@ -396,3 +396,38 @@ On closure, set the destination closed and enqueue the normalized pull closure. 
 For the last two rows only the destination reopens before the delayed write. Its generation moves from 1 through 2 to 3. It receives no fresh delivery request. The original request passes an open-only check again. Comparing generation in the same UPDATE keeps it from committing.
 
 [PullOwner](../internal/runtime/pull.go) drains the closure and exits even with a delivery child outstanding. The terminated child cannot finalize the publishing row. [Pending](../internal/pull/inbox.go) discovers work for the owner, including queued delivery, and omits publishing. A clean pending scan and child termination together cannot settle whether publication happened. Recovery would need to find that outstanding intent independently of runnable owner work and reconcile it before any further authorization.
+
+## A successful rerun and an exhausted repair budget
+
+Can a successful check coexist with a repair for the attempt it replaced? [Two fixtures](../cmd/server/finish_attempt_test.go) separate the historical CI receipt from the owner's decision to spend another generation. For comparison only, assume the higher attempt of the same run and job on one commit represents the current result.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestFinish(Attempt|Budget|Order)$'
+```
+
+### Which result reached the receipt
+
+Seed one published repair. Sign two completed workflow jobs for run 16 on its open head C. Job 41 succeeded and job 42 failed. Deliver both to the HTTP handler before calling the dispatcher. Either return C immediately or fail the first association lookup once, dispatch the other job and bring the delayed retry forward. Swap attempt labels 1 and 2 for each row.
+
+| First delivery | First lookup | Lookups | Recorded job | Receipt |
+| --- | --- | ---: | --- | --- |
+| 41 | Available | 2 | 41 | ci_success |
+| 42 | Available | 2 | 42 | ci_failure |
+| 41 | Deferred | 3 | 42 | ci_failure |
+| 42 | Deferred | 3 | 41 | ci_success |
+
+Both deliveries finished and both jobs entered the inbox in all eight cases. Swapping the labels changed the payload digests and left the normalized observations identical. [Parse](../internal/pull/event.go) drops run and attempt. The [receipt update](../internal/pull/inbox.go) takes the first matching result it processes. Four receipts disagreed with the fixture's latest attempt, two in each direction. That split follows from the paired inputs. It estimates no production frequency.
+
+### What remained for the next head
+
+Run the Temporal owner with SimHub, NATS, PostgreSQL and fixture repair children. Job 30 fails on A and uses generation 1. Seed its publication at C, omit the push notification and let the jobs discover C. Run 16 fails on attempt 1 (job 31) and succeeds on attempt 2 (job 32). Drop, deliver or delay the first event by 100 simulated milliseconds. Wait for the success to reach reconcile and any repair for C to reach prepared. Push D and deliver a fresh required failure there.
+
+| Delivery on C | Receipt for the publication | Generations reserved through D | Decision on D | Question attached |
+| --- | --- | --- | --- | --- |
+| Success alone | ci_success, job 32 | 1, 3 | startFix | No |
+| Failure then success | ci_failure, job 31 | 1, 2 | budgetExhausted | Yes |
+| Success then failure | ci_success, job 32 | 1, 2 | budgetExhausted | Yes |
+
+The first and last rows have the same successful receipt. Only the last has a second repair before D. The [graph](../examples/pull-events.json) checks the failed job's head and required flag. [CommitPull](../internal/runtime/pull.go) counts prior reservations across generations, including retired ones. The late failure therefore changes which problem reaches the operator. The receipt still accurately describes the success it recorded.
+
+This tests a two-generation fixture budget. It does not charge a model, exercise a real push or establish a latest-attempt policy across different runs. Preserving the attempt would distinguish the paired inputs. It could not reveal a newer attempt whose event had yet to arrive.

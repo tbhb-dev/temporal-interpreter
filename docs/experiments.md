@@ -1028,3 +1028,9 @@ All 24 delivery orders kept the review IDs fixed. Comparing the active set and r
 [Block an acknowledgement while another writer commits](fault-campaign.md#an-acknowledgement-blocked-behind-a-row-lock)
 
 A transactionally recorded command ID protected a later notice after commit and lost reply. After rollback the retry was the first successful application and it cleared both notices. Matching the observed review IDs preserved the unseen notice in both schedules.
+
+## 2026-12-31 · A successful rerun still cost a repair
+
+[Swap signed CI attempts and follow the owner to the next head](afakt-pull.md#a-successful-rerun-and-an-exhausted-repair-budget)
+
+The first matching lookup set the historical receipt. Swapping attempt labels left the normalized jobs identical. Delivering an old failure after success kept the green receipt, consumed the second fixture repair and sent the next head's failure to an operator. Dropping that old failure left room for the next repair.
