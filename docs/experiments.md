@@ -18,6 +18,7 @@ Each linked trial gives a reproduction command and the limits of its fixture. St
 | Decision | Evidence to compare |
 | --- | --- |
 | Did we already review this change? | [Follow one request from provider calls to conflict notices](fault-campaign.md#did-we-already-review-this-change) and replay the combined regression suite. |
+| Which files did the approval cover? | [A base movement](simulators.md#the-review-diff-and-the-integrated-tree) can change the integrated tree without changing the patch. [Two best bases](simulators.md#two-merge-bases-and-a-missing-deletion) each missed a deletion. |
 | Did the reviewer run twice? | A [single committed launch](fault-campaign.md#one-recorded-launch-can-hide-two-model-calls) hid two generations. [Two reviewer runs](durability.md#a-different-reviewer-worker-reads-the-stored-verdict) reused one verdict but disagreed with Pull about a new blocker. |
 | Can another writer safely publish this verdict? | [Stale reads and two writers](fault-campaign.md#observations) both produced two reviews from one verdict. A [reservation without confirmation](fault-campaign.md#where-recovery-stops) also occurred with zero writes. |
 | Does the publication receipt still authorize action? | [A retained response can outlive dismissal](fault-campaign.md#how-long-must-the-destination-remember-a-review). A [queued merge](fault-campaign.md#a-merge-after-workflow-completion) can also outlive a blocked workflow. |
@@ -1555,3 +1556,15 @@ After rejection, the first waiting submission became fresh. The second could be 
 Two generations and one stored launch led to either one published approval or zero reviews. After A → B → A, checking the owner's name admitted A's original approval. Checking the generation admitted A's latest changes instead. Three provider calls occurred either way.
 
 [Isolate the publisher's own script](fault-campaign.md#a-publisher-that-can-supply-its-own-verdict) before counting approvals. It filled an empty verdict while the only provider reply, changes, was awaiting storage.
+
+## 2026-12-31 · A deletion missing from either review
+
+[Compare two best merge bases with the integrated tree](simulators.md#two-merge-bases-and-a-missing-deletion)
+
+Each candidate comparison omitted one of two deletions. The three-dot comparison missed left in four of the final five runs and right in the fifth.
+
+## 2026-12-31 · Same tips and different local merge trees
+
+[Hide one ancestry edge at a time](simulators.md#a-shallow-comparison-agrees-with-a-shallow-merge)
+
+Each shallow comparison had a unique merge base and agreed with its local merge preview. One retained left and one retained right. Full history deleted both.

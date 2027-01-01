@@ -185,6 +185,8 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Close a pull during delivery](docs/afakt-pull.md#closing-pull-during-a-delivery) and release the in-flight request after child termination or destination reopen.
 - [x] [Reorder matching CI jobs and delivery finalization](docs/afakt-pull.md#which-publication-does-a-ci-job-confirm) and reuse a candidate commit across two generations.
 - [x] [Compare reviewed diff with integrated tree after a competing merge](docs/simulators.md#the-review-diff-and-the-integrated-tree) and observe simulated approval IDs.
+- [x] [Compare two best merge bases](docs/simulators.md#two-merge-bases-and-a-missing-deletion) against both deletions in the integrated tree.
+- [x] [Hold both tips fixed across shallow history boundaries](docs/simulators.md#a-shallow-comparison-agrees-with-a-shallow-merge) and inspect each merge tree.
 - [x] [Delay a successful check update past dismissal](docs/durability.md#a-delayed-green-check-after-dismissal) and contrast review ID matching with decision ordering.
 - [ ] Publish attributed review decisions through the Reviews App. Recheck head and merge base, preserve GitHub review IDs, and reconcile review webhooks and the required `conclusion` check.
 - [x] [Persist a fixture turn, validate typed tool requests and recheck Cedar decisions at dispatch](docs/agents.md#rechecking-a-stored-tool-proposal).

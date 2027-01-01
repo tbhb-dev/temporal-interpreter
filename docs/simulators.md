@@ -383,3 +383,30 @@ Each cell uses a new forge. A fresh read of a changed base stopped the fixture b
 For this input, pinning the three-dot diff alone would miss a changed integration result. Pinning only the integrated tree would miss a change to the scope of review. A conservative exact base check stopped both when visible. Whether a particular review can be reused depends on what it certifies. Keep that separate from rerunning integration checks.
 
 **Limits.** The local graph is conflict-free with one merge base. Simhub moves the base ref to the competing head and accepts a review by commit ID. No required check, live App, branch protection or external review participates. The fixture tests a preflight rule, without invoking the delivery CLI or changing its existing base pin.
+
+### Two merge bases and a missing deletion
+
+Run `go test -race -count=5 -v ./internal/runtime -run '^TestReviewBase(CrissCross)?$'`. [The criss-cross fixture](../internal/runtime/review_base_test.go) forks the root. L adds left and R adds right. Independently merge those parents in opposite orders, yielding different commits with the same tree. Use one merge for main. Add topic on top of the other merge, then delete left and right together in a child. For each head, `git merge-base --all` returned L and R.
+
+| Head | Diff from L | Diff from R | Three-dot observed | Main to integrated tree |
+| --- | --- | --- | --- | --- |
+| Add topic | right, topic | left, topic | left, topic | topic |
+| Then delete both | left, topic | right, topic | right, topic | left, right, topic |
+
+The first three-dot comparison included a file that would land unchanged. The second omitted the deletion of left. Selecting the other base would omit the deletion of right. Both times the tip comparison matched the changes from main to the tree produced by `git merge-tree --write-tree`. The integrated tree equaled the head tree.
+
+The initial five repetitions with Git 2.56.0 picked R. In five more runs including the shallow controls, four picked R as shown and one picked L. Each run creates new commits with unpinned timestamps. This variation is across repositories, with no evidence of a changing selection on an identical graph of commit IDs. The test allows either choice and asserts the two explicit lists independently. These fixture names contain no spaces. This compares paths in clean local merges, without rename handling, forge UI or a claim about a remote diff algorithm. For review reuse, record which comparison the reviewer actually saw. An explicit base makes that comparison reproducible while leaving the coverage of the integration result open.
+
+### A shallow comparison agrees with a shallow merge
+
+Continue the [same trial](#two-merge-bases-and-a-missing-deletion). Give main two new parents L′ and R′. L′ has L's tree and parent L. R′ has R's tree and parent R. Keep main's tree and the deletion head from above. First verify that full history still has both best bases and integrates both deletions. Then hold **both tip IDs fixed** and pass Git a temporary `--shallow-file` containing either L′ or R′. Each cut hides one parent edge on the main side. The other side still reaches both original commits.
+
+| History available to Git | Best bases | Three-dot paths observed | Paths changed by local merge | Files remaining after merge |
+| --- | --- | --- | --- | --- |
+| Full | L and R | right, topic | left, right, topic | root, topic |
+| Stop at L′ | R | right, topic | right, topic | left, root, topic |
+| Stop at R′ | L | left, topic | left, topic | right, root, topic |
+
+The table shows the four runs where the first cut preserved the observed three-dot list but changed the merge output. In the fifth run full history showed left and topic, so the second cut preserved the list instead. Both cuts returned exactly one best base. Each shallow diff agreed with its own local integration preview and missed a deletion visible in the full merge. A check that only counts bases or compares those two local views would pass both shallow cases.
+
+The test compares tree IDs for the full merge and inspects the two shallow trees with `git ls-tree`. It uses the same object database throughout. This models a history boundary without a network clone, missing blobs or a remote merge service. Before reusing this kind of integration evidence, establish the ancestry used for the calculation or compare against an authoritative integration tree.

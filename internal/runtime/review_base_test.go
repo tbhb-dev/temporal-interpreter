@@ -11,9 +11,7 @@ import (
 	"github.com/tbhb-dev/simhub"
 )
 
-// The proposed review is about the three-dot diff. A separate integration
-// check is about the tree that would land on main.
-func TestReviewBase(t *testing.T) {
+func reviewRepo(t *testing.T) (func(...string) string, func(string, string) string) {
 	dir := t.TempDir()
 	git := func(args ...string) string {
 		t.Helper()
@@ -37,6 +35,13 @@ func TestReviewBase(t *testing.T) {
 		git("add", "--", name)
 		return git(append(args, "-m", name, git("write-tree"))...)
 	}
+	return git, commit
+}
+
+// The proposed review is about the three-dot diff. A separate integration
+// check is about the tree that would land on main.
+func TestReviewBase(t *testing.T) {
+	git, commit := reviewRepo(t)
 	base := commit("", "base")
 	common := commit(base, "shared")
 	head := commit(common, "topic")
@@ -128,6 +133,80 @@ func TestReviewBase(t *testing.T) {
 				}
 				t.Logf("patch changed=%t integrated tree changed=%t review ID=%d", tc.patchChanged, tc.treeChanged, id)
 			})
+		}
+	}
+}
+
+// Two independent merges of the same parents have identical trees.
+// Both parents are best common ancestors of the resulting tips.
+func TestReviewBaseCrissCross(t *testing.T) {
+	git, commit := reviewRepo(t)
+	root := commit("", "root")
+	a, b := commit(root, "left"), commit(root, "right")
+	tree := git("merge-tree", "--write-tree", a, b)
+	record := func(tree string, parents ...string) string {
+		args := []string{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit-tree", "--no-gpg-sign", "-m", "fixture"}
+		for _, parent := range parents {
+			args = append(args, "-p", parent)
+		}
+		return git(append(args, tree)...)
+	}
+	main := record(tree, a, b)
+	head := commit(record(tree, b, a), "topic")
+	files := func(revs ...string) string {
+		args := []string{"diff", "--name-only", "--no-ext-diff", "--no-textconv"}
+		return strings.Join(strings.Fields(git(append(args, revs...)...)), ",")
+	}
+	check := func(head, left, right, direct string) {
+		t.Helper()
+		bases := strings.Fields(git("merge-base", "--all", main, head))
+		if len(bases) != 2 || !(bases[0] == a && bases[1] == b || bases[0] == b && bases[1] == a) {
+			t.Fatal(bases)
+		}
+		fromA, fromB := files(a, head), files(b, head)
+		auto, tips := files(main+"..."+head), files(main, head)
+		integrated := git("merge-tree", "--write-tree", main, head)
+		landed := files(main, integrated)
+		t.Logf("left=%s right=%s three-dot=%s tips=%s landed=%s", fromA, fromB, auto, tips, landed)
+		if fromA != left || fromB != right || (auto != left && auto != right) || tips != direct || landed != direct || integrated != git("rev-parse", head+"^{tree}") {
+			t.Fatal("unexpected review scope")
+		}
+	}
+	check(head, "right,topic", "left,topic", "topic")
+	// Build a descendant retaining only root and topic. Each candidate
+	// ancestor lacks one of the two files deleted by this commit.
+	git("read-tree", head)
+	git("update-index", "--force-remove", "--", "left", "right")
+	deleted := record(git("write-tree"), head)
+	check(deleted, "left,topic", "right,topic", "left,right,topic")
+
+	// Insert one tree-preserving commit per main parent. A shallow boundary
+	// can now hide a single ancestry edge while both tips stay fixed.
+	l := record(git("rev-parse", a+"^{tree}"), a)
+	r := record(git("rev-parse", b+"^{tree}"), b)
+	main = record(tree, l, r)
+	check(deleted, "left,topic", "right,topic", "left,right,topic")
+	for _, tc := range []struct{ cut, base, paths string }{
+		{l, b, "right,topic"},
+		{r, a, "left,topic"},
+	} {
+		boundary := filepath.Join(t.TempDir(), "shallow")
+		if err := os.WriteFile(boundary, []byte(tc.cut+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		shallow := func(args ...string) string { return git(append([]string{"--shallow-file", boundary}, args...)...) }
+		base := shallow("merge-base", "--all", main, deleted)
+		patch := strings.Join(strings.Fields(shallow("diff", "--name-only", "--no-ext-diff", "--no-textconv", main+"..."+deleted)), ",")
+		merged := shallow("merge-tree", "--write-tree", main, deleted)
+		landed := files(main, merged)
+		retained := strings.Join(strings.Fields(git("ls-tree", "--name-only", merged)), ",")
+		want := "left,root,topic"
+		if tc.cut == r {
+			want = "right,root,topic"
+		}
+		t.Logf("shallow patch=%s landed=%s retained=%s", patch, landed, retained)
+		if base != tc.base || patch != tc.paths || landed != tc.paths || retained != want {
+			t.Fatal(base, tc)
 		}
 	}
 }
