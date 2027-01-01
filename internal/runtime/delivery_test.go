@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"sync/atomic"
@@ -65,7 +66,8 @@ func TestDeliveryBudget(t *testing.T) {
 	}
 }
 
-func TestDeliveryClaims(t *testing.T) {
+func deliveryFixture(t *testing.T) *sql.DB {
+	t.Helper()
 	if os.Getenv("PULL_INTEGRATION") != "1" {
 		t.Skip("requires Compose PostgreSQL")
 	}
@@ -73,7 +75,7 @@ func TestDeliveryClaims(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { db.Close() })
 	db.SetMaxOpenConns(1)
 	_, err = db.Exec(`CREATE TEMP TABLE pull_owners AS SELECT 'r'::text run_id,1 generation,false closed,7 number,'old'::text head;
  CREATE TEMP TABLE pull_repairs AS SELECT 'r'::text run_id,'fix'::text id,1 generation,'prepared'::text status,'old'::text head,NULL::jsonb proposal;
@@ -82,6 +84,12 @@ func TestDeliveryClaims(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return db
+}
+
+func TestDeliveryClaims(t *testing.T) {
+	var err error
+	db := deliveryFixture(t)
 	d := Delivery{store: &Store{DB: db}, repair: "fix", head: "old", number: 7}
 	ctx := t.Context()
 	if err = d.claim(ctx); err != nil || d.run != "r" {
@@ -133,5 +141,80 @@ func TestDeliveryClaims(t *testing.T) {
 	var sha string
 	if err = db.QueryRow("SELECT commit_sha FROM pull_finishes").Scan(&sha); err != nil || sha != "new" {
 		t.Fatal("publication intent", err)
+	}
+}
+
+// Model a successful rerun by withdrawing just the old job from a
+// test-only view. A review objection stays attached in every schedule.
+func TestDeliveryReason(t *testing.T) {
+	for _, mode := range []string{"historical", "before-claim", "before-build", "before-review", "before-publish", "moved"} {
+		t.Run(mode, func(t *testing.T) {
+			db := deliveryFixture(t)
+			ctx := t.Context()
+			exec := func(q string) {
+				t.Helper()
+				if _, err := db.ExecContext(ctx, q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			exec(`ALTER TABLE pull_inbox RENAME TO reasons;
+ ALTER TABLE reasons ADD COLUMN active boolean NOT NULL DEFAULT true;
+ INSERT INTO reasons(repair_id,reason) VALUES('fix','{"tag":"ChangesRequested","data":{"review":{"review":"41"}}}');
+ CREATE TEMP VIEW pull_inbox AS SELECT * FROM reasons WHERE active`)
+			withdraw := func(at string) {
+				if mode == at || mode == "historical" && at == "before-claim" {
+					exec("UPDATE reasons SET active=false WHERE reason->'data' ? 'job'")
+				}
+			}
+			if mode == "historical" {
+				exec("CREATE OR REPLACE TEMP VIEW pull_inbox AS SELECT * FROM reasons")
+			}
+			d := Delivery{store: &Store{DB: db}, repair: "fix", head: "old", number: 7}
+			withdraw("before-claim")
+			err := d.claim(ctx)
+			if mode == "before-claim" {
+				var untouched bool
+				if err != sql.ErrNoRows || db.QueryRowContext(ctx, "SELECT proposal IS NULL AND NOT EXISTS(SELECT FROM pull_finishes) FROM pull_repairs").Scan(&untouched) != nil || !untouched {
+					t.Fatal(err, untouched)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			change := func(from, to, key string, value any) {
+				t.Helper()
+				if _, err := d.change(ctx, from, to, key, value); err != nil {
+					t.Fatal(err)
+				}
+			}
+			withdraw("before-build")
+			change("queued", "building1", "1", nil)
+			change("building1", "candidate1", "1", candidate{Commit: "new", Passed: true, Votes: map[string]review.Reply{}})
+			withdraw("before-review")
+			for _, seat := range []string{"claude", "agy"} {
+				for _, verdict := range []string{"started", "approve"} {
+					change("candidate1", "candidate1", "1.votes."+seat, review.Reply{Verdict: verdict})
+				}
+			}
+			withdraw("before-publish")
+			if mode == "moved" {
+				exec("UPDATE pull_owners SET generation=2,head='other'")
+			}
+			_, err = d.change(ctx, "candidate1", "publishing", "1", nil)
+			var status, commit string
+			var active int
+			if readErr := db.QueryRowContext(ctx, `SELECT status,coalesce(commit_sha,''),(SELECT count(*) FROM reasons WHERE active AND reason->'data' ? 'job') FROM pull_finishes`).Scan(&status, &commit, &active); readErr != nil {
+				t.Fatal(readErr)
+			}
+			t.Logf("active jobs=%d state=%s commit=%q", active, status, commit)
+			if mode == "moved" {
+				if !errors.Is(err, sql.ErrNoRows) || status != "candidate1" || commit != "" || active != 1 {
+					t.Fatal(err, status, commit, active)
+				}
+			} else if err != nil || status != "publishing" || commit != "new" || active != 0 {
+				t.Fatal(err, status, commit, active)
+			}
+		})
 	}
 }

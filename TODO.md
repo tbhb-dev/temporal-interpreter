@@ -85,6 +85,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Overlap two dispatchers on one duplicate job](docs/afakt-pull.md#one-inbox-row-and-two-owner-changes) and compare a stale first lookup with a stale second writer.
 - [x] [Swap CI attempt labels and delay the older failure](docs/afakt-pull.md#a-successful-rerun-and-an-exhausted-repair-budget) to compare the publication receipt with the next repair reservation.
 - [x] [Retire a reservation before preparation](docs/afakt-pull.md#retiring-a-repair-before-preparation) and inspect the reason chosen after a new objection and a sweep.
+- [x] [Withdraw the failed job from the delivery claim](docs/afakt-pull.md#when-does-delivery-need-the-failed-job) and compare later withdrawals with a generation change.
 - [x] [Replay a signed review after a stale first snapshot](docs/afakt-pull.md#a-real-review-behind-a-stale-pull-snapshot) and dismiss the objection between reads.
 - [x] [Reconsider an archived review separately](docs/afakt-pull.md#reconsider-an-archived-review-without-rewriting-it) and lose push and dismissal notifications.
 - [x] [Exercise Pull and Review at the same head](docs/durability.md#pull-to-review-at-an-unchanged-head). Invalidate before reservation, coalesce causes before claim and deduplicate lost acknowledgements.

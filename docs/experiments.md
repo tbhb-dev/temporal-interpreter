@@ -1040,3 +1040,9 @@ The first matching lookup set the historical receipt. Swapping attempt labels le
 [Stop preparation after a successful rerun, then reopen the reservation](afakt-pull.md#retiring-a-repair-before-preparation)
 
 The test-only retirement left no pending work when a later review requested changes. Reopening the reservation prepared the original failed job despite its invalidation. Two reservations exhausted the budget even with one prepared result.
+
+## 2026-12-31 · Delivery checked the job at claim
+
+[Withdraw a job before claim, build, review or publication](afakt-pull.md#when-does-delivery-need-the-failed-job)
+
+Hiding the failed job before claim left a review objection but no delivery proposal. Hiding it after claim still allowed SQL publication intent with fixture approvals. A changed owner generation stopped that transition. No external action was attempted.

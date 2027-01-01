@@ -456,3 +456,26 @@ For the last row set the status back to reserved and run the normal sweep. Prepa
 Finally deliver fresh required failures on B and C. Generation 2 prepared on B. All four cases had two repair rows, hit budgetExhausted on C and attached a Question. Counting prepared results would have given a different number in two cases. This says nothing about how many provider calls committed.
 
 Retiring a current-generation row on a rerun and reopening it are test interventions. The ordinary owner retires past generations on a head or closure change. The fixture retains the original inbox history and makes no provider call. A change to the retirement policy would need to specify which reasons a subsequent child receives and when the budget is spent.
+
+## When does delivery need the failed job
+
+[DeliveryReason](../internal/runtime/delivery_test.go) isolates the SQL part of an operator grant. Keep a repair prepared on an open pull. Give it a slugify job reason and a review objection. Model a successful rerun by marking the job reason inactive. Leave the objection active throughout. The first case exposes the full inbox history as usual. A temporary view in the remaining cases exposes only active rows.
+
+```sh
+PULL_INTEGRATION=1 go test -race -count=3 -v ./internal/runtime -run '^TestDelivery(Claims|Reason)$'
+```
+
+Use the actual [claim and state transitions](../internal/runtime/delivery.go) with a fixture candidate, passing tests and two scripted approvals. Read the final status and proposed commit back from PostgreSQL.
+
+| Change | Claim | Final SQL state | Commit recorded |
+| --- | --- | --- | --- |
+| Inactive job still visible before claim | Accepted | publishing | Yes |
+| Hide job before claim | Refused | No proposal or finish | No |
+| Hide job before build | Accepted | publishing | Yes |
+| Hide job before review | Accepted | publishing | Yes |
+| Hide job before publication | Accepted | publishing | Yes |
+| Keep job active, move owner to another generation before publication | Accepted | candidate1 | No |
+
+Three runs agreed. The claim asks whether any linked reason names slugify. A review objection alone cannot satisfy it. After claim, the transition to publishing still checks generation and votes. Removing the reason from the view no longer affected the outcome. This matters if the grant is meant to expire when a rerun succeeds. A grant to complete a particular repair despite later evidence would have different expectations.
+
+The active flag and view exist only in temporary tables. The test calls neither GrantDelivery nor PushCandidate. It bypasses external preflight, patch and identity checks, uses no agent and makes no Git write. The last SQL state represents intent only.
