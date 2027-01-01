@@ -259,3 +259,18 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test
 The pending and stale conflicts in the first row had identical bodies. The first 409 left no delivery for B. A delayed retry could become the first recorded use of B, even with changed text. By contrast an exact replay of A returned 200 with `accepted=false` in all four rows, and changing A's text returned 409. The [store](../internal/question/store.go) binds the ID when it records a candidate. Later rejection leaves that binding intact.
 
 A client deciding whether to resend needs both the latest Question state and the operator's current intent. Retrying every 409 can submit a draft after the operator has moved on. Three runs agreed. These are ordered HTTP handler calls with real PostgreSQL transactions, manual activity execution and counted signal attempts. Presence is a fixture flag. The trial does not exercise browser retry policy or worker delivery.
+
+### Two writers blocked behind settlement
+
+Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestAnswer(Waiters|Conflict)$'`. [TestAnswerWaiters](../cmd/server/answer_conflict_test.go) holds a share lock on the effects table. A's AcceptAnswer updates the Question and stalls inserting its effect. Start B (approve), then C, both with base zero. Observe the chain of blocked backends from the barrier through A and B to C before committing the barrier. Neither submitter has returned. Settle B only after both calls return.
+
+| A | C relative to B | B | C | Final answer | Delivery rows |
+| --- | --- | --- | --- | --- | ---: |
+| Applied hold | Separate ID, changes | Stale | Stale | hold | 1 |
+| Rejected | Separate ID, changes | Fresh | Pending conflict | approve | 2 |
+| Rejected | Identical replay | Fresh | Duplicate | approve | 2 |
+| Rejected | Same ID, changes | Fresh | ID conflict | approve | 2 |
+
+Every row produced one durable answer wake. When A failed validation, B could arrive while the decision was uncommitted and still claim base zero on its first call. C then saw B's delivery even though it started before B committed. The store reads delivery identity after acquiring the Question lock. It can distinguish the duplicate and payload conflict before applying the pending check.
+
+All three repetitions agreed for this forced order. The trial uses the PostgreSQL store directly. It says nothing about fairness between callers or arrival order at an HTTP endpoint. The first harness timed out looking for a new backend in a transaction's activity snapshot. The working barrier polls live ungranted locks and follows the blocking PIDs.

@@ -170,6 +170,7 @@ The [Temporal roadmap](docs/temporal-roadmap.md) links each experiment to its so
 - [x] [Submit a retained Question draft](docs/studio.md#a-draft-that-crosses-an-answer-replacement) across a replacement and a failed refresh.
 - [x] [Edit during a pending answer submission](docs/studio.md#editing-during-submission) and check which responses clear the unsent edit.
 - [x] [Resubmit after an answer conflict](docs/studio.md#two-tabs-and-one-pending-answer) across application, rejection and withdrawal.
+- [x] [Block two answer writers behind settlement](docs/studio.md#two-writers-blocked-behind-settlement) and compare duplicate, colliding and distinct deliveries.
 - [x] [Check whether a panel sequence orders responses](docs/studio.md#can-the-review-sequence-order-responses) through reservation, settlement and redelivery.
 - [x] [Compare parent and review counters](docs/studio.md#what-does-the-response-counter-block) while two panel seats settle under a parent lock.
 - [x] [Answer after TimerFired](docs/durability.md#the-answer-after-timerfired) and retry a reminder across a lost wake.

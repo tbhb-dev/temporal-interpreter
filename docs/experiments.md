@@ -1541,3 +1541,9 @@ Both shuffled selections passed without skips at `bbbd51b`. The standalone modul
 [Submit two answers at base zero](studio.md#two-tabs-and-one-pending-answer)
 
 Pending and stale submissions returned identical 409 bodies. After the pending answer failed presence validation, the other ID could submit either its original text or a different answer. Replaying the recorded candidate still returned duplicate.
+
+## 2026-12-31 · Two writers behind one pending decision
+
+[Block both submitters before the preceding answer commits](studio.md#two-writers-blocked-behind-settlement)
+
+After rejection, the first waiting submission became fresh. The second could be a pending conflict, duplicate or payload conflict. When the earlier answer applied, both writers were stale. Each order left one durable answer wake.
