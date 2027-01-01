@@ -42,18 +42,6 @@ func TestFactoryReset(t *testing.T) {
 				path, op = "review", "Judge"
 				input = ir.Value{Tag: "Subject", Data: map[string]any{"subject": "fixture", "version": 1, "maker": "builder"}}
 			}
-			raw, err := os.ReadFile("../../examples/" + path + ".json")
-			must(err)
-			rev, err := l.saveRaw(l.ctx, raw)
-			must(err)
-			record, err := review.New(input, "fixture")
-			must(err)
-			state, err := json.Marshal(record)
-			must(err)
-			data, err := json.Marshal(input)
-			must(err)
-			l.exec("INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", id, rev, data)
-			l.exec("INSERT INTO reviews(run_id,state) VALUES($1,$2)", id, state)
 			entered, release := make(chan struct{}), make(chan struct{})
 			returned := make(chan error, 1)
 			var launches atomic.Int32
@@ -99,22 +87,8 @@ func TestFactoryReset(t *testing.T) {
 					return review.Evidence{Title: "fixture issue", Body: "fixture", Attempts: 1}, nil
 				})
 			}
-			w := worker.New(l.temporal, id, worker.Options{})
-			w.RegisterWorkflow(runtime.InterpretV2)
-			w.RegisterActivity(l.BeginV2)
-			w.RegisterActivity(l.Record)
-			w.RegisterActivityWithOptions(invoke, activity.RegisterOptions{Name: "InvokeV2"})
-			must(w.Start())
-			defer w.Stop()
-			defer func() {
-				select {
-				case <-release:
-				default:
-					close(release)
-				}
-			}()
-			run, err := l.temporal.ExecuteWorkflow(l.ctx, client.StartWorkflowOptions{ID: id, TaskQueue: id, WorkflowExecutionTimeout: time.Minute}, runtime.InterpretV2, runtime.RunV2{ID: id, Definition: raw, Input: input})
-			must(err)
+			run := startReservedTurn(t, l, path, input, invoke, release)
+			var state []byte
 			if late {
 				select {
 				case <-entered:
@@ -219,4 +193,44 @@ func TestFactoryReset(t *testing.T) {
 			}
 		})
 	}
+}
+
+func startReservedTurn(t *testing.T, l *lab, path string, input ir.Value, invoke func(context.Context, string, ir.Call) (ir.Result, error), release chan struct{}) client.WorkflowRun {
+	t.Helper()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := l.queue
+	raw, err := os.ReadFile("../../examples/" + path + ".json")
+	must(err)
+	rev, err := l.saveRaw(l.ctx, raw)
+	must(err)
+	record, err := review.New(input, "fixture")
+	must(err)
+	state, err := json.Marshal(record)
+	must(err)
+	data, err := json.Marshal(input)
+	must(err)
+	l.exec("INSERT INTO runs(id,revision,input) VALUES($1,$2,$3)", id, rev, data)
+	l.exec("INSERT INTO reviews(run_id,state) VALUES($1,$2)", id, state)
+	w := worker.New(l.temporal, id, worker.Options{})
+	w.RegisterWorkflow(runtime.InterpretV2)
+	w.RegisterActivity(l.BeginV2)
+	w.RegisterActivity(l.Record)
+	w.RegisterActivityWithOptions(invoke, activity.RegisterOptions{Name: "InvokeV2"})
+	must(w.Start())
+	t.Cleanup(w.Stop)
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	})
+	run, err := l.temporal.ExecuteWorkflow(l.ctx, client.StartWorkflowOptions{ID: id, TaskQueue: id, WorkflowExecutionTimeout: time.Minute}, runtime.InterpretV2, runtime.RunV2{ID: id, Definition: raw, Input: input})
+	must(err)
+	return run
 }

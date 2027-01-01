@@ -843,3 +843,9 @@ Default Go decoding hid a one-unit change above the v2 integer limit. Preserving
 [Customize one wait, then extend both](../authoring/README.md#change-one-inherited-route-then-add-another)
 
 A CUE sibling copied the intended fields and matched the first JSON target. The next shared route silently missed retry. A default retained inheritance where overriding the target was acceptable. The existing HCL adapter rejected a nested route.
+
+## 2026-12-31 · Cancellation left a window for a patch
+
+[Cancel during a reserved build](durability.md#cancel-during-a-reserved-build)
+
+A silent builder persisted one patch after the run closed, even when cancellation landed inside the receipt transaction. Waiting for heartbeat cancellation prevented both saves. Subject replacement independently rejected the old output. All five schedules disappeared from the wake scan.

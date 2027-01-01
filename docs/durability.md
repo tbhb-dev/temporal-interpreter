@@ -964,3 +964,27 @@ Run `DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^Test
 The human answer and historical agent verdict disagree. The Question accepted a response on its own version. The parent only consumes answers while Asking, so the response did not change the outdated verdict. The later lookup still found it because [FindAnswers](../internal/question/store.go) checks the Question and matching prompt without consulting the original Review.
 
 The searches enable a live launch in the disposable schema and exercise lookup only. The v2 control changes the literal prompt. No answer was automatically accepted for a new version. This is a question about whether to close stale requests and retain suggestions separately.
+
+## Cancel during a reserved build
+
+Run [TestFactoryCancel](../cmd/server/factory_cancel_test.go) with the same [worker and seeded rows](../cmd/server/factory_reset_test.go) as the reset trial.
+
+```sh
+DURABILITY_INTEGRATION=1 go test -race -count=3 -v ./cmd/server -run '^TestFactory(Cancel|Reset)$'
+```
+
+The in-process HTTP cancel handler returned 200. Before letting the builder finish we required a canceled Temporal result and a canceled SQL run. We supplied synthetic issue and patch data, with real reservation, version, receipt and wake queries. No repository writes or model calls.
+
+| At cancellation | Action after closure | Review stage | Pending | Patch rounds | Build receipt |
+| --- | --- | --- | --- | --- | --- |
+| In builder | Return | Testing | No | 1 | Yes |
+| In builder | First heartbeat, wait for canceled Activity context, return | Building | Yes | 0 | No |
+| In builder | Submit subject v2 directly, return | Outdated | Yes | 0 | No |
+| In receipt insert | Allow insert | Testing | No | 1 | Yes |
+| In receipt insert | First heartbeat, observe cancellation error, allow insert | Building | Yes | 0 | No |
+
+For the last two rows a SHARE lock on review_effects in the private schema allows the receipt lookup but blocks its insert. We checked pg_blocking_pids before calling cancel. The [writer](../internal/review/store.go) has already updated the review inside that transaction. With the lock held until the canceled call returned, neither update nor receipt persisted. Releasing it without delivering cancellation let both commit.
+
+Only the changed subject left a dirty row. That call returned Superseded and kept the original reservation. None qualified for the [wake scan](../cmd/server/v2.go), which excludes canceled runs. An empty wake scan therefore tells an operator very little about whether a patch exists.
+
+Cancellation of the workflow can precede cancellation of the worker context. The heartbeat controls deliberately wait for delivery and exercise the first heartbeat. They establish neither a maximum delay nor an atomic check against run closure. A policy forbidding post-close commits would need ordering at the write boundary. Even a rolled-back receipt says nothing about external work already done.
